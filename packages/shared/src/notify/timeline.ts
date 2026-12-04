@@ -69,14 +69,10 @@ export type TimelineApp = { slug: string; name: string; templateSlug?: string | 
 /** How far Coming up runs: two weeks after today. */
 export const COMING_UP_DAYS = 14;
 
-/**
- * What each tab says with nothing on it (board v103 `esBox`, rounds 75b and 77), and the action Coming up and a picked
- * day with nothing on it offer while the person has an app that keeps lists of to-dos.
- */
+/** What each tab says with nothing on it (board v103 `esBox`, rounds 75b and 77), with nothing to add (round 88). */
 export const TIMELINE_EMPTY = {
   today: "No reminders today",
   up: "Nothing coming up",
-  add: "Add a to-do",
 } as const;
 
 /** A picked day with nothing on it: "Nothing on Tue 2 Dec" (board `esDay`: its weekday, day and short month, always). */

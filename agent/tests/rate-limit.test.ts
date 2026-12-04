@@ -6,6 +6,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { env } from "@/lib/env";
 import {
   burstKey,
   burstMessage,
@@ -93,6 +94,22 @@ test("captures, confirmations and voice sessions are Ingest, shown as Entries; t
   assert.equal(refused.retryAfterSeconds, Math.ceil((weekResetsAt(now).getTime() - now) / 1000));
   now = weekResetsAt(now).getTime();
   assert.equal((await checkRate(store, "capture", "u1", limits(0, 2), now)).ok, true);
+});
+
+test("Entries default to 200 a week (round 88: the founder raised it from 50), Build to 200; the environment overrides", () => {
+  const saved = { ingest: process.env.QUOTA_INGEST_PER_WEEK, build: process.env.QUOTA_BUILD_PER_WEEK };
+  try {
+    delete process.env.QUOTA_INGEST_PER_WEEK;
+    delete process.env.QUOTA_BUILD_PER_WEEK;
+    assert.deepEqual(env.quotas(), { build: 200, ingest: 200 });
+    process.env.QUOTA_INGEST_PER_WEEK = "75";
+    assert.equal(env.quotas().ingest, 75);
+  } finally {
+    for (const [k, v] of [["QUOTA_INGEST_PER_WEEK", saved.ingest], ["QUOTA_BUILD_PER_WEEK", saved.build]] as const) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
 });
 
 test("users are counted separately", async () => {

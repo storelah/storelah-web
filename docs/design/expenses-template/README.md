@@ -125,7 +125,9 @@ draws them since #155, Expenses revision 11:
    which read **Cancel** and a blue **Done** while editing in place. Recording, Edit by voice turns blue and reads
    "Send".
 6. **Notifications' dates** follow the founder's reference (round 81): the weekday small and grey over the date in
-   bold, the day in focus on an ink tile, a 1 px line that ends on a small dot (round 83).
+   bold, a 1 px line that ends on a small dot (round 83). The day in focus sits on a white tile with a soft shadow, in
+   dark mode too, its number in ink; today's weekday is red `#dc2626` and 600, a picked later day's grey (round 87,
+   after Apple Calendar's icon).
 7. **The app badge** is Radix's size 2 (24 tall, 4 corners) everywhere, and leads Recently added's second line (round
    83). **The dock** is drawn as the phone draws it, its mic in the dock's ink.
 
@@ -272,8 +274,9 @@ status bar.
     above.
 - **Pick a day** (`SHEETS["n-date"]`): a calendar sheet; a date picked becomes the day in focus and the list scrolls to
   it.
-- **Empty states:** "No reminders yet today" (Today), "Nothing coming up" (Coming up), "Nothing planned" (a picked day
-  with nothing on it).
+- **Empty states:** "No reminders today" (Today), "Nothing coming up" (Coming up), each in the middle of the room
+  between the filter and the dock (round 87), "Nothing on Tue 2 Dec" (a picked day with nothing on it). No buttons
+  (round 88: the mic adds).
 - Every template adds its reminders here through the registry (`notify` in its spec).
 
 ### The app page's header
@@ -342,9 +345,10 @@ on track`.
 - **The grid:** cells 48 tall, 4 px gaps, radius 8. Weekdays "Mon" to "Sun" at 500 12/16 in `--ink-3`, with no fill.
   Dates 500 13/16, Monday first, only this pay month's dates (the cells outside it stay empty). Days still to come
   are in `--ink-3`.
-- **Heatmap** tints each day by what was spent ÷ the daily plan, in three steps keyed "Under half", "Half to full",
-  "Over plan" (`HEAT_STEPS = [0.5, 1.0]`). The steps are the app's own colours (round 64): `#90e0ef`, `#00b4d8`,
-  `#0077b6`; dark `#003459`, `#00587a`, `#0077b6`. Each step's date reads 4.5:1 or more (white where ink falls short).
+- **Heatmap** tints each day by what was spent ÷ the daily plan, in four steps keyed "< 33%", "33–66%", "66–100%" and
+  "> 100%". The steps are the app's own colours (rounds 85 and 87): `#caf0f8`, `#90e0ef`, Spending breakdown's navy
+  `#03045e` with white numbers, then `#dc2626`; dark `#90e0ef`, `#00b4d8`, `#0077b6`, `#dc2626`. Each step's date reads
+  4.5:1 or more.
 - **Activity** puts 6 px dots under each date: Spent `#0891b2`, Money in `#1a9150`, Commitments `#5b6472`.
 - **Date marks** (rounds 62, 66 and 68): the day in focus is the soft Storelah blue disc (`#e8efff` with a `#185aff`
   number; dark `#16234a` with `#6b97ff`). Today, while another day is picked, is a soft grey disc with a 600 number.
@@ -359,12 +363,12 @@ on track`.
 - Under the grid only an ended commitment's quiet line stays ("SPayLater ended 31 Jan"), in the first pay month after
   it.
 
-**3. Salary breakdown.** It follows the pay month above, with no month header of its own. `RM ▒▒▒▒` with an eye
-toggle: salary is hidden by default as a shimmering skeleton, and the eye also covers Money in on the calendar and in
-the month's drawer. One thin bar, then the rows as a tree (rounds 81b and 82): **Commitments** (opening to each by
+**3. Salary breakdown.** It follows the pay month above, with no month header of its own. The salary with an eye
+toggle: shown by default (round 87), hidden as a shimmering skeleton (`RM ▒▒▒▒`) once the eye is tapped, and the eye
+also covers Money in on the calendar and in the month's drawer. One thin bar, then the rows as a tree (rounds 81b and 82): **Commitments** (opening to each by
 name), **To spend** (what is spent plus what is still free; closed at first, it opens to "Already spent" and
-"Remaining free to spend", each with a square swatch, and its one part of the bar splits into the deep blue and its own
-cyan) and **To save** ("RM 120 of 200" in red once spending eats into it, the rest "Taken from To save"). Spent is one
+"Remaining free to spend", each with a square swatch, and its one part of the bar splits into the navy `#03045e` (round
+87; dark `#90e0ef`) and its own cyan) and **To save** ("RM 120 of 200" in red once spending eats into it, the rest "Taken from To save"). Spent is one
 colour: its categories are Spending breakdown's. A month still to come has To spend with no rows; a finished one says
 Spent, then Kept or Overspent over "Plan was RM 254".
 

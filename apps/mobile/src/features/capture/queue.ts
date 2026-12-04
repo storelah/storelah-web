@@ -28,6 +28,7 @@ import { savedRecords, useFreshStore } from "@/store/fresh";
 import { followCapture } from "./follow";
 import { locateCapture } from "./location";
 import { createOutboxStore, type OutboxStore } from "./outbox-store";
+import { noteUploadReply } from "./quota";
 import { getCapture, uploadCapture } from "./transport";
 
 export type { CaptureCard };
@@ -97,7 +98,13 @@ export function createMobileQueue(userId: string, o: MobileQueueOptions = {}) {
   const queue = createCaptureQueue({
     store,
     transport: {
-      upload: (item) => (closed ? Promise.resolve(CLOSED_UPLOAD) : transport.upload(item)),
+      // Each answer also moves the phone's count of the week's entries (quota.ts), so the mic knows without asking.
+      async upload(item) {
+        if (closed) return CLOSED_UPLOAD;
+        const reply = await transport.upload(item);
+        if (!closed) noteUploadReply(reply);
+        return reply;
+      },
       get: (captureId) => (closed ? Promise.resolve(CLOSED_LOOK) : transport.get(captureId)),
     },
     follow: {

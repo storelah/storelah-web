@@ -5,9 +5,10 @@
 //
 // The date rail (board v110, rounds 81 and 83, after the founder's reference: "its way cleaner"): each date is its
 // weekday ("Mon", grey) over its number (bold) beside its cards; the day in focus (today on Today, the picked day on
-// Coming up) sits on a tile of the ink with both in the page's colour, no circle and no blue. A 1 pt line runs down the
-// rail from 8 under a date to 8 over the next one; where it stops (the last date, or before a month row) it ends on a
-// small dot. A date with nothing on it draws neither.
+// Coming up) sits on a white tile lifted by a soft shadow, in dark mode too, today's weekday in red over its number in
+// ink (board v112 round 87, after Apple Calendar's icon), no circle and no blue. A 1 pt line runs down the rail from 8
+// under a date to 8 over the next one; where it stops (the last date, or before a month row) it ends on a small dot. A
+// date with nothing on it draws neither.
 //
 // A card opens what it's about: a to-do its preview (the drawer over the list in its app's look once its app is read;
 // its record sheet when the table keeps no drawer or the app does not load), a Coming up commitment its preview (board
@@ -29,8 +30,9 @@
 // Board v103 (rounds 75b to 79): a quiet app filter under the switch ("All", then each app that sends reminders; ./
 // AppFilter.tsx) narrows both tabs and Pick a day's dots, as a view only (Home's line still counts every reminder; it
 // lands on All). A still grid of hairlines stands behind the title, fading out by the switch (./TitleGrid.tsx). Nothing
-// to show is the one empty state: "No reminders today"; "Nothing coming up" and a picked day's "Nothing on Tue 2 Dec",
-// each with "Add a to-do" opening the to-do app's add drawer over the list (the day set) while there is one.
+// to show is the one empty state, with nothing to add (round 88: the mic adds): "No reminders today" or "Nothing coming
+// up" in the middle of the room between the filter and the dock (round 87), and a picked day's "Nothing on Tue 2 Dec"
+// beside its date.
 import { useQueryClient } from "@tanstack/react-query";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
@@ -61,11 +63,11 @@ import {
 } from "@storelah/shared/notify/timeline";
 import { tableDataOf } from "@storelah/shared/templates/data-view";
 
-import { homeEntries } from "@/features/home/today";
-import { listsTodos, useTickDue } from "@/features/home/up-next";
-import { FlowToast, useFlowToast } from "@/features/numbers/FlowToast";
+import { useTickDue } from "@/features/home/up-next";
+import { FlowToast } from "@/features/numbers/FlowToast";
 import { CommitmentPreview, type CommitmentApp } from "@/features/record/CommitmentPreview";
 import { EntryDrawer } from "@/features/record/RowDrawer";
+import { useFloatingTabBarHeight } from "@/features/shell/FloatingTabBar";
 import { appBundleQuery, useAppBundle, useApps } from "@/lib/api/queries/apps";
 import { LINKS } from "@/lib/links";
 import { Segmented } from "@/renderer/blocks/Segmented";
@@ -78,7 +80,17 @@ import { haptic } from "@/ui/haptics";
 import { PortalScope } from "@/ui/Portal";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
-import { FONTS, LookProvider, lookOf, TIMELINE_RAIL, useInk, useSchemed, useShelfInk, useTheme } from "@/ui/tokens";
+import {
+  FONTS,
+  LookProvider,
+  lookOf,
+  TIMELINE_FOCUS,
+  TIMELINE_RAIL,
+  useInk,
+  useSchemed,
+  useShelfInk,
+  useTheme,
+} from "@/ui/tokens";
 import { useUndo } from "@/ui/UndoRing";
 
 import { AppFilter } from "./AppFilter";
@@ -91,8 +103,6 @@ import { useReminders } from "./useReminders";
 type App = ResponseOf<"apps">["apps"][number];
 /** A to-do whose preview opens in its table's drawer: its app, table and entry. */
 type Preview = { slug: string; table: string; id: string };
-/** A to-do being added from an empty state: the app, its list, and the day set on it. */
-type Adding = { slug: string; table: string; preset?: Readonly<Record<string, string>> };
 const NO_APPS: App[] = [];
 
 /**
@@ -255,7 +265,6 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
   }, []);
 
   // ---- Done --------------------------------------------------------------------------------------------------------
-  const say = useFlowToast((s) => s.say);
   const offerUndo = useUndo((s) => s.offerUndo);
   const clearToday = useUpNextHidden((s) => s.clearToday);
   const unhide = useUpNextHidden((s) => s.unhide);
@@ -324,27 +333,18 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
     [revealed, apps, client, router],
   );
 
-  // ---- Add a to-do (the empty states' action) ------------------------------------------------------------------------
-  // The app that keeps lists of to-dos, as Home's poster adds to it: its first list, the day set when one is given.
-  const lister = useMemo(() => apps?.find(listsTodos), [apps]);
-  const [adding, setAdding] = useState<Adding | null>(null);
-  const addingBundle = useAppBundle(adding?.slug ?? "");
-  const addTodo = useMemo(() => {
-    if (!lister) return undefined;
-    const table = homeEntries({ app: lister })?.table ?? lister.collections[0]?.key;
-    const col = lister.collections.find((c) => c.key === table);
-    if (!table || !col) return undefined;
-    const dateField = col.fields.find((f) => f.type === "date")?.key;
-    return (day?: string) => {
-      haptic.selection();
-      const want: Adding = { slug: lister.slug, table, preset: day && dateField ? { [dateField]: day } : undefined };
-      // The drawer draws from the app's tables: it opens once the app's bundle is here, else says why it can't.
-      void client.ensureQueryData(appBundleQuery(want.slug)).then(
-        () => setAdding(want),
-        () => say("To-do did not load. Check your connection, then try again."),
-      );
-    };
-  }, [lister, client, say]);
+  // ---- Nothing to show (board v112 round 87) ------------------------------------------------------------------------
+  // The empty state stands in the middle of the room between the filter and the dock, not the list's foot: the list is
+  // its frame's height less where its top rests (iOS: under the large title, the inset of its first report) and the dock.
+  const dock = useFloatingTabBarHeight();
+  const [frame, setFrame] = useState(0);
+  const [restInset, setRestInset] = useState(0);
+  const restAt = (y: number) => {
+    if (rest.current !== null) return;
+    rest.current = y;
+    setRestInset(Math.max(0, -y));
+  };
+  const alone = !!items && items.length === 0;
 
   const pickApp = (value: string) => {
     if (value === shownApp) return;
@@ -391,15 +391,7 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
     failed && !items ? null : !items ? (
       <Bones />
     ) : items.length === 0 ? (
-      tab === "today" ? (
-        <EmptyState title={TIMELINE_EMPTY.today} testID="notifications-empty" />
-      ) : (
-        <EmptyState
-          title={TIMELINE_EMPTY.up}
-          action={addTodo ? { label: TIMELINE_EMPTY.add, onPress: () => addTodo() } : undefined}
-          testID="notifications-empty"
-        />
-      )
+      <EmptyState title={TIMELINE_EMPTY[tab]} place="alone" testID="notifications-empty" />
     ) : (
       items.map((item, i) =>
         item.kind === "month" ? (
@@ -415,11 +407,11 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
           <DateGroup
             key={item.key}
             group={item}
+            now={item.day === today}
             first={i === 0}
             afterMonth={items[i - 1]?.kind === "month"}
             joined={items[i + 1]?.kind === "date"}
             onLayout={onGroupLayout}
-            onAdd={addTodo && item.day >= today ? () => addTodo(item.day) : undefined}
           >
             {item.cards.map(renderCard)}
           </DateGroup>
@@ -442,13 +434,16 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
             contentInsetAdjustmentBehavior="automatic"
             // The top is above 0 on iOS (the large title's inset): a scroll there must not be cut to 0.
             scrollToOverflowEnabled
-            contentContainerStyle={{ paddingBottom: bottomInset }}
+            contentContainerStyle={
+              alone ? { minHeight: Math.max(0, frame - restInset - dock) } : { paddingBottom: bottomInset }
+            }
             scrollIndicatorInsets={{ bottom: bottomInset }}
             scrollEventThrottle={16}
+            onLayout={(e) => setFrame(e.nativeEvent.layout.height)}
             onScroll={(e) => {
               const y = e.nativeEvent.contentOffset.y;
               // The first report is the list at rest at its top (iOS sets the large title's inset as it lays out).
-              if (rest.current === null) rest.current = y;
+              restAt(y);
               at.current = y;
               if (settle.current > 0 && !finger.current && rest.current !== null && y < rest.current - 1) {
                 settle.current -= 1;
@@ -456,7 +451,7 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
               }
             }}
             onScrollBeginDrag={(e) => {
-              if (rest.current === null) rest.current = e.nativeEvent.contentOffset.y;
+              restAt(e.nativeEvent.contentOffset.y);
               finger.current = true;
               settle.current = 0;
               setRevealed(null);
@@ -503,7 +498,7 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
               />
             </View>
             <View
-              style={styles.body}
+              style={[styles.body, alone ? styles.grow : null]}
               onLayout={(e) => {
                 bodyY.current = e.nativeEvent.layout.y;
               }}
@@ -515,16 +510,6 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
         </HeldTop.Provider>
       </View>
       <FlowToast />
-      {adding && addingBundle.data ? (
-        <LookProvider look={lookOf(addingBundle.data.app.templateSlug)}>
-          <EntryDrawer
-            bundle={addingBundle.data}
-            table={adding.table}
-            target={{ kind: "add", preset: adding.preset }}
-            onClose={() => setAdding(null)}
-          />
-        </LookProvider>
-      ) : null}
       {preview && bundle.data ? (
         <LookProvider look={lookOf(bundle.data.app.templateSlug)}>
           <EntryDrawer
@@ -553,28 +538,28 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
  */
 function DateGroup({
   group,
+  now,
   first,
   afterMonth,
   joined,
   onLayout,
-  onAdd,
   children,
 }: {
   group: TimelineDate;
+  /** Today's date: its weekday red when it's in focus. */
+  now: boolean;
   first: boolean;
   afterMonth: boolean;
   /** The next item is a date, not a month row or the list's end: the line runs on to 8 over its tile. */
   joined: boolean;
   onLayout: (day: string, e: LayoutChangeEvent) => void;
-  /** A picked day with nothing on it, today or later: "Add a to-do" with that day set. */
-  onAdd?: () => void;
   children: ReactElement[];
 }) {
   const shelf = useShelfInk();
   const rail = useSchemed(TIMELINE_RAIL);
   const { ink } = useTheme();
   const empty = group.cards.length === 0;
-  const words = group.focus ? shelf.page : null;
+  const { focus } = group;
   return (
     <View
       style={[styles.group, { marginTop: first ? TIMELINE.firstDate : afterMonth ? 0 : TIMELINE.groupGap }]}
@@ -590,13 +575,20 @@ function DateGroup({
         testID={`notifications-rail-${group.day}`}
       >
         <View
-          style={[styles.date, group.focus ? { backgroundColor: shelf.ink } : null]}
-          testID={group.focus ? "notifications-focus" : `notifications-date-${group.day}`}
+          style={[styles.date, focus ? styles.focus : null]}
+          testID={focus ? "notifications-focus" : `notifications-date-${group.day}`}
         >
-          <Text style={[styles.weekday, { color: words ?? shelf.ink3 }]} numberOfLines={1}>
+          <Text
+            style={[
+              styles.weekday,
+              { color: focus ? (now ? TIMELINE_FOCUS.today : TIMELINE_FOCUS.weekday) : shelf.ink3 },
+              focus && now ? styles.weekdayToday : null,
+            ]}
+            numberOfLines={1}
+          >
             {group.weekday}
           </Text>
-          <Text tabular style={[styles.num, { color: words ?? shelf.ink }]} numberOfLines={1}>
+          <Text tabular style={[styles.num, { color: focus ? TIMELINE_FOCUS.num : shelf.ink }]} numberOfLines={1}>
             {String(group.num)}
           </Text>
         </View>
@@ -617,12 +609,7 @@ function DateGroup({
       </View>
       <View style={styles.cards}>
         {empty ? (
-          <EmptyState
-            title={nothingOn(group.day)}
-            action={onAdd ? { label: TIMELINE_EMPTY.add, onPress: onAdd } : undefined}
-            place="timeline"
-            testID={`notifications-none-${group.day}`}
-          />
+          <EmptyState title={nothingOn(group.day)} place="timeline" testID={`notifications-none-${group.day}`} />
         ) : (
           children
         )}
@@ -664,6 +651,7 @@ const styles = StyleSheet.create({
   top: { paddingHorizontal: TIMELINE.gutter, gap: 12 },
   switch: { paddingHorizontal: TIMELINE.gutter, paddingTop: SWITCH.top, paddingBottom: SWITCH.bottom },
   body: { paddingHorizontal: TIMELINE.gutter },
+  grow: { flexGrow: 1 },
   // `.n-month`: Medium 13/18 in ink2, 24 above and below.
   month: {
     marginTop: TIMELINE.monthGap,
@@ -675,7 +663,7 @@ const styles = StyleSheet.create({
   group: { flexDirection: "row", alignItems: "flex-start" },
   // The rail's column, as tall as the group, the date and the line centred in it.
   rail: { width: TIMELINE.rail, marginRight: TIMELINE.railGap, alignSelf: "stretch", alignItems: "center" },
-  // `.n-node`: the weekday over the number, left-aligned in itself, 6 by 8 in; in focus, on a tile of the ink.
+  // `.n-node`: the weekday over the number, left-aligned in itself, 6 by 8 in; in focus, on its white tile (round 87).
   date: {
     paddingVertical: TIMELINE.datePadV,
     paddingHorizontal: TIMELINE.datePadH,
@@ -683,8 +671,10 @@ const styles = StyleSheet.create({
     borderCurve: "continuous",
     alignItems: "flex-start",
   },
-  // `.n-mon`: Medium 13/16.
+  focus: { backgroundColor: TIMELINE_FOCUS.tile, boxShadow: TIMELINE_FOCUS.shadow },
+  // `.n-mon`: Medium 13/16; today's in focus Semibold.
   weekday: { fontFamily: FONTS.medium, fontSize: 13, lineHeight: 16 },
+  weekdayToday: { fontFamily: FONTS.semibold },
   // `.n-num`: Bold 20/24, -0.3 apart.
   num: { fontFamily: FONTS.bold, fontSize: 20, lineHeight: 24, letterSpacing: -0.3 },
   // `::before`: from 8 under the date to the group's foot, following the date's height under Dynamic Type.

@@ -27,8 +27,8 @@ import { LINKS } from "@/lib/links";
 import { useNotificationsDay } from "@/store/notifications-day";
 import { useUpNextHidden } from "@/store/up-next";
 import { setAppearance } from "@/ui/appearance";
+import { COLORS, SHELF_LIGHT, THEME, TIMELINE_FOCUS, TIMELINE_RAIL } from "@/ui/tokens";
 import { useUndo } from "@/ui/UndoRing";
-import { COLORS, SHELF_DARK, SHELF_LIGHT, THEME, TIMELINE_RAIL } from "@/ui/tokens";
 
 const mockPush = jest.fn();
 let mockParams: { entry?: string } = {};
@@ -215,12 +215,6 @@ afterEach(() => {
 
 const card = (key: string) => screen.getByTestId(`reminder-card-${key}`);
 /** To-do's bundle served, so its add drawer can open. */
-const withTodoBundle = () => {
-  const rows = globalThis.fetch;
-  globalThis.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
-    String(input).endsWith("/api/apps/todo") ? json(TODO_BUNDLE) : rows(input, init),
-  ) as unknown as typeof fetch;
-};
 const cards = () => screen.queryAllByTestId(/^reminder-card-/);
 const tab = (value: "today" | "up") => screen.getByTestId(`segment-${value}`);
 
@@ -256,7 +250,7 @@ describe("Today", () => {
     expect(card("finance:plan").props.accessibilityLabel).toBe("Expenses, Sun 15 Nov, RM 108, Over plan so far");
   });
 
-  it("draws each date on the rail as the board's v110 does: weekday over number, the day in focus on the ink", async () => {
+  it("draws each date on the rail as the board's v112 does: weekday over number, today in focus on a white tile", async () => {
     show();
     await waitFor(() => expect(cards().length).toBeGreaterThan(0));
     const hidden = { includeHiddenElements: true };
@@ -289,11 +283,21 @@ describe("Today", () => {
       letterSpacing: -0.3,
       color: SHELF_LIGHT.ink,
     });
-    // Today, in focus: the tile in the ink, both words in the page's colour. No circle, no blue.
+    // Round 87 (after Apple Calendar's icon): today, in focus, on a white tile with round 70's soft shadow, its weekday
+    // red and Semibold over its number in the ink. No circle, no blue.
     const sun = screen.getByTestId("notifications-focus", hidden);
-    expect(sun).toHaveStyle({ backgroundColor: SHELF_LIGHT.ink, borderRadius: 10 });
-    expect(within(sun).getByText("Sun", hidden)).toHaveStyle({ color: SHELF_LIGHT.page });
-    expect(within(sun).getByText("15", hidden)).toHaveStyle({ color: SHELF_LIGHT.page, fontFamily: "Geist-Bold" });
+    expect(sun).toHaveStyle({
+      backgroundColor: "#ffffff",
+      boxShadow: "0 1px 2px rgba(17, 17, 26, 0.08), 0 2px 8px rgba(17, 17, 26, 0.1)",
+      borderRadius: 10,
+    });
+    expect(within(sun).getByText("Sun", hidden)).toHaveStyle({
+      color: "#dc2626",
+      fontFamily: "Geist-SemiBold",
+      fontSize: 13,
+      lineHeight: 16,
+    });
+    expect(within(sun).getByText("15", hidden)).toHaveStyle({ color: "#0a0a0a", fontFamily: "Geist-Bold" });
   });
 
   it("runs a 1 pt line from 8 under a date to 8 over the next, and ends it on a 5 pt dot where it stops", async () => {
@@ -344,7 +348,7 @@ describe("Today", () => {
     ).toBeUndefined();
   });
 
-  it("draws the rail in the board's dark: the line and its dot in the strong line, the focus on the light ink", async () => {
+  it("draws the rail in the board's dark: the line and its dot in the strong line, the focus still on its white tile", async () => {
     act(() => setAppearance("dark"));
     show();
     await waitFor(() => expect(cards().length).toBeGreaterThan(0));
@@ -355,8 +359,9 @@ describe("Today", () => {
     expect(screen.getByTestId("notifications-line-2026-11-15", hidden)).toHaveStyle({ backgroundColor: strong });
     expect(screen.getByTestId("notifications-end-2026-11-15", hidden)).toHaveStyle({ backgroundColor: strong });
     const sun = screen.getByTestId("notifications-focus", hidden);
-    expect(sun).toHaveStyle({ backgroundColor: SHELF_DARK.ink });
-    expect(within(sun).getByText("15", hidden)).toHaveStyle({ color: SHELF_DARK.page });
+    expect(sun).toHaveStyle({ backgroundColor: TIMELINE_FOCUS.tile, boxShadow: TIMELINE_FOCUS.shadow });
+    expect(within(sun).getByText("Sun", hidden)).toHaveStyle({ color: TIMELINE_FOCUS.today });
+    expect(within(sun).getByText("15", hidden)).toHaveStyle({ color: TIMELINE_FOCUS.num });
     act(() => setAppearance("system"));
   });
 
@@ -377,6 +382,18 @@ describe("Today", () => {
     expect(await screen.findByText("No reminders today")).toBeOnTheScreen();
     expect(screen.getByTestId("notifications-empty-art", { includeHiddenElements: true })).toBeOnTheScreen();
     expect(screen.queryByTestId("notifications-empty-action")).toBeNull();
+    // Round 87: in the middle of the room between the filter and the dock. The list is its frame less the dock (64
+    // over the 16 to the screen's foot) and where its top rests (iOS: the large title's inset, its first report).
+    expect(StyleSheet.flatten(screen.getByTestId("notifications-empty").props.style)).toMatchObject({
+      flexGrow: 1,
+      justifyContent: "center",
+    });
+    const list = screen.getByTestId("notifications-screen");
+    await act(async () =>
+      fireEvent(list, "layout", { nativeEvent: { layout: { x: 0, y: 0, width: 393, height: 852 } } }),
+    );
+    await act(async () => fireEvent.scroll(list, { nativeEvent: { contentOffset: { x: 0, y: -155 } } }));
+    expect(StyleSheet.flatten(list.props.contentContainerStyle)).toEqual({ minHeight: 852 - 155 - (DOCK_HEIGHT + 16) });
     mockItems = null;
     show();
     expect(screen.getByTestId("notifications-loading")).toBeOnTheScreen();
@@ -496,18 +513,16 @@ describe("Coming up", () => {
     expect(screen.queryByTestId("notifications-focus", { includeHiddenElements: true })).toBeNull();
   });
 
-  it("says Nothing coming up with nothing ahead, with Add a to-do opening To-do's add drawer over the list", async () => {
+  // Round 88 (founder: "the CTA for the empty placeholder should go because we want to encourage mic use"): no Add a
+  // to-do, even with To-do there to add to.
+  it("says Nothing coming up with nothing ahead, with nothing to add from it", async () => {
     workRows = [];
     mockFacts = { ...FACTS, commitments: [] };
-    withTodoBundle();
     show();
     await act(async () => fireEvent.press(tab("up")));
     expect(await screen.findByText("Nothing coming up")).toBeOnTheScreen();
-    const add = screen.getByTestId("notifications-empty-action");
-    expect(add.props.accessibilityLabel).toBe("Add a to-do");
-    await act(async () => fireEvent.press(add));
-    await waitFor(() => expect(screen.getByTestId("row-drawer")).toBeOnTheScreen());
-    expect(mockPush).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("notifications-empty-action")).toBeNull();
+    expect(screen.queryByText("Add a to-do")).toBeNull();
   });
 });
 
@@ -629,22 +644,24 @@ describe("Pick a day and Home's line", () => {
     await act(async () => useNotificationsDay.getState().pick("2026-11-19"));
     expect(tab("up")).toBeSelected();
     const thu = await screen.findByTestId("notifications-day-2026-11-19");
-    // A picked day is the one in focus, on the ink's tile.
-    expect(within(thu).getByTestId("notifications-focus", { includeHiddenElements: true })).toHaveStyle({
-      backgroundColor: SHELF_LIGHT.ink,
+    // A picked later day is the one in focus, on the white tile, its weekday grey (round 87).
+    const picked = within(thu).getByTestId("notifications-focus", { includeHiddenElements: true });
+    expect(picked).toHaveStyle({ backgroundColor: "#ffffff" });
+    expect(within(picked).getByText("Thu", { includeHiddenElements: true })).toHaveStyle({
+      color: "#6b6b73",
+      fontFamily: "Geist-Medium",
     });
+    expect(within(picked).getByText("19", { includeHiddenElements: true })).toHaveStyle({ color: "#0a0a0a" });
     await act(async () => useNotificationsDay.getState().pick("2026-11-22"));
     const sun = await screen.findByTestId("notifications-day-2026-11-22");
     expect(within(sun).getByText("Nothing on Sun 22 Nov")).toBeOnTheScreen();
-    // Left in the cards' column, with Add a to-do for that day.
+    // Left in the cards' column, 4 above and below (round 87), with nothing to add (round 88).
     expect(StyleSheet.flatten(within(sun).getByTestId("notifications-none-2026-11-22").props.style)).toMatchObject({
       alignItems: "flex-start",
       paddingTop: 4,
-      paddingBottom: 8,
+      paddingBottom: 4,
     });
-    withTodoBundle();
-    await act(async () => fireEvent.press(within(sun).getByTestId("notifications-none-2026-11-22-action")));
-    await waitFor(() => expect(screen.getByTestId("row-drawer")).toBeOnTheScreen());
+    expect(within(sun).queryByTestId("notifications-none-2026-11-22-action")).toBeNull();
     // Today goes back to Today.
     await act(async () => useNotificationsDay.getState().pick(TODAY));
     expect(tab("today")).toBeSelected();

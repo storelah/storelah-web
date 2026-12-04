@@ -14,7 +14,7 @@ import { EDIT_REFUSED } from "@storelah/shared/capture/held-reason";
 import { NEEDS_NOTICE, type CaptureCard } from "@storelah/shared/capture/queue-core";
 
 import { useAimedPreviews } from "@/features/capture/aimed-previews";
-import { DockOrb, DockOverlay, DockProvider, type DockRecorder } from "@/features/capture/Dock";
+import { DockOrb, DockOverlay, DockProvider, QUOTA_FULL_LABEL, type DockRecorder } from "@/features/capture/Dock";
 import {
   JobCardStack,
   LATE_NOTE,
@@ -29,6 +29,8 @@ import { useFlowToast } from "@/features/numbers/FlowToast";
 import { askingForMicrophone, ensureMicrophone } from "@/features/capture/microphone";
 import { warmCapture } from "@/features/capture/transport";
 import { FINISH_MS, wavePoints } from "@/features/capture/progress";
+import type { Usage } from "@/features/capture/quota";
+import { PLANS_NOTE, UPGRADES_SOON, useUpgradeSheet } from "@/features/capture/UpgradeSheet";
 import {
   FAILED_STAY_MS,
   FILED_REST_MS,
@@ -45,8 +47,10 @@ import { CAPTURE_CARD, COLORS, DOCK, FONTS, MIC, THEME, ThemeInkProvider } from 
 
 // The dock reaches the API client through the records invalidation; the session cookie is stubbed.
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
+// This week's Entries as me says (round 88: the mic reads it, never the server, before recording).
+let mockUsage: Usage[] = [];
 jest.mock("@/lib/auth/session", () => ({
-  useSession: () => ({ state: "ready", me: { user: { id: "user-a" } } }),
+  useSession: () => ({ state: "ready", me: { user: { id: "user-a" }, usage: mockUsage } }),
 }));
 
 const mockQueue = { submit: jest.fn(async () => {}), dismiss: jest.fn() };
@@ -122,7 +126,10 @@ afterEach(() => {
   mockQueue.dismiss.mockClear();
   (warmCapture as jest.Mock).mockClear();
   mockCards = [];
+  mockUsage = [];
   mockReduceTransparency = false;
+  useUpgradeSheet.setState({ at: null });
+  useFlowToast.getState().clear();
   useDockStore.getState().reset();
   useHomeStore.setState({ focused: false, shown: null });
 });
@@ -461,6 +468,142 @@ describe("Touch and hold", () => {
   });
 });
 
+describe("At the week's Entries limit (round 88)", () => {
+  function recorder() {
+    return { start: jest.fn(async () => {}), finish: jest.fn(async () => {}) } satisfies DockRecorder;
+  }
+  type Handlers = { onBegin?: (e: never) => void; onFinalize?: (e: never, ok: boolean) => void };
+  const mic = () => (getByGestureTestId("tab-orb") as unknown as { handlers: Handlers }).handlers;
+  const down = () => act(() => void (mic().onBegin?.({} as never), jest.advanceTimersByTime(1)));
+  const up = () => act(() => void (mic().onFinalize?.({} as never, false), jest.advanceTimersByTime(1)));
+  /** Monday's reset, three days off. */
+  const resetsAt = () => new Date(Date.now() + 3 * 86_400_000).toISOString();
+  const entries = (used: number, limit = 200): Usage => ({
+    quota: "ingest",
+    label: "Entries",
+    used,
+    limit,
+    resetsAt: resetsAt(),
+  });
+
+  it("records as before under the limit", () => {
+    mockUsage = [entries(199)];
+    const rec = recorder();
+    renderDock(rec);
+    activate(screen.getByRole("button", { name: "Record" }));
+    expect(rec.start).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("upgrade-sheet")).toBeNull();
+  });
+
+  it("says so on the mic, and a tap opens the upgrade sheet instead of recording", () => {
+    mockUsage = [entries(200)];
+    const rec = recorder();
+    renderDock(rec);
+    const orb = screen.getByRole("button", { name: QUOTA_FULL_LABEL });
+    expect(orb).toHaveProp("accessibilityHint", "Shows the plans");
+    activate(orb);
+    expect(rec.start).not.toHaveBeenCalled();
+    expect(useDockStore.getState().phase).toBe("idle");
+    const sheet = screen.getByTestId("upgrade-sheet");
+    expect(within(sheet).getByRole("header", { name: "You've used this week's 200 entries" })).toBeOnTheScreen();
+    expect(within(sheet).getByText("More on Monday, or upgrade for more.")).toBeOnTheScreen();
+    expect(within(sheet).getByLabelText("Free, 200 a week, Current")).toBeOnTheScreen();
+    expect(within(sheet).getByLabelText("Plus, 1,000 a week, RM 9.90 a month")).toBeOnTheScreen();
+    expect(within(sheet).getByLabelText("Pro, Unlimited, RM 19.90 a month")).toBeOnTheScreen();
+    expect(within(sheet).getByText(PLANS_NOTE)).toBeOnTheScreen();
+
+    // Not now closes it; Upgrade closes it and says upgrades open soon.
+    fireEvent.press(within(sheet).getByRole("button", { name: "Not now" }));
+    expect(screen.queryByTestId("upgrade-sheet")).toBeNull();
+    activate(screen.getByRole("button", { name: QUOTA_FULL_LABEL }));
+    fireEvent.press(screen.getByTestId("upgrade-sheet-upgrade"));
+    expect(screen.queryByTestId("upgrade-sheet")).toBeNull();
+    expect(useFlowToast.getState().message).toBe(UPGRADES_SOON);
+    expect(rec.start).not.toHaveBeenCalled();
+  });
+
+  it("a hold opens the sheet as the finger lands, and its lift neither records nor types", () => {
+    jest.useFakeTimers();
+    mockUsage = [entries(200)];
+    const rec = recorder();
+    renderDock(rec);
+    down();
+    expect(rec.start).not.toHaveBeenCalled();
+    expect(screen.getByTestId("upgrade-sheet")).toBeOnTheScreen();
+    act(() => jest.advanceTimersByTime(MIC_HOLD_MS));
+    up();
+    expect(rec.start).not.toHaveBeenCalled();
+    expect(useDockStore.getState().phase).toBe("idle");
+  });
+
+  it("without voice, the text field doesn't open either: typed entries count too", () => {
+    jest.useFakeTimers();
+    mockUsage = [entries(200)];
+    renderDock(null);
+    down();
+    up();
+    expect(screen.queryByTestId("text-capture")).toBeNull();
+    expect(screen.getByTestId("upgrade-sheet")).toBeOnTheScreen();
+  });
+
+  it("records again once the week has reset, without asking first", () => {
+    mockUsage = [{ ...entries(200), resetsAt: new Date(Date.now() - 1_000).toISOString() }];
+    const rec = recorder();
+    renderDock(rec);
+    activate(screen.getByRole("button", { name: "Record" }));
+    expect(rec.start).toHaveBeenCalledTimes(1);
+  });
+
+  it("draws one card for every capture the quota held back, with Upgrade and ×, and only for one refused here and now", () => {
+    mockUsage = [entries(200)];
+    const held = (key: string, late = false): CaptureCard => ({
+      key,
+      kind: "voice",
+      heard: "",
+      state: "sending",
+      waiting: "limited",
+      error: "You've used this week's Entries quota. It resets Monday.",
+      createdAt: 0,
+      ...(late ? { late } : {}),
+    });
+    mockCards = [held("a"), held("b"), held("c")];
+    const { unmount } = renderDock(recorder());
+    expect(screen.getAllByText("You've used this week's 200 entries")).toHaveLength(1);
+    expect(screen.queryByText("Waiting to send")).toBeNull();
+    expect(screen.queryByText(WAITING_NOTE)).toBeNull();
+    fireEvent.press(screen.getByTestId("job-card-quota-upgrade"));
+    expect(screen.getByTestId("upgrade-sheet")).toBeOnTheScreen();
+    // × puts away the cards it stands for; their entries stay on the phone for the reset.
+    fireEvent.press(screen.getByRole("button", { name: "Dismiss" }));
+    expect(mockQueue.dismiss.mock.calls.map(([key]) => key)).toEqual(["a", "b", "c"]);
+    unmount();
+
+    // Reported on a later visit: they wait silently.
+    mockCards = [held("d", true)];
+    renderDock(recorder());
+    expect(screen.queryByTestId("job-card-quota")).toBeNull();
+    expect(screen.queryByText("Waiting to send")).toBeNull();
+  });
+
+  it("leaves a wait for the minute's burst as it was while the week has room", () => {
+    mockUsage = [entries(12)];
+    mockCards = [
+      {
+        key: "b",
+        kind: "text",
+        heard: "kopi",
+        state: "sending",
+        waiting: "limited",
+        error: "Too many entries.",
+        createdAt: 0,
+      },
+    ];
+    renderDock(recorder());
+    expect(screen.getByText("Waiting to send")).toBeOnTheScreen();
+    expect(screen.queryByTestId("job-card-quota")).toBeNull();
+  });
+});
+
 describe("Recording surface, continued", () => {
   function levelRecorder() {
     const rec = {
@@ -545,6 +688,40 @@ describe("In each scheme (Settings › Appearance)", () => {
     );
     expect(DOCK[scheme].on).toBe(scheme === "dark" ? "#f4f4f5" : "#0a0a0a");
   });
+
+  it.each(["light", "dark"] as const)(
+    "draws the upgrade sheet on the page's greys and inks, %s (round 88)",
+    (scheme) => {
+      act(() => setAppearance(scheme));
+      const t = THEME[scheme];
+      const resetsAt = new Date(Date.now() + 86_400_000).toISOString();
+      mockUsage = [{ quota: "ingest", label: "Entries", used: 200, limit: 200, resetsAt }];
+      renderThemed(null);
+      activate(screen.getByRole("button", { name: QUOTA_FULL_LABEL }));
+      // `.list` on the surface with the line between `.q-plan`s; the name 600 16/22 ink over its allowance 400 14/20
+      // ink-3; the price 500 15/20 ink-2, Free's "Current" in ink-3; `.q-note` 13/18 ink-3.
+      const free = screen.getByTestId("upgrade-plan-Free");
+      expect(screen.getByTestId("upgrade-plans")).toHaveStyle({
+        backgroundColor: t.ink.surface,
+        borderRadius: 20,
+        paddingHorizontal: 16,
+      });
+      expect(free).toHaveStyle({ minHeight: 56, borderBottomWidth: 1, borderBottomColor: t.ink.line });
+      expect(screen.getByTestId("upgrade-plan-Pro")).not.toHaveStyle({ borderBottomWidth: 1 });
+      expect(within(free).getByText("Free")).toHaveStyle({ fontFamily: FONTS.semibold, fontSize: 16, lineHeight: 22 });
+      expect(within(free).getByText("200 a week")).toHaveStyle({ fontSize: 14, lineHeight: 20 });
+      expect(within(free).getByText("Current")).toHaveStyle({ fontFamily: FONTS.medium, fontSize: 15 });
+      expect(screen.getByText("RM 9.90 a month")).toHaveStyle({ color: t.ink.ink2 });
+      expect(screen.getByText(PLANS_NOTE)).toHaveStyle({ fontSize: 13, lineHeight: 18 });
+      // Upgrade in the brand, Not now the default grey button (44, corners 14, the surface, ink words 500 16/22).
+      expect(screen.getByTestId("upgrade-sheet-upgrade")).toHaveStyle({ height: 52, backgroundColor: COLORS.brand });
+      expect(screen.getByTestId("upgrade-sheet-later")).toHaveStyle({
+        minHeight: 44,
+        borderRadius: 14,
+        backgroundColor: t.ink.surface,
+      });
+    },
+  );
 
   it.each(["light", "dark"] as const)("veils the page in its own colour and draws the voice in ink, %s", (scheme) => {
     act(() => setAppearance(scheme));

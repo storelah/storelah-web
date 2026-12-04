@@ -570,6 +570,11 @@ to it in place, every card keeping its id; `packages/shared/test/expenses-r10.ts
 upgrade's test and the phone's, which still draws its Spent by category. The heatmap's final colours (round 85) are the
 phone's (`ui/tokens.ts` HEAT_LIGHT, HEAT_DARK), not config.
 
+Revision 12 of Expenses (the board's v112, round 87) changes one value: the shared state `showIncome` defaults to
+shown on the three cards that hold it (the pay month, Calendar and Salary breakdown), so the salary and money in show
+until the eye hides them. `templates:upgrade` takes revision 11's apps to it in place; an older build reads the same
+default. A card from before (revision 10's fixture) still starts hidden, as its own config says.
+
 **Fixed behaviour the config doesn't carry.**
 
 - A negative typed row opens with "Taken off", shows its absolute value and keeps its sign on save.

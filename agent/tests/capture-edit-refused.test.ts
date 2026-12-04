@@ -27,6 +27,7 @@ const { CHANGE_REFUSED, EDIT_REFUSED } = await import("@storelah/shared/capture/
 const { failedCode } = await import("@/lib/ingest/capture-log");
 const { buildQuestions } = await import("@/prompts/PROMPTS-INGEST-DATA/DECIDE/questions");
 const change = await import("@/lib/ingest/change");
+const { NUMBERS_AS_DIGITS } = await import("@/prompts/PROMPTS-INGEST-DATA/EXTRACT/system");
 
 test("DECIDE asks whether the entry adds or changes, in the same request", () => {
   const q = buildQuestions([]);
@@ -56,6 +57,9 @@ test("a spoken change sets values only: never a yes/no field (done) or a place",
   assert.match(req.prompt, /The change: """change the chicken rice to 15"""/);
   assert.match(req.system, /Return only the fields the person asks to change/);
   assert.doesNotMatch(req.system + req.prompt, /e\.g\.|for example|Example/i);
+  // Numbers said in words are digits in every field, as EXTRACT writes them: the same rule, sent once from there.
+  assert.ok(req.system.includes(NUMBERS_AS_DIGITS));
+  assert.match(req.system, /as said \(never translated or paraphrased; its numbers in digits\)/);
 });
 
 test("CHANGE's answer: only fields that really change, never a cleared one, and a new number must have been said", () => {
@@ -69,6 +73,9 @@ test("CHANGE's answer: only fields that really change, never a cleared one, and 
   // Its digits as written count too ("RM15"), and a text change needs no number.
   assert.equal(change.saidNumber(15, "make it RM15", { candidates: [] }), true);
   assert.equal(change.saidNumber(1.5, "make it 15", { candidates: [] }), false);
+  // Single digits said in a row are the one number CHANGE writes ("three four eight" = 348); any other is held.
+  assert.equal(change.saidNumber(348, "change the room to three four eight", { candidates: [] }), true);
+  assert.equal(change.saidNumber(350, "change the room to three four eight", { candidates: [] }), false);
   assert.deepEqual(change.changedValues(spend, entry, { item: "Nasi ayam" }, "it was nasi ayam", { candidates: [] }).after, { item: "Nasi ayam" });
   assert.deepEqual(change.changedValues(spend, entry, {}, "mark it done", { candidates: [] }).after, {});
 });
@@ -87,6 +94,8 @@ test("PICK sees each candidate under a short key, and only keys from its list ar
   assert.equal(change.pickedEntry(cands, ["e1", "e2"])?.id, "b");
   assert.equal(change.pickedEntry(cands, ["e9", "x"]), null);
   assert.equal(change.pickedEntry(cands, []), null);
+  // Entries hold numbers in digits: words that say one name the entry that holds its digits.
+  assert.match(req.system, /A number said in words names the same number in digits, and single digits said one after another are one number/);
 });
 
 test("PICK's entry values are JSON-encoded: an entry's words can never fake another candidate's line or the change", () => {

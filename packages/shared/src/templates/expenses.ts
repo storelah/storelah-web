@@ -53,7 +53,7 @@ export const PAY_MONTH = {
       info: { type: "bool", default: false, shared: true },
       pm: { type: "period", default: "current", shared: true },
       calDay: { type: "date", default: null, shared: true },
-      showIncome: { type: "bool", default: false, shared: true },
+      showIncome: { type: "bool", default: true, shared: true },
     },
     pages: { by: "payMonth", state: "pm", from: "first", to: 6, onSwipe: [{ do: "set", state: "calDay", to: null }] },
     tree: {
@@ -266,7 +266,7 @@ export const CALENDAR = {
     state: {
       pm: { type: "period", default: "current", shared: true },
       calDay: { type: "date", default: null, shared: true },
-      showIncome: { type: "bool", default: false, shared: true },
+      showIncome: { type: "bool", default: true, shared: true },
       // The pay month's sheet, which the title's ⓘ opens (PAY_MONTH draws it).
       info: { type: "bool", default: false, shared: true },
       // The calendar's view: back to the Heatmap each time the page opens (a text state, as resetPeriods clears them).
@@ -378,7 +378,8 @@ export const SALARY_BREAKDOWN = {
     values: { now: "money.today", page: "money.payMonth" },
     state: {
       pm: { type: "period", default: "current", shared: true },
-      showIncome: { type: "bool", default: false, shared: true },
+      // The salary shown until the eye hides it (revision 12, board round 87), on every card that shares it.
+      showIncome: { type: "bool", default: true, shared: true },
     },
     pages: { by: "payMonth", state: "pm", from: "first", to: 6 },
     tree: {
@@ -567,7 +568,9 @@ export const EXPENSES_V2: TemplateSpec = {
   // 11: board v110 (rounds 81b to 84): Spending breakdown first and Daily spending last; Salary breakdown's Commitments,
   // To spend (Already spent and Remaining free to spend, `parts`) and To save, Spent in one colour; and Home's poster
   // says what was spent today. An older build draws To spend as one row.
-  revision: 11,
+  // 12: board v112 (round 87): the salary and money in shown until the eye hides them (`showIncome` defaults to shown).
+  // Nothing else changes; an older build reads the same default.
+  revision: 12,
   layout: {
     fixed: true,
     home: { entries: { table: "expenses", title: "item", value: [{ field: "amount" }], day: "date" }, card: EXPENSES_CARD },

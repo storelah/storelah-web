@@ -307,7 +307,12 @@ export function TemplateGrid({
   );
 
   return (
-    <View onLayout={onLayout} testID={testID} accessibilityLabel="Table">
+    <View
+      onLayout={onLayout}
+      style={rows.length === 0 && !loading ? styles.fill : null}
+      testID={testID}
+      accessibilityLabel="Table"
+    >
       <Animated.View
         style={[styles.head, themed.head, stuck]}
         accessibilityElementsHidden
@@ -421,6 +426,8 @@ export function TemplateGrid({
 }
 
 const styles = StyleSheet.create({
+  // With no rows, into the room the page leaves it, for the empty state to stand in its middle (round 87).
+  fill: { flexGrow: 1 },
   head: { height: HEAD, zIndex: 4, overflow: "hidden" },
   headRest: { position: "absolute", top: 0, flexDirection: "row" },
   headCell: {

@@ -210,7 +210,7 @@ export const env = {
   }),
   quotas: () => ({
     build: count("QUOTA_BUILD_PER_WEEK", 200),
-    ingest: count("QUOTA_INGEST_PER_WEEK", 50),
+    ingest: count("QUOTA_INGEST_PER_WEEK", 200),
   }),
 
   /** Lifetime of a voice-session token (LiveKit): the time the browser has to join with it. VOICE_TOKEN_TTL, default 5m. */

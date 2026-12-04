@@ -16,6 +16,9 @@
 // Typing (TextCapture) no longer has an entry on the dock (the founder removed the "Aa"): it opens only where there is
 // no recorder, from the mic itself. Where it lives on the phone is the founder's to decide; until then an E2E build
 // (lib/e2e.ts) draws a plain "Type" button above the mic (`dock-type`), so Maestro's typed captures still run.
+//
+// At the week's Entries limit (round 88) the mic records nothing: a tap or a hold opens the upgrade sheet
+// (UpgradeSheet.tsx), known from the phone's own count (quota.ts) with nothing asked before a recording.
 import { useQueryClient } from "@tanstack/react-query";
 import { usePathname } from "expo-router";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
@@ -82,9 +85,11 @@ import { DRAWER_GAP, ListenDrawer } from "./ListenDrawer";
 import { useVoiceMeter, type VoiceMeter } from "./meter";
 import { askingForMicrophone } from "./microphone";
 import { onCaptureChanged, useCaptureCards, useCaptureQueue } from "./queue";
+import { countAnswer, entriesQuota, onQuotaAnswer, quotaFull, type Usage } from "./quota";
 import { MicDisc, MicGlyph, MicRest, StopFace } from "./StopFace";
 import { TextCapture } from "./TextCapture";
 import { warmCapture } from "./transport";
+import { DOCK_SHEET, showUpgrade, UpgradeSheetHost } from "./UpgradeSheet";
 import { VEIL_IN_MS } from "./Veil";
 import { useDockRecorder } from "./voice";
 import { Waveform } from "./Waveform";
@@ -108,6 +113,10 @@ type DockApi = {
   voice: boolean;
   /** No one who can capture is signed in (or the account is read-only). */
   disabled: boolean;
+  /** This week's Entries quota as the phone knows it (quota.ts), null when there is none. */
+  quota: Usage | null;
+  /** It is used up: the mic opens the upgrade sheet instead of recording (round 88). */
+  full: boolean;
   queue: CaptureQueue | null;
   /** The voice level while recording, on the UI thread (meter.ts). */
   meter: VoiceMeter;
@@ -147,10 +156,11 @@ export function DockProvider({ recorder: given, children }: { recorder?: DockRec
   const recorder = given === undefined ? platform : given;
   const meter = useVoiceMeter(recorder, phase === "recording", reduced);
 
-  // Timers, AppState and BackHandler call the current recorder and app, not the ones of their first render.
-  const latest = useRef({ recorder, appId });
+  // Timers, AppState and BackHandler call the current recorder and app, not the ones of their first render; the mic's
+  // press reads the quota as it is now.
+  const latest = useRef({ recorder, appId, me });
   useEffect(() => {
-    latest.current = { recorder, appId };
+    latest.current = { recorder, appId, me };
   });
   // A recording files into the app that was open when it started, wherever the page has gone by the time it ends; and
   // changes the entry a preview's mic aimed it at, when one did (read once, as it starts).
@@ -189,11 +199,26 @@ export function DockProvider({ recorder: given, children }: { recorder?: DockRec
     });
   }, []);
 
+  // At the week's limit a press that would record (or type) opens the upgrade sheet instead (round 88's quotaGate): the
+  // phone's own count says so, with nothing asked first. Where a preview's "Edit by voice" aimed it, the sheet opens over
+  // that preview. me is read again then, in case the count ran ahead. The finger's lift after such a press is its own.
+  const gated = useRef(false);
   const run = useCallback(
     (event: DockEvent) => {
+      const starts = event.type === "down" || event.type === "tap";
+      if (starts && useDockStore.getState().phase === "idle" && quotaFull(latest.current.me)) {
+        gated.current = event.type === "down";
+        showUpgrade(useDockTargetStore.getState().change ?? DOCK_SHEET);
+        void queryClient.invalidateQueries({ queryKey: qk.me });
+        return;
+      }
+      if (event.type === "up" && gated.current) {
+        gated.current = false;
+        return;
+      }
       perform(useDockStore.getState().dispatch(event).effect);
     },
-    [perform],
+    [perform, queryClient],
   );
   useEffect(() => {
     interruptedRef.current = () => run({ type: "interrupted", now: Date.now() });
@@ -260,9 +285,14 @@ export function DockProvider({ recorder: given, children }: { recorder?: DockRec
     [queryClient],
   );
 
+  // Each upload the server answers moves the week's count: one more accepted, or used up (quota.ts).
+  useEffect(() => onQuotaAnswer((answer) => countAnswer(queryClient, answer)), [queryClient]);
+
+  const quota = disabled ? null : entriesQuota(me);
+  const full = !disabled && quotaFull(me) !== null;
   const value = useMemo<DockApi>(
-    () => ({ phase, voice: recorder != null, disabled, queue, meter, run, sendText }),
-    [phase, recorder, disabled, queue, meter, run, sendText],
+    () => ({ phase, voice: recorder != null, disabled, quota, full, queue, meter, run, sendText }),
+    [phase, recorder, disabled, quota, full, queue, meter, run, sendText],
   );
   return <DockContext.Provider value={value}>{children}</DockContext.Provider>;
 }
@@ -282,6 +312,8 @@ export const HOLD_SCALE = 1.08;
  * capture, so only the finger lifting, or the system taking the touch, ends it.
  */
 export const HOLD_REACH = 100_000;
+/** The mic's name at the week's limit (board v113 `.orb` aria-label). */
+export const QUOTA_FULL_LABEL = "Record, this week's entries are used";
 /** The mic breathing while it listens (`@keyframes micpulse`): a ring of ink widening 0 → 7 pt and back in 1.6 s. */
 const BREATH_MS = 800;
 const BREATH_RING = 7;
@@ -293,7 +325,7 @@ const BREATH_RING = 7;
  * with the stop square; held, the blue disc with the microphone in white (round 68).
  */
 export function DockOrb() {
-  const { phase, voice, disabled, run } = useDock();
+  const { phase, voice, disabled, full, run } = useDock();
   const how = useDockStore((s) => s.how);
   const reduced = useReducedMotion();
   const recording = phase === "recording";
@@ -373,14 +405,25 @@ export function DockOrb() {
     };
   });
 
-  const label = recording ? (how === "hold" ? "Release to send" : "Stop and send") : voice ? "Record" : "Capture";
+  // At the week's limit it says so (round 88), and what a press opens.
+  const label = recording
+    ? how === "hold"
+      ? "Release to send"
+      : "Stop and send"
+    : full
+      ? QUOTA_FULL_LABEL
+      : voice
+        ? "Record"
+        : "Capture";
   const hint = disabled
     ? "Capturing is off for this account"
     : recording
       ? "Sends what you said"
-      : voice
-        ? "Starts recording. Touch and hold to see it as you speak"
-        : "Type an entry to save";
+      : full
+        ? "Shows the plans"
+        : voice
+          ? "Starts recording. Touch and hold to see it as you speak"
+          : "Type an entry to save";
   const onAccessibilityAction = useCallback(
     (e: AccessibilityActionEvent) => {
       if (e.nativeEvent.actionName === "activate" && !disabled) run({ type: "tap", now: Date.now(), voice });
@@ -425,7 +468,7 @@ export function DockOrb() {
  * mic's drawer, the hint, and the text field (with, in an E2E build only, its "Type" button).
  */
 export function DockOverlay() {
-  const { phase, queue, meter, run, sendText } = useDock();
+  const { phase, queue, quota, full, meter, run, sendText } = useDock();
   const all = useCaptureCards(queue);
   // A card set down in Home's list is its row now (TodayCard), not a floating card. A change's card whose preview is
   // open is drawn in that sheet (ChangeByVoiceLayer), never here too: its haptic, announcement and dismiss run once.
@@ -455,6 +498,7 @@ export function DockOverlay() {
   }, [note, run]);
 
   const dismiss = useCallback((key: string) => queue?.dismiss(key), [queue]);
+  const upgrade = useCallback(() => showUpgrade(DOCK_SHEET), []);
   // A capture held because its app was unclear opens the held sheet once the dock is idle, and only for a session that
   // can settle it (useHeldAutoOpen reads the session).
   useHeldAutoOpen(all, phase === "idle");
@@ -463,7 +507,15 @@ export function DockOverlay() {
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill} testID="dock-overlay">
       <View pointerEvents="box-none" style={[styles.above, { bottom: above }]}>
         {/* Out of the way while recording or typing (the keyboard would cover them anyway). */}
-        {phase === "idle" ? <JobCardStack cards={cards} onDismiss={dismiss} stay={onNotifications} /> : null}
+        {phase === "idle" ? (
+          <JobCardStack
+            cards={cards}
+            onDismiss={dismiss}
+            stay={onNotifications}
+            full={full ? quota : null}
+            onUpgrade={upgrade}
+          />
+        ) : null}
         {listening === "listening" && !band && !previewVoice ? <VoiceFloat meter={meter} /> : null}
         {phase === "idle" && note ? (
           <Animated.View entering={QUICK_FADE_IN} exiting={QUICK_FADE_OUT} style={[styles.note, themed.note]}>
@@ -491,6 +543,7 @@ export function DockOverlay() {
       {/* Words that fit no app, a change made or one aimed at a locked number: what comes next (CaptureEndings). */}
       <CaptureEndings cards={all} onDismiss={dismiss} />
       {phase === "typing" ? <TextCapture onSend={sendText} onClose={() => run({ type: "toggleTyping" })} /> : null}
+      <UpgradeSheetHost at={DOCK_SHEET} quota={quota} />
     </View>
   );
 }

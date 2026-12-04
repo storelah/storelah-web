@@ -11,7 +11,8 @@
  * start when its share came to another amount); every release converts a row the code from before wrote in percent
  * meanwhile; a To-do from revision 9 takes its Schedule card. Revision 11 (board v110) takes an Expenses from revision
  * 10 in place: Spending breakdown first and Daily spending last, Salary breakdown's To spend and To save, and Home's card
- * saying what was spent today, its rows, Plan and engine untouched.
+ * saying what was spent today, its rows, Plan and engine untouched. Revision 12 (board v112) takes one from revision 11
+ * with only the salary shown until the eye hides it.
  *
  * Needs a real, migrated Postgres, so it is skipped unless TEST_DATABASE_URL is set (see tenant-isolation.test.ts).
  */
@@ -594,7 +595,7 @@ describe("upgrading template apps", { skip }, () => {
     assert.deepEqual(await lib.plansInRinggit(slug, EXPENSES_V2, 10, TODAY), []);
   });
 
-  test("an Expenses set up from revision 10 takes revision 11 in place: the cards' new order, To spend and To save, and Home's spent today", async () => {
+  test("an Expenses set up from revision 10 takes the current revision in place: the cards' new order, To spend and To save, and Home's spent today", async () => {
     const slug = await lib.storelahRow(`test-upgrade-r10-${randomUUID().slice(0, 8)}`, EXPENSES_V2);
     slugs.push(slug);
     const [{ id: tenantId }] = await lib.db.insert(lib.t.tenants).values({ name: "templates upgrade test" }).returning({ id: lib.t.tenants.id });
@@ -616,7 +617,7 @@ describe("upgrading template apps", { skip }, () => {
     assert.deepEqual(await lib.upgradeTemplateApps(slug, EXPENSES_V2, { log: false, today: TODAY }), [appId]);
 
     const after = await snapshot(tenantId, appId);
-    assert.equal(after.app.templateRevision, 11);
+    assert.equal(after.app.templateRevision, EXPENSES_V2.revision);
     // Every card keeps its id, in the board's order: Spending breakdown first, Daily spending last.
     const idOf = (snap: typeof before, title: string) => snap.components.find((c) => c.title === title)?.id;
     assert.deepEqual(after.components.map((c) => c.title), ["Pay month", "Spending breakdown", "Calendar", "Salary breakdown", "Daily spending", "Add a spend", "Add additional income"]);
@@ -628,6 +629,51 @@ describe("upgrading template apps", { skip }, () => {
     assert.deepEqual(after.app.config?.layout, { ...EXPENSES_V2.layout, home: { ...EXPENSES_V2.layout?.home, card: EXPENSES_CARD } });
     assert.equal(EXPENSES_CARD.caption, "spent today");
     assert.deepEqual(after.records, before.records);
+    assert.deepEqual(after.app.engineState, before.app.engineState);
+
+    // A second run finds nothing to do and changes nothing.
+    assert.deepEqual(await lib.upgradeTemplateApps(slug, EXPENSES_V2, { log: false, today: TODAY }), []);
+    assert.deepEqual(await snapshot(tenantId, appId), after);
+  });
+
+  test("an Expenses on revision 11 takes revision 12 in place: the salary shown until the eye hides it, and nothing else changes", async () => {
+    const slug = await lib.storelahRow(`test-upgrade-r11-${randomUUID().slice(0, 8)}`, EXPENSES_V2);
+    slugs.push(slug);
+    const [{ id: tenantId }] = await lib.db.insert(lib.t.tenants).values({ name: "templates upgrade test" }).returning({ id: lib.t.tenants.id });
+    tenants.push(tenantId);
+    const made = await lib.setupTemplate(tenantId, slug, { answers: AINA_ANSWERS, clientKey: `upgrade-${randomUUID()}` }, { today: TODAY });
+    assert.ok(made.ok, JSON.stringify(made));
+    type State = Record<string, { default: unknown }>;
+    const stateOf = (config: Record<string, unknown>) => config.state as State | undefined;
+    // Put back to how revision 11 left it: the same cards, each that shares the eye with the salary hidden by default.
+    const appId = await lib.withTenant(tenantId, async (tx) => {
+      const [app] = await tx.select().from(lib.t.apps).where(lib.and(lib.eq(lib.t.apps.tenantId, tenantId), lib.eq(lib.t.apps.slug, made.slug)));
+      for (const c of await tx.select().from(lib.t.components).where(lib.eq(lib.t.components.appId, app.id))) {
+        const state = stateOf(c.config);
+        if (!state?.showIncome) continue;
+        const config = { ...c.config, state: { ...state, showIncome: { ...state.showIncome, default: false } } };
+        await tx.update(lib.t.components).set({ config }).where(lib.eq(lib.t.components.id, c.id));
+      }
+      await tx.update(lib.t.apps).set({ templateRevision: 11 }).where(lib.eq(lib.t.apps.id, app.id));
+      return app.id;
+    });
+    const before = await snapshot(tenantId, appId);
+    const shownByDefault = (snap: typeof before) =>
+      snap.components.flatMap((c) => (stateOf(c.config)?.showIncome ? [[c.title, stateOf(c.config)?.showIncome.default]] : []));
+    assert.deepEqual(shownByDefault(before), [["Pay month", false], ["Calendar", false], ["Salary breakdown", false]]);
+
+    assert.deepEqual(await lib.upgradeTemplateApps(slug, EXPENSES_V2, { log: false, today: TODAY }), [appId]);
+
+    const after = await snapshot(tenantId, appId);
+    assert.equal(after.app.templateRevision, 12);
+    assert.deepEqual(shownByDefault(after), [["Pay month", true], ["Calendar", true], ["Salary breakdown", true]]);
+    // Every card keeps its id and its place, and the cards are the spec's; its rows, frozen config and engine stay.
+    assert.deepEqual(after.components.map((c) => [c.id, c.title]), before.components.map((c) => [c.id, c.title]));
+    for (const card of EXPENSES_V2.components.filter((c) => c.type === "blocks")) {
+      assert.deepEqual(after.components.find((c) => c.title === card.title)?.config, card.config, card.title);
+    }
+    assert.deepEqual(after.records, before.records);
+    assert.deepEqual(after.app.config, before.app.config);
     assert.deepEqual(after.app.engineState, before.app.engineState);
 
     // A second run finds nothing to do and changes nothing.

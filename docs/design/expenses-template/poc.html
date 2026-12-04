@@ -3897,6 +3897,15 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
 #display .qsheet .q-note { margin: -4px 0 0; font: 400 13px/18px var(--font); color: var(--ink-3); }
 #display .qsheet .q-later { height: 44px; border-radius: 14px; background: var(--surface); color: var(--ink); font: 500 16px/22px var(--font); }
 </style>
+<style>
+/* ROUND 89 (5 Dec; founder: "notifications text on the other page is way too large and bolded compared to the design
+   system making it inconsistent"): an app page's summary sentence (To-do's due summary, Expenses' pay month) is the
+   design system's Heading, 17/24, not the Title 22 that Home's reminders line keeps; its words 400 and its counts and
+   dates 600 (values), on chips 26 tall, 7 at the sides, corners 8. */
+#display p.tdsum, #display .tdsum { gap: 6px; font-size: 17px; line-height: 24px; letter-spacing: -.1px; }
+#display .tdsum button { height: 26px; padding: 0 7px; border-radius: 8px; line-height: 26px; }
+#display .tdsum .pmst.spot { margin: -1px -5px; padding: 1px 5px; border-radius: 8px; }
+</style>
 <script>
 (() => {
   "use strict";

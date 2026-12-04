@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Field, FieldOptions, FieldType } from "@/lib/db/schema";
-import { parseValues, type ParseContext } from "@/lib/ingest/parse";
+import { digitRuns, parseValues, type ParseContext } from "@/lib/ingest/parse";
 import { checkedReading, flagKinds, NUMBER_CHECK_NOTE, numberCheck, numberCheckNote, type NumberFlag } from "@/lib/ingest/verify";
 import { clauseDirection, type MoneyDirection } from "@/lib/ingest/direction";
 import { CHECK_AMOUNTS, heldMissing } from "@/lib/held-reason";
@@ -26,6 +26,7 @@ const SLEEP = [field("what", "What", "text"), field("days", "Days", "number")];
 const WEIGHT = [field("food", "Food", "text"), field("kg", "Weight", "number", { unit: "kg" })];
 const RUNS = [field("route", "Route", "text"), field("km", "Distance", "number", { unit: "km" })];
 const JAR = [field("goal", "Goal", "text"), field("saved", "Saved", "currency")];
+const ROOMS = [field("guest", "Guest", "text"), field("room", "Room", "number")];
 
 const check = (transcript: string, fields: Field[], rows: Record<string, unknown>[], c: ParseContext = ctx, way: MoneyDirection | null = null) =>
   numberCheck(transcript, parseValues(transcript, c), fields, rows, way);
@@ -45,6 +46,26 @@ describe("numberCheck flags", () => {
 
     const h = check("lunch 14 and a soda 2", SPEND, [{ item: "lunch", amount: 14.2, date: null }, { item: "soda", amount: 2, date: null }]);
     assert.ok(h.some((x) => x.kind === "unsaid" && x.value === 14.2 && x.joined));
+  });
+
+  test("single digits said in a row are the one number EXTRACT writes for them, never a flag", () => {
+    // Founder, 5 Dec: "three four eight" is 348. Said digit by digit, in words or digits, English or Malay.
+    const runs = (t: string) => digitRuns(t).map((r) => r.value);
+    assert.deepEqual(runs("room three four eight"), [348]);
+    assert.deepEqual(runs("code zero one two"), [12]);
+    assert.deepEqual(runs("one-two-three and nine nine"), [123, 99]);
+    assert.deepEqual(runs("bilik satu dua tiga"), [123]);
+    assert.deepEqual(runs("room 3 4 8"), [348]);
+    // One digit alone, digits apart by other words or a comma, and words that only look like keys say no run.
+    assert.deepEqual(runs("one apple two pears"), []);
+    assert.deepEqual(runs("three, four"), []);
+    assert.deepEqual(runs("paid the constructor 500"), []);
+    assert.deepEqual(digitRuns("room three four eight")[0].span, [5, 21]);
+
+    assert.deepEqual(check("Ali room three four eight", ROOMS, [{ guest: "Ali", room: 348 }]), []);
+    assert.deepEqual(check("lunch three four eight ringgit", SPEND, [{ item: "lunch", amount: 348, date: null }]), []);
+    // Any other number is still checked.
+    assert.deepEqual(kinds(check("Ali room three four eight", ROOMS, [{ guest: "Ali", room: 350 }])), ["unsaid"]);
   });
 
   test("a fraction the entry never said", () => {

@@ -732,6 +732,16 @@ describe("in light and dark (Settings › Appearance)", () => {
     });
   });
 
+  // Round 58: "Overdue" in words is one red everywhere (`--c-over-ink`): the set's heading as the summary's count.
+  test.each(["light", "dark"] as const)("Overdue's heading in the late red in %s", (scheme) => {
+    act(() => setAppearance(scheme));
+    draw(WEEK_CARD);
+    fireEvent.press(screen.getByTestId("summary-overdue"));
+    expect(within(screen.getByTestId("day-set-head")).getByText("Overdue")).toHaveStyle({
+      color: SHELF[scheme].lateInk,
+    });
+  });
+
   test.each(["light", "dark"] as const)("revision 8's tiles, checklist and summary in %s", (scheme) => {
     act(() => setAppearance(scheme));
     const t = THEME[scheme];
@@ -741,6 +751,20 @@ describe("in light and dark (Settings › Appearance)", () => {
     expect(screen.getByTestId("tile-2026-11-14")).toHaveStyle({ backgroundColor: t.ink.bg });
     expect(screen.getByTestId("summary-overdue")).toHaveStyle({ backgroundColor: t.ink.surface });
     expect(within(screen.getByTestId("summary")).getByText("You have")).toHaveStyle({ color: t.ink.ink });
+    // The board's size and weight (`.tdsum`, round 89: the design system's Heading): 17/24, the words Regular, the counts
+    // SemiBold; Overdue's count in the late red (`--c-over-ink`, round 58: #b22020 light, #f87171 dark), a count to come in
+    // the app's ink.
+    const type = { fontSize: 17, lineHeight: 24, letterSpacing: -0.1 };
+    expect(within(screen.getByTestId("summary")).getByText("You have")).toHaveStyle({
+      ...type,
+      fontFamily: FONTS.regular,
+    });
+    expect(screen.getByText("1 overdue item")).toHaveStyle({
+      ...type,
+      fontFamily: FONTS.semibold,
+      color: SHELF[scheme].lateInk,
+    });
+    expect(screen.getByText("4 due today")).toHaveStyle({ ...type, fontFamily: FONTS.semibold, color: look.accentInk });
     fireEvent.press(screen.getByTestId("tile-2026-11-13"));
     const retro = idOf("Sprint retro");
     expect(screen.getByTestId(`todo-${retro}-tick`)).toHaveStyle({ backgroundColor: look.accent });

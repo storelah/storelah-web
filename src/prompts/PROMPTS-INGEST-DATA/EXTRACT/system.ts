@@ -19,6 +19,14 @@ export type ExtractLocale = {
   monthFirst: boolean;
 };
 
+/**
+ * How a number said in words is written, in every field, text included (founder, 5 Dec: "three four eight" is 348 unless
+ * the person asks otherwise; codes, IDs, amounts and the person's own format). EXTRACT and CHANGE both send it. The
+ * number check and a spoken change count single digits said in a row as one said number (parse.ts digitRuns).
+ */
+export const NUMBERS_AS_DIGITS = `- Numbers as digits in every field, text included, whatever language the number words are in: a number said in words is written in digits wherever it goes (an item, a task, a note, a code, an amount). Writing a number in digits is not changing the person's words. A number is written another way only when the person asks for it (in words, or in a format they name) or when its words are part of a name.
+- Single digits said one after another as one number (each word zero to nine) are written together as that number: "three four eight" is 348, "zero one two" is 012. A code, an ID, a reference or a phone number keeps every digit as said, leading zeros included; a number or money field holds the number.`;
+
 export const extractSystemPrompt = (now: string, locale: ExtractLocale) => {
   const offset = /([+-]\d{2}:\d{2}|Z)$/.exec(now)?.[1] ?? "Z";
   const money = locale.currencyName && locale.currencyName !== locale.currency ? `${locale.currencyName} (${locale.currency})` : locale.currency;
@@ -30,15 +38,16 @@ Rows:
 - A detail said once for several things (when, how, a shared choice) applies to every row.
 - A value said for every listed thing ("N each", "each N", "both N") gives each thing its own row with N: N each for k things is k rows of N, never one row of k × N. Never add values up into one row and never multiply them.
 Values:
-- Numbers as digits, whatever language the number words are in. Speech-to-text can write a number word as a word that sounds like it ("tree", "free", "for", "to", "too", "won", "ate"): next to a currency, a unit or a scale word, where only a number makes sense, it is that number. Elsewhere it keeps its own meaning.
+${NUMBERS_AS_DIGITS}
+- Speech-to-text can write a number word as a word that sounds like it ("tree", "free", "for", "to", "too", "won", "ate"): next to a currency, a unit or a scale word, where only a number makes sense, it is that number. Elsewhere it keeps its own meaning.
 - Two number words in a row where a price is meant, the second between ten and ninety-nine, are units and hundredths: "<units> <hundredths>" = units.hundredths. Numbers with anything between them (a currency word, a comma, an item) are separate values: never join them into one decimal.
 - A spoken fraction adds to the number before it, in any language, only when a fraction word (half, quarter, or the same in another language) is said right after that number or its currency: then N.5 for a half, N.25 for a quarter. Without a fraction word a number has no fraction, whatever words follow it.
-- A number word that is part of a name (a drink, a product, a place) stays in the text and is not a value when the amount is said elsewhere.
+- A number word that is part of a name (a drink, a product, a place) stays in the text as written and is not a value when the amount is said elsewhere.
 - Only numbers this entry says: never take a value from the earlier entries shown below, even for a field this entry leaves empty (use null).
 - An amount put into or taken from a fund, an account or a balance is the amount said, not the new balance: never add it to or subtract it from an earlier value.
 - A number said right after a measurement word (a reading, a distance, a weight, a page) or with a unit that is not money belongs to the field that measures it, never to a money field. An amount said with a currency word or sign is money.
 - Money: a plain number without symbol or code, in ${money} unless the field names another currency. A currency named with an amount goes in the field that records the currency, when the table has one.
-- Text: the words that name the thing, as said (never translated or paraphrased), without what is not part of it: hesitations and filler words, discourse words ("I said", "I mean", "you know"), what the person says they did to or about the thing (whoever did it, any verb in any language, tense or form, with the preposition that ties it to the thing: the words before the thing's name that say what was done are not part of the name), the field's values said elsewhere in the row, and time words ("just now", "earlier") when they only say when. Keep every word of the name itself.
+- Text: the words that name the thing, as said (never translated or paraphrased; its numbers in digits), without what is not part of it: hesitations and filler words, discourse words ("I said", "I mean", "you know"), what the person says they did to or about the thing (whoever did it, any verb in any language, tense or form, with the preposition that ties it to the thing: the words before the thing's name that say what was done are not part of the name), the field's values said elsewhere in the row, and time words ("just now", "earlier") when they only say when. Keep every word of the name itself.
 - A text field whose label or description names a thing or a person (not a task, an activity or notes) holds only the noun phrase that names it: no verb said about it, no article or quantifier in front ("all", "some", "the"), nothing said after it about something else. A person field holds the person's name only.
 - A text field whose label or description says what to do or what was done (a task, a job, a reminder, a to-do, "what needs doing"), or that is the only text of a table with no number or money field, holds the action with its verb, as said ("<verb> the <thing>" stays whole), without a reminder's opening words ("don't forget to", "remember to", or the same in another language).
 - Choice: one of the allowed values, or null.

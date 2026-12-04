@@ -1,5 +1,5 @@
 // The pay month above the cards, drawn from revision 9's component (board v93 pmSum): one sentence with its dates and
-// what was spent in chips on the soft grey, the words Regular and the chips SemiBold, no full stops, whether this pay
+// what was spent in chips on the soft grey, the words Regular and the chips SemiBold at 17/24 (round 89), no full stops, whether this pay
 // month is on track, and the amount's sheet of its figures, with the eye on Money in and the tiles of what a day may
 // take.
 import { act, fireEvent, screen } from "@testing-library/react-native";
@@ -35,13 +35,26 @@ test("one sentence: this pay month's dates and what was spent in chips, then how
   const sentence = screen.getByTestId("say");
   expect(sentence).toHaveTextContent("This pay month25 Oct – 24 Novyou've spentRM 806RM 108 over plan so far");
   expect(screen.getByLabelText("25th October to 24th November, change the start")).toBeTruthy();
-  // Both chips on the soft grey, radius 10; the amount's words in Expenses' ink.
-  expect(screen.getByTestId("say-plain")).toHaveStyle({ backgroundColor: COLORS.surface, borderRadius: 10 });
-  expect(screen.getByTestId("say-accent")).toHaveStyle({ backgroundColor: COLORS.surface });
-  expect(screen.getByText("RM 806")).toHaveStyle({ color: EXPENSES_LOOK.accentInk, fontFamily: FONTS.semibold });
-  expect(screen.getByText("This pay month")).toHaveStyle({ fontFamily: FONTS.regular });
+  // Both chips on the soft grey, 26 tall, 7 at the sides, corners 8; the amount's words in Expenses' ink.
+  const chip = { backgroundColor: COLORS.surface, height: 26, paddingHorizontal: 7, borderRadius: 8 };
+  expect(screen.getByTestId("say-plain")).toHaveStyle(chip);
+  expect(screen.getByTestId("say-accent")).toHaveStyle(chip);
+  // Round 89: the design system's Heading, 17/24, the words Regular, the chips and the status SemiBold, 6 apart.
+  const type = { fontSize: 17, lineHeight: 24, letterSpacing: -0.1 };
+  expect(sentence).toHaveStyle({ gap: 6 });
+  expect(screen.getByText("RM 806")).toHaveStyle({
+    ...type,
+    color: EXPENSES_LOOK.accentInk,
+    fontFamily: FONTS.semibold,
+  });
+  expect(screen.getByText("This pay month")).toHaveStyle({ ...type, fontFamily: FONTS.regular });
   // The status in the sentence's own ink, on a line of its own.
-  expect(screen.getByTestId("say-line")).toHaveStyle({ color: COLORS.ink, width: "100%" });
+  expect(screen.getByTestId("say-line")).toHaveStyle({
+    ...type,
+    color: COLORS.ink,
+    fontFamily: FONTS.semibold,
+    width: "100%",
+  });
   // No title, ⓘ or ‹ › of its own: the months move by the chart's and the calendar's.
   expect(screen.queryByText("Pay month")).toBeNull();
   expect(screen.queryByLabelText("Earlier pay month")).toBeNull();
@@ -78,13 +91,13 @@ test("on Home it says this pay month, and either chip opens the app page", () =>
   expect(screen.queryByTestId("figures")).toBeNull();
 });
 
-test("the amount opens its figures in a sheet: each with its note, Money in behind the eye, and what a day may take", () => {
+test("the amount opens its figures in a sheet: each with its note, Money in with its eye, and what a day may take", () => {
   draw();
   open();
   expect(screen.getByTestId("figures")).toHaveTextContent(/This November/);
   expect(screen.getByTestId("figures")).toHaveTextContent(/25 Oct – 24 Nov/);
-  expect(screen.getByTestId("key-Money in")).toHaveTextContent(/Salary and additional income/);
-  expect(screen.getByTestId("key-Money in")).not.toHaveTextContent(/3,300/);
+  // Shown until the eye hides it (revision 12, round 87).
+  expect(screen.getByTestId("key-Money in")).toHaveTextContent(/Salary and additional incomeRM 3,300/);
   expect(screen.getByTestId("key-Commitments")).toHaveTextContent(/Leave on their own datesRM 2,030/);
   expect(screen.getByTestId("key-Spent")).toHaveTextContent(/So far this pay monthRM 806/);
   expect(screen.getByTestId("key-Planned savings")).toHaveTextContent(/20% of what's left after commitmentsRM 254/);
@@ -93,14 +106,14 @@ test("the amount opens its figures in a sheet: each with its note, Money in behi
   expect(screen.queryByTestId("tile-Spent a day")).toBeNull();
 });
 
-test("the eye shows Money in, everywhere it's hidden, and hides it again", () => {
+test("the eye hides Money in, everywhere it's shown, and shows it again", () => {
   draw();
   open();
-  fireEvent.press(screen.getByLabelText("Show the amount"));
-  expect(screen.getByTestId("key-Money in")).toHaveTextContent(/RM 3,300/);
-  expect(stateOf("shared:showIncome")).toBe(true);
   fireEvent.press(screen.getByLabelText("Hide the amount"));
   expect(screen.getByTestId("key-Money in")).not.toHaveTextContent(/3,300/);
+  expect(stateOf("shared:showIncome")).toBe(false);
+  fireEvent.press(screen.getByLabelText("Show the amount"));
+  expect(screen.getByTestId("key-Money in")).toHaveTextContent(/RM 3,300/);
 });
 
 test("a pay month passed says what was spent in it, and on average a day", () => {
