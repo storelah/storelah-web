@@ -73,9 +73,16 @@ test("CHANGE's answer: only fields that really change, never a cleared one, and 
   // Its digits as written count too ("RM15"), and a text change needs no number.
   assert.equal(change.saidNumber(15, "make it RM15", { candidates: [] }), true);
   assert.equal(change.saidNumber(1.5, "make it 15", { candidates: [] }), false);
-  // Single digits said in a row are the one number CHANGE writes ("three four eight" = 348); any other is held.
+  // A run of single digits is the one number CHANGE writes ("three four eight" = 348, "zero one two five" = 125); two
+  // alone are a range or two numbers ("five six", "two three"), and a hyphen says a range: joined, they are held.
   assert.equal(change.saidNumber(348, "change the room to three four eight", { candidates: [] }), true);
+  assert.equal(change.saidNumber(125, "change the code to zero one two five", { candidates: [] }), true);
   assert.equal(change.saidNumber(350, "change the room to three four eight", { candidates: [] }), false);
+  assert.equal(change.saidNumber(56, "make it five six", { candidates: [] }), false);
+  assert.equal(change.saidNumber(23, "change it to two three", { candidates: [] }), false);
+  assert.equal(change.saidNumber(23, "make it dua-tiga", { candidates: [] }), false);
+  const at7 = { candidates: [{ key: "c0", role: "datetime" as const, value: "2026-12-01T07:00:00+08:00", text: "at seven", span: [5, 13] as [number, number] }] };
+  assert.equal(change.saidNumber(705, "meet at seven oh five", at7), false);
   assert.deepEqual(change.changedValues(spend, entry, { item: "Nasi ayam" }, "it was nasi ayam", { candidates: [] }).after, { item: "Nasi ayam" });
   assert.deepEqual(change.changedValues(spend, entry, {}, "mark it done", { candidates: [] }).after, {});
 });

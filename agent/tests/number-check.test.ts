@@ -48,24 +48,40 @@ describe("numberCheck flags", () => {
     assert.ok(h.some((x) => x.kind === "unsaid" && x.value === 14.2 && x.joined));
   });
 
-  test("single digits said in a row are the one number EXTRACT writes for them, never a flag", () => {
-    // Founder, 5 Dec: "three four eight" is 348. Said digit by digit, in words or digits, English or Malay.
-    const runs = (t: string) => digitRuns(t).map((r) => r.value);
+  test("a run of single digits is the one number EXTRACT writes for it, never a flag", () => {
+    // Founder, 5 Dec: "three four eight" is 348. Three digits or more, or led by a zero, in words or digits, English or
+    // Malay; a code keeps its leading zero in text, a number field holds the number ("zero one two five" = 125).
+    const runs = (t: string) => digitRuns(t, parseValues(t, ctx)).map((r) => r.value);
     assert.deepEqual(runs("room three four eight"), [348]);
-    assert.deepEqual(runs("code zero one two"), [12]);
-    assert.deepEqual(runs("one-two-three and nine nine"), [123, 99]);
+    assert.deepEqual(runs("code zero one two five"), [125]);
+    assert.deepEqual(runs("zero one"), [1]);
+    assert.deepEqual(runs("oh five"), [5]);
+    assert.deepEqual(runs("pin one two three four and nine nine nine"), [1234, 999]);
     assert.deepEqual(runs("bilik satu dua tiga"), [123]);
     assert.deepEqual(runs("room 3 4 8"), [348]);
-    // One digit alone, digits apart by other words or a comma, and words that only look like keys say no run.
-    assert.deepEqual(runs("one apple two pears"), []);
-    assert.deepEqual(runs("three, four"), []);
-    assert.deepEqual(runs("paid the constructor 500"), []);
-    assert.deepEqual(digitRuns("room three four eight")[0].span, [5, 21]);
+    assert.deepEqual(digitRuns("room three four eight", { candidates: [] })[0].span, [5, 21]);
 
     assert.deepEqual(check("Ali room three four eight", ROOMS, [{ guest: "Ali", room: 348 }]), []);
+    assert.deepEqual(check("Ali code zero one two five", ROOMS, [{ guest: "Ali", room: 125 }]), []);
     assert.deepEqual(check("lunch three four eight ringgit", SPEND, [{ item: "lunch", amount: 348, date: null }]), []);
     // Any other number is still checked.
     assert.deepEqual(kinds(check("Ali room three four eight", ROOMS, [{ guest: "Ali", room: 350 }])), ["unsaid"]);
+  });
+
+  test("two digits alone, digits with a hyphen and a time are no run: a joined reading is flagged, as before", () => {
+    // In Malaysian English and Malay "two three" is two or three; a hyphen says a range; "at seven" is a time.
+    const runs = (t: string) => digitRuns(t, parseValues(t, ctx)).map((r) => r.value);
+    for (const t of ["parking five six ringgit", "spent two three ringgit", "beli dua tiga epal", "2-3 apples", "dua-tiga hari", "one-two-three", "five seven", "gym at three thirty", "one apple two pears", "three, four", "paid the constructor 500"])
+      assert.deepEqual(runs(t), [], t);
+    assert.ok(!runs("meeting at seven oh five").includes(705));
+
+    assert.deepEqual(kinds(check("parking five six ringgit", SPEND, [{ item: "parking", amount: 56, date: null }])), ["unsaid"]);
+    assert.deepEqual(kinds(check("spent two three ringgit", SPEND, [{ item: null, amount: 23, date: null }])), ["unsaid"]);
+    assert.deepEqual(kinds(check("lunch 2-3 ringgit", SPEND, [{ item: "lunch", amount: 23, date: null }])), ["unsaid"]);
+    assert.deepEqual(kinds(check("Ali room five seven", ROOMS, [{ guest: "Ali", room: 57 }])), ["unsaid"]);
+    assert.deepEqual(kinds(check("Ali meeting at seven oh five", ROOMS, [{ guest: "Ali", room: 705 }])), ["unsaid"]);
+    // Read apart, each number is said.
+    assert.deepEqual(check("parking five six ringgit", SPEND, [{ item: "parking", amount: 6, date: null }]), []);
   });
 
   test("a fraction the entry never said", () => {
