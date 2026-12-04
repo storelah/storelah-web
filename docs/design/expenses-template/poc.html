@@ -3598,6 +3598,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       <div class="homebar" aria-hidden="true"></div>
       <div class="overlay" id="overlay" hidden></div>
       <div class="toast" id="toast" role="status" hidden></div>
+      <button type="button" class="undo-ring" id="undo-ring" hidden><svg class="ur-arc" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="20.75" pathLength="100"/></svg><svg class="ur-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11"/></svg></button><span class="vh" id="undo-say" aria-live="polite"></span>
     </div>
   </div>
   <aside class="panel" aria-label="Controls">
@@ -3636,6 +3637,12 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       <button type="button" data-cap="add" aria-pressed="true">A to-do</button>
       <button type="button" data-cap="change" aria-pressed="false">A change</button>
       <button type="button" data-cap="none" aria-pressed="false">Fits no app</button>
+    </div>
+    <!-- round 88: the weekly Entries quota (200); at it, the mic opens the upgrade sheet -->
+    <div class="capdemo qdemo" role="group" aria-labelledby="qdemo-k">
+      <span class="k" id="qdemo-k">Entries this week</span>
+      <button type="button" data-q="under" aria-pressed="true">Under 200</button>
+      <button type="button" data-q="hit" aria-pressed="false">200 used</button>
     </div>
     <!-- round 80, item 4: reseeds Expenses so Daily spending shows a full month, a new account's first days or its first day -->
     <div class="capdemo spdata" role="group" aria-labelledby="spdata-k">
@@ -3845,6 +3852,59 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
 #display .abody:has(> .ltab .es) > .ltab { flex: 1 0 auto; display: flex; flex-direction: column; }
 #display .abody > .ltab:has(.es) > .lwrap { flex: 1 0 auto; display: flex; flex-direction: column; }
 #display .abody > .ltab > .lwrap > .es { flex: 1 0 auto; align-content: center; }
+</style>
+<style>
+/* ROUND 88 (5 Dec, the founder's phone feedback) */
+
+/* The undo ring: 44 round, 16 from the left, its middle level with the dock's (16 + 32 from the foot), the dock's glass
+   (Glass Surface's frost, rim and three soft shadows), Lucide's undo-2 (20, 1.75) in ink, and a 2.5 ink ring that fills
+   clockwise from 12 over 4 s. */
+#display .undo-ring { position: absolute; z-index: 30; left: 16px; bottom: 26px; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: var(--ink);
+  background: var(--gs-fb-fill); -webkit-backdrop-filter: blur(12px) saturate(1.4); backdrop-filter: blur(12px) saturate(1.4);
+  box-shadow: 0 0 2px 1px var(--gs-e1) inset, 0 0 10px 4px var(--gs-e2) inset, 0 4px 16px rgba(17, 17, 26, .05), 0 8px 24px rgba(17, 17, 26, .05), 0 16px 56px rgba(17, 17, 26, .05);
+  transition: opacity .2s ease; }
+#display .undo-ring[hidden] { display: none; }
+#display .undo-ring.out { opacity: 0; }
+#display .undo-ring .ur-arc { position: absolute; inset: 0; width: 44px; height: 44px; transform: rotate(-90deg); overflow: visible; }
+#display .undo-ring .ur-arc circle { fill: none; stroke: var(--ink); stroke-width: 2.5px; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100; }
+#display .undo-ring.run .ur-arc circle { animation: urfill 4s linear forwards; }
+@keyframes urfill { to { stroke-dashoffset: 0; } }
+#display .undo-ring::after { content: ""; position: absolute; inset: 0; }
+#display .undo-ring:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { #display .undo-ring .ur-arc circle, #display .undo-ring.run .ur-arc circle { animation: none; stroke-dashoffset: 0; } #display .undo-ring { transition: none; } }
+
+/* Notifications: a Today card swipes left to one Done, 76 wide, the card's corners, the ink with the page's words; the
+   card follows the finger and eases back or away (220 ms); done, the list closes up (180 ms). */
+#view .n-tl2 .n61l .n-sw { position: relative; display: grid; transition: height .18s ease, margin-top .18s ease; }
+#view .n-tl2 .n61l .n-sw > .nrow.n61 { position: relative; z-index: 1; transition: transform .22s cubic-bezier(.2, .8, .2, 1); touch-action: pan-y; }
+#view .n-tl2 .n61l .n-sw.drag > .nrow.n61 { transition: none; }
+#view .n-tl2 .n61l .n-sw .n-done { position: absolute; top: 0; right: 0; bottom: 0; width: 76px; border-radius: 16px; background: var(--ink); color: var(--bg); font: 600 15px/20px var(--font); opacity: 0; transition: opacity .12s ease; }
+#view .n-tl2 .n61l .n-sw:is(.drag, .open) .n-done { opacity: 1; }
+#view .n-tl2 .n61l .n-sw.gone { overflow: hidden; }
+#view .n-tl2 .n61l .n-sw.gone > .nrow.n61 { transform: translateX(-110%); }
+#view .n-tl2 .n61l .n-sw.gone .n-done { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { #view .n-tl2 .n61l .n-sw, #view .n-tl2 .n61l .n-sw > .nrow.n61 { transition: none; } }
+
+/* The upgrade sheet: the plans as a list, the one in use marked, a quiet preview note, Upgrade in the brand, Not now
+   grey. */
+#display .qsheet .q-line { margin: -6px 0 0; font: 400 16px/22px var(--font); color: var(--ink-2); }
+#display .qsheet .q-plan { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; }
+#display .qsheet .q-n { display: grid; gap: 2px; }
+#display .qsheet .q-n b { font: 600 16px/22px var(--font); color: var(--ink); }
+#display .qsheet .q-n small { font: 400 14px/20px var(--font); color: var(--ink-3); }
+#display .qsheet .q-plan .x { font: 500 15px/20px var(--font); color: var(--ink-2); }
+#display .qsheet .q-plan.now .x { color: var(--ink-3); }
+#display .qsheet .q-note { margin: -4px 0 0; font: 400 13px/18px var(--font); color: var(--ink-3); }
+#display .qsheet .q-later { height: 44px; border-radius: 14px; background: var(--surface); color: var(--ink); font: 500 16px/22px var(--font); }
+</style>
+<style>
+/* ROUND 89 (5 Dec; founder: "notifications text on the other page is way too large and bolded compared to the design
+   system making it inconsistent"): an app page's summary sentence (To-do's due summary, Expenses' pay month) is the
+   design system's Heading, 17/24, not the Title 22 that Home's reminders line keeps; its words 400 and its counts and
+   dates 600 (values), on chips 26 tall, 7 at the sides, corners 8. */
+#display p.tdsum, #display .tdsum { gap: 6px; font-size: 17px; line-height: 24px; letter-spacing: -.1px; }
+#display .tdsum button { height: 26px; padding: 0 7px; border-radius: 8px; line-height: 26px; }
+#display .tdsum .pmst.spot { margin: -1px -5px; padding: 1px 5px; border-radius: 8px; }
 </style>
 <script>
 (() => {
@@ -4115,7 +4175,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       firstO: -4, firstMonth: false, calO: 0, calDay: null, cur: "MYR",
       stack: ["template"], nav: "apps", tab: "overview", dtab: 0, sheet: null, draft: null,
       search: { open: false, q: "" },
-      homeApp: "apps", dfLoad: true, todayTiles: ["td-over", "td-due", "exp-spent"], upShow: {}, dfSnooze: new Set(), dfLast: null, wDone: new Set(), wHist: [], wOpen: false, wStory: 0, wSkip: [], wFront: null, tdM: tdFresh(), tdE: { ...tdFresh(), items: [], created: TODAY }, tdWho: "todo", todoDone: new Set(), salMonth: 4, claude: false, dayO: 0, dayPick: null, showIncome: true, calItem: null,
+      homeApp: "apps", dfLoad: true, todayTiles: ["td-over", "td-due", "exp-spent"], upShow: {}, dfSnooze: new Set(), dfLast: null, wDone: new Set(), quotaHit: false /* round 88: the panel's Entries this week */, wHist: [], wOpen: false, wStory: 0, wSkip: [], wFront: null, tdM: tdFresh(), tdE: { ...tdFresh(), items: [], created: TODAY }, tdWho: "todo", todoDone: new Set(), salMonth: 4, claude: false, dayO: 0, dayPick: null, showIncome: true, calItem: null,
       // Apps deleted from their Settings (back with Undo, a reload or Start over); when Aina made Expenses; Notifications'
       // tab and the day picked in it.
       gone: new Set(), created: new Date(2026, 5, 25), nTab: "today", nDay: null,
@@ -4780,6 +4840,10 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   // language (.btn: brand fill, weight 500, pill) at an inline 44 pt. The same layout and spacing everywhere.
   const esDay = (d) => `${WD[d.getDay()]} ${d.getDate()} ${MON[d.getMonth()]}`;
   function esBox({ title, why = "", act = "", label = "", icon = true, cls = "" }) {
+    // Round 88 (founder: "the CTA for the empty placeholder should go because we want to encourage mic use not manuall
+    // fill in. So just show literally the empty placeholder"): the picture and its words only; a search with no matches
+    // keeps Clear search, which fills nothing in.
+    if (!/data-act="(recent|search)-clear"/.test(act)) act = "";
     const k = S.pick && EMPTY_ART[S.pick.empty] ? S.pick.empty : "a";
     return `<div class="es ${cls}"><span class="es-art es-${k}" aria-hidden="true">${EMPTY_ART[k].svg}</span><p class="es-t">${title}</p>${why ? `<p class="es-w">${why}</p>` : ""}${act ? `<button type="button" class="es-btn" ${act}>${icon ? I.plus : ""}<span>${label}</span></button>` : ""}</div>`;
   }
@@ -5321,6 +5385,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   function svVoice(key) {
     if (MIC.phase === "rec") return micStop();
     if (MIC.phase !== "idle" || !voiceOf(key)) return;
+    if (quotaGate()) return;
     micWhere();
     MIC.sv = { key, words: voiceOf(key).f.words };
     display.classList.add("svmic");
@@ -5344,13 +5409,12 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     // the open preview is redrawn in place, as its tick does
     if (open) overlay.innerHTML = SHEETS[S.sheet.type](S.sheet);
     display.querySelectorAll(`#overlay ${VOICE_SEL.split(", ").join(", #overlay ")}`).forEach((b) => { if (!before.includes(b.textContent)) spotIn(() => b); });
-    const t = $("toast");
-    t.innerHTML = `Changed<button type="button" class="undo" data-act="sv-undo">Undo</button>`; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 4000);
+    undoRing(`Changed`, "sv-undo");
   }
   function svUndo() {
     const u = S.svUndo, v = u && voiceOf(u.key);
     S.svUndo = null;
-    $("toast").hidden = true;
+    undoGone();
     if (!v) return;
     Object.assign(v.x, u.old);
     const top = view.scrollTop;
@@ -5644,9 +5708,9 @@ ${tdWhenPanel(x)}</div>`;
       td.undo = x.done ? x.id : null;
       render();
       tdDayPaint();
-      if (x.done) { const t = $("toast"); t.innerHTML = `Done<button type="button" class="undo" data-act="td-undo">Undo</button>`; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 4000); }
+      if (x.done) { undoRing(`Done`, "td-undo"); }
     }
-    else if (act === "td-undo") { const x = td.items.find((y) => y.id === td.undo); if (x) x.done = false; td.undo = null; $("toast").hidden = true; dfEase(render); tdDayPaint(); }
+    else if (act === "td-undo") { const x = td.items.find((y) => y.id === td.undo); if (x) x.done = false; td.undo = null; undoGone(); dfEase(render); tdDayPaint(); }
     else if (act === "td-edit") { if (S.sheet && S.sheet.type === "td-day") td.dayBack = S.sheet.seq; S.sheet = { type: "td-view", seq: Number(a.dataset.id) }; render(); }
     else if (act === "td-edit-open") { S.sheet = { type: "td-item", seq: Number(a.dataset.id), from: "view", more: S.sheet && S.sheet.more }; render(); }
     else if (act === "td-edit-back") { S.sheet = { type: "td-view", seq: S.sheet.seq }; render(); }
@@ -5672,13 +5736,9 @@ ${tdWhenPanel(x)}</div>`;
       S.sheet = null;
       td.restore = { i, x };
       render();
-      const t = $("toast");
-      t.innerHTML = `Deleted<button type="button" class="undo" data-act="td-restore">Undo</button>`;
-      t.hidden = false;
-      clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => { t.hidden = true; }, 4000);
+      undoRing(`Deleted`, "td-restore");
     }
-    else if (act === "td-restore") { if (td.restore) td.items.splice(td.restore.i, 0, td.restore.x); td.restore = null; $("toast").hidden = true; render(); }
+    else if (act === "td-restore") { if (td.restore) td.items.splice(td.restore.i, 0, td.restore.x); td.restore = null; undoGone(); render(); }
   }
   // Home: the app half (the header, every app's cards on a sideways pager, each page its own height, the dots and
   // "Open ›"), then the Entries on a receipt with a torn top. Each app's summary sentence comes first, above its cards. The
@@ -6023,7 +6083,11 @@ ${tdWhenPanel(x)}</div>`;
         // round 59 (founder: "What happened to line of timeline tree UI?"): line 1 the dot (in the gutter, on the badge's
         // middle), the badge and when it's due; line 2 the title; line 3 the note, only if there is one. One line runs
         // behind the dots from the first to the last, past the day labels; nothing above the first dot or below the last.
-        return `<button type="button" class="nrow n61" data-nday="${gi}" data-act="n-open" data-i="${i}" aria-label="${esc(`${HOME_NAME[r.app]}, ${said}`)}"><span class="rr-1">${tplOf(r.app) ? appBadge(tplOf(r.app)) : `<span class="rr-b">${HOME_NAME[r.app]}</span>`}${v ? `<span class="rr-v${r.late ? " late" : ""}">${esc(v)}</span>` : ""}</span><span class="rr-t">${esc(r.title)}</span>${r.line && !amt ? `<span class="rr-2 n-x">${esc(r.line)}</span>` : ""}</button>`;
+        // Round 88 (founder: "sliding the cards on the notification page shows later AND done. it should slide smoothly
+        // and it shows done after. Nothing else"): a Today card swipes left to one Done; Done clears it as Home's feed
+        // does (a to-do is ticked off too) and raises the undo ring.
+        const card = `<button type="button" class="nrow n61" data-nday="${gi}" data-act="n-open" data-i="${i}" aria-label="${esc(`${HOME_NAME[r.app]}, ${said}`)}"><span class="rr-1">${tplOf(r.app) ? appBadge(tplOf(r.app)) : `<span class="rr-b">${HOME_NAME[r.app]}</span>`}${v ? `<span class="rr-v${r.late ? " late" : ""}">${esc(v)}</span>` : ""}</span><span class="rr-t">${esc(r.title)}</span>${r.line && !amt ? `<span class="rr-2 n-x">${esc(r.line)}</span>` : ""}</button>`;
+        return tab === "today" && r.key != null ? `<div class="n-sw" data-key="${esc(r.key)}"><button type="button" class="n-done" data-act="n-done" data-key="${esc(r.key)}" tabindex="-1">Done</button>${card}</div>` : card;
       };
       const head = (iso) => { const d = dateOfIso(iso), diff = Math.round((d - TODAY) / DAY); return diff === -1 ? "Yesterday" : diff === 1 ? "Tomorrow" : `${WD[d.getDay()]} ${d.getDate()} ${MON[d.getMonth()]}`; };
       const stop = (g) => `<section class="n-day" data-nday="${g.iso}" aria-label="${head(g.iso)}"><h2 class="n-dh">${head(g.iso)}</h2>${g.rows.length ? `<div class="n-list">${g.rows.map(row).join("")}</div>` : `<p class="n-none">Nothing on this day</p>`}</section>`;
@@ -6790,6 +6854,17 @@ ${tdWhenPanel(x)}</div>`;
         <div class="al-btns"><button type="button" class="al-b" data-act="close">Cancel</button><button type="button" class="al-b bad" data-act="app-del-yes" data-app="${sh.app}">Delete</button></div>
       </div>`;
   // A commitment from Notifications, read in the shared preview. It changes through Settings, so it has no Edit.
+  // Round 88: the upgrade sheet (founder: "letting the user they need to upgrade the plan pricing (mock for now)").
+  SHEETS.quota = () => `<div class="scrim" data-act="close"></div>
+      <div class="sheet-up read qsheet" role="dialog" aria-modal="true" aria-label="Upgrade">
+        <span class="grab" aria-hidden="true"></span>
+        <div class="sheet-h"><span class="t-title">You've used this week's 200 entries</span><button type="button" class="x-btn" data-act="close" aria-label="Close">${I.close(16)}</button></div>
+        <p class="q-line">More on Monday, or upgrade for more.</p>
+        <div class="list q-plans">${[["Free", "200 a week", "Current"], ["Plus", "1,000 a week", "RM 9.90 a month"], ["Pro", "Unlimited", "RM 19.90 a month"]].map(([n, a, p], k) => `<div class="li q-plan${k ? "" : " now"}"><span class="q-n"><b>${n}</b><small>${a}</small></span><span class="x">${p}</span></div>`).join("")}</div>
+        <p class="q-note">Plans are a preview; upgrading isn't open yet.</p>
+        <button type="button" class="btn" data-act="q-upgrade">Upgrade</button>
+        <button type="button" class="btn2 q-later" data-act="close">Not now</button>
+      </div>`;
   SHEETS["n-commit"] = (sh) => {
     const c = S.commits.find((x) => x.seq === sh.seq);
     if (!c) return "";
@@ -7115,7 +7190,7 @@ ${tdWhenPanel(x)}</div>`;
   const wSheetOpen = () => S.sheet && S.sheet.type === "w-list";
   // redraw the open sheet in place (no rise), then Home behind it
   function wRedraw() { if (wSheetOpen()) overlay.innerHTML = SHEETS["w-list"](S.sheet); render(); }
-  function wToast(msg) { const t = $("toast"); t.innerHTML = `${esc(msg)}<button type="button" class="undo" data-act="w-undo">Undo</button>`; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 4000); }
+  function wToast(msg) { undoRing(msg, "w-undo"); }
   // Done: the circle ticks, then the row clears; a to-do is also ticked off in To-do (founder, 24 Nov). Undo puts both back.
   function wClear(key, btn) {
     const x = wItem(key);
@@ -7129,9 +7204,25 @@ ${tdWhenPanel(x)}</div>`;
     if (btn && !reduce) { btn.classList.add("on"); setTimeout(go, 220); } else go();
   }
   function wLater(key, say = "1 hour") { if (!key) return; S.dfSnooze.add(key); S.dfLast = key; S.wHist.push({ kind: "later", keys: [key] }); wRedraw(); wToast(`Reminder in ${say}`); }
+  // Done from a Notifications card: it slides away, the list closes up, then it is cleared as Home's feed clears it.
+  function nDone(sw) {
+    if (!sw) return;
+    const key = sw.dataset.key, x = wItem(key);
+    const go = () => {
+      const td = x && x.tick != null ? S.td.items.find((y) => y.id === x.tick) : null;
+      if (td) td.done = true;
+      S.wDone.add(key); S.wHist.push({ kind: "done", keys: [key], todo: td ? td.id : null });
+      render(); wToast("Done");
+    };
+    if (reduce) return go();
+    sw.classList.add("gone");
+    sw.style.height = `${sw.offsetHeight}px`;
+    setTimeout(() => { sw.style.height = "0px"; sw.style.marginTop = "-8px"; }, 200);
+    setTimeout(go, 400);
+  }
   function wAct(act, a) {
     if (act === "w-done") { wClear(a.dataset.key, a); return true; }
-    if (act === "w-undo") { const h = S.wHist.pop(); if (h) { for (const k of h.keys) (h.kind === "done" ? S.wDone : S.dfSnooze).delete(k); if (h.todo != null) { const td = S.td.items.find((y) => y.id === h.todo); if (td) td.done = false; } } $("toast").hidden = true; wRedraw(); return true; }
+    if (act === "w-undo") { const h = S.wHist.pop(); if (h) { for (const k of h.keys) (h.kind === "done" ? S.wDone : S.dfSnooze).delete(k); if (h.todo != null) { const td = S.td.items.find((y) => y.id === h.todo); if (td) td.done = false; } } undoGone(); wRedraw(); return true; }
     if (act === "w-open") { const x = wItem(a.dataset.key); S.sheet = null; if (x && x.open) x.open(); else render(); return true; }
     if (act === "w-list") { S.sheet = { type: "w-list" }; render(); return true; }
     // round 63: Home's messages link: the bell's page, on Today, from the top, moving forward
@@ -7546,11 +7637,32 @@ ${tdWhenPanel(x)}</div>`;
   let toastTimer;
   function toast(msg, undo = false) {
     const t = $("toast");
-    t.innerHTML = esc(msg) + (undo ? `<button type="button" class="undo" data-act="undo">Undo</button>` : "");
+    if (undo) return undoRing(msg, "undo");
+    t.textContent = msg;
     t.hidden = false;
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { t.hidden = true; }, undo ? 4000 : 2200);
   }
+  // Round 88 (founder: "a bottom left undo circle that fully loads up that is minimalistic. apply this design for all of
+  // the undo instead of the current awkward middle toast"): an Undo is a 44 round button at the bottom left, level with
+  // the dock, in the dock's glass, Lucide's undo-2 in ink; its 2.5 ink ring fills clockwise from 12 over the undo window
+  // (4 s, the toasts' old one), then it fades and the change stands. A newer Undo replaces it. Its name is "Undo <what>";
+  // a screen reader hears "<what>. Undo available."; under Reduce Motion the ring is drawn full and nothing fades.
+  const UNDO_MS = 4000;
+  let undoTimer;
+  function undoRing(what, act) {
+    const r = $("undo-ring");
+    r.dataset.act = act;
+    r.setAttribute("aria-label", `Undo ${what}`);
+    r.classList.remove("run", "out");
+    r.hidden = false;
+    void r.offsetWidth;
+    r.classList.add("run");
+    $("undo-say").textContent = `${what}. Undo available.`;
+    clearTimeout(undoTimer);
+    undoTimer = setTimeout(() => { if (reduce) return undoGone(); r.classList.add("out"); undoTimer = setTimeout(undoGone, 200); }, UNDO_MS);
+  }
+  function undoGone() { const r = $("undo-ring"); clearTimeout(undoTimer); r.hidden = true; r.classList.remove("run", "out"); $("undo-say").textContent = ""; }
   const listOf = (kind) => (kind === "money" ? S.money : kind === "commit" ? S.commits : kind === "plan" ? S.plans : S.entries);
   // A row taken out, kept for Undo while its toast shows.
   function removeItem(kind, seq) {
@@ -7566,13 +7678,42 @@ ${tdWhenPanel(x)}</div>`;
     if (!u) return;
     listOf(u.kind).splice(u.i, 0, u.item);
     S.undo = null;
-    $("toast").hidden = true;
+    undoGone();
     render();
   }
 
   // ---- render and navigation ------------------------------------------------------------------------------------
   const view = $("view"), overlay = $("overlay"), display = $("display"), dock = $("dock");
   let lastRoute = null, lastSheet = null, lastKey = null;
+  {
+    let sw = null, x0 = 0, y0 = 0, dx = 0, moved = false;
+    const card = (el) => el.querySelector(".nrow");
+    const shut = (except) => display.querySelectorAll(".n-sw.open").forEach((o) => { if (o !== except) { o.classList.remove("open"); card(o).style.transform = ""; } });
+    display.addEventListener("pointerdown", (e) => {
+      const el = e.target.closest(".n-sw");
+      if (!el || e.target.closest(".n-done")) { if (!e.target.closest(".n-sw")) shut(); return; }
+      sw = el; x0 = e.clientX; y0 = e.clientY; dx = 0; moved = false;
+    });
+    display.addEventListener("pointermove", (e) => {
+      if (!sw) return;
+      const mx = e.clientX - x0, my = e.clientY - y0;
+      if (!moved && (Math.abs(mx) < 8 || Math.abs(mx) < Math.abs(my))) return;
+      moved = true; shut(sw);
+      dx = Math.min(0, mx + (sw.classList.contains("open") ? -84 : 0));
+      sw.classList.add("drag"); card(sw).style.transform = `translateX(${dx}px)`;
+    });
+    const up = () => {
+      if (!sw) return;
+      const el = sw; sw = null; el.classList.remove("drag");
+      if (!moved) return;
+      el.dataset.swiped = "1"; setTimeout(() => delete el.dataset.swiped, 0);
+      if (dx < -el.offsetWidth * 0.4) { card(el).style.transform = ""; return nDone(el); }
+      const open = dx < -50; el.classList.toggle("open", open); card(el).style.transform = open ? "translateX(-84px)" : "";
+    };
+    display.addEventListener("pointerup", up); display.addEventListener("pointercancel", up);
+    // a drag is not a tap: the card it moved doesn't open
+    display.addEventListener("click", (e) => { const el = e.target.closest(".n-sw"); if (el && el.dataset.swiped) { e.stopPropagation(); e.preventDefault(); } }, true);
+  }
   // The preview card (round 46b). The last thing tapped, for where the card grows from.
   let svTap = null;
   document.getElementById("display").addEventListener("click", (e) => { const el = e.target.closest && e.target.closest("[data-act]"); svTap = el ? { r: el.getBoundingClientRect(), at: performance.now() } : null; }, true);
@@ -8239,11 +8380,7 @@ ${tdWhenPanel(x)}</div>`;
     S.sheet = null; S.nav = "apps"; S.stack = ["home"]; S.homeApp = "apps";
     render("back");
     view.scrollTop = 0;
-    const t = $("toast");
-    t.innerHTML = `${HOME_NAME[app]} deleted<button type="button" class="undo" data-act="app-undelete">Undo</button>`;
-    t.hidden = false;
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { t.hidden = true; }, 4000);
+    undoRing(`${HOME_NAME[app]} deleted`, "app-undelete");
   }
 
   // ---- The mic, as the app has it, with one example ---------------------------------------------------------------
@@ -8286,8 +8423,13 @@ ${tdWhenPanel(x)}</div>`;
   }
   // Draws a screen of the app's own (going Home, say) without that ending the run under way.
   function micRender(dir) { MIC.nav = true; try { render(dir); } finally { MIC.nav = false; } }
+  // Round 88 (founder: "It should not be a server check all the time ... fetches [when the app is booted] and counter
+  // increment when the state of recording is saved"): at the week's limit the mic opens the upgrade sheet, not a
+  // recording; the count is the phone's own, so nothing is asked first.
+  const quotaGate = () => { if (!S.quotaHit) return false; S.sheet = { type: "quota" }; render(); return true; };
   function micTap() {
     if (MIC.swallow) { MIC.swallow = false; return; }
+    if (MIC.phase === "idle" && quotaGate()) return;
     if (MIC.phase === "rec") return micStop();
     if (MIC.phase !== "idle") return;
     micWhere();
@@ -8519,6 +8661,13 @@ ${tdWhenPanel(x)}</div>`;
     document.querySelectorAll(".capdemo [data-cap]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.cap === capMode)));
   }
   // round 80, item 4: the panel's "Daily spending data" reseeds Expenses and opens its Overview
+  document.querySelector(".qdemo").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-q]");
+    if (!b) return;
+    S.quotaHit = b.dataset.q === "hit";
+    document.querySelectorAll(".qdemo [data-q]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    $("dock").querySelector(".orb").setAttribute("aria-label", S.quotaHit ? "Record, this week's entries are used" : "Record");
+  });
   document.querySelector(".spdata").addEventListener("click", (e) => {
     const b = e.target.closest("[data-dd]");
     if (!b) return;
@@ -8655,6 +8804,7 @@ ${tdWhenPanel(x)}</div>`;
   }
   // ---- Touch and hold: the live drawer ----
   function micHoldOpen() {
+    if (quotaGate()) return;
     if (MIC.phase !== "idle") return;
     micWhere();
     MIC.phase = "hold"; MIC.t0 = Date.now();
@@ -8797,7 +8947,7 @@ ${tdWhenPanel(x)}</div>`;
         if (S.td.set && tdInSet(x, S.td.set)) S.td.setKeep.push(x.id);
         x.done = true; S.td.undo = x.id;
         dfAfter(render);
-        const t = $("toast"); t.innerHTML = `Done<button type="button" class="undo" data-act="td-undo">Undo</button>`; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 4000);
+        undoRing(`Done`, "td-undo");
       }, reduce ? 0 : 560);
       return;
     }
@@ -8807,10 +8957,10 @@ ${tdWhenPanel(x)}</div>`;
       const key = a.dataset.key, say = a.dataset.say; rmClose();
       S.dfSnooze.add(key); S.dfLast = key; S.wHist.push({ kind: "later", keys: [key] });
       if (wSheetOpen()) wRedraw(); else dfAfter(render);
-      const t = $("toast"); t.innerHTML = `Reminder in ${say}<button type="button" class="undo" data-act="df-unsnooze">Undo</button>`; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 4000);
+      undoRing(`Reminder in ${say}`, "df-unsnooze");
       return;
     }
-    if (act === "df-unsnooze") { S.dfSnooze.delete(S.dfLast); $("toast").hidden = true; dfAfter(render); return; }
+    if (act === "df-unsnooze") { S.dfSnooze.delete(S.dfLast); undoGone(); dfAfter(render); return; }
     if (act === "df-log") { S.sheet = { type: "add-spend" }; render(); return; }
     if (act === "df-open") { dfOpen(a.dataset.key); return; }
     // Up next's See all and its tiles: Notifications on Today (Done: on Past)
@@ -8841,10 +8991,12 @@ ${tdWhenPanel(x)}</div>`;
       return;
     }
     if (act === "n-day") { nGoDay(a.dataset.d); return; }
+    if (act === "q-upgrade") { S.sheet = null; render(); toast("Upgrades open soon"); return; }
+    if (act === "n-done") { nDone(a.closest(".n-sw")); return; }
     if (act === "n-open") { const r = nShown[Number(a.dataset.i)]; if (!r) return; if (r.open.fn) { S.sheet = null; r.open.fn(); return; } if (r.open.sheet) { S.sheet = { ...r.open.sheet }; render(); } else showIn(r.open.to); return; }
     if (act === "app-del") { S.sheet = { type: "app-del", app: a.dataset.app }; render(); const c = overlay.querySelector(".al-b"); if (c) c.focus({ preventScroll: true }); return; }
     if (act === "app-del-yes") { deleteApp(a.dataset.app); return; }
-    if (act === "app-undelete") { if (S.appUndo) S.gone.delete(S.appUndo); S.appUndo = null; $("toast").hidden = true; render(); return; }
+    if (act === "app-undelete") { if (S.appUndo) S.gone.delete(S.appUndo); S.appUndo = null; undoGone(); render(); return; }
     if (act === "tpl-browse") { S.nav = "apps"; S.stack = ["home", "templates"]; render("fwd"); return; }
     if (act === "tpl-open") { S.stack.push(a.dataset.to); render("fwd"); return; }
     if (act.startsWith("td-")) { tdAct(act, a, e); return; }
