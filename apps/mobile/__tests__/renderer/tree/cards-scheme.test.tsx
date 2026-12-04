@@ -54,6 +54,8 @@ describe.each<Scheme>(["light", "dark"])("in %s", (scheme) => {
     expect(screen.getByText("So far this pay month")).toHaveStyle({ color: t.secondaryText });
     expect(screen.getByTestId("tile-Now a day")).toHaveStyle({ backgroundColor: t.ink.surface });
     expect(screen.getByText("Now a day")).toHaveStyle({ color: t.secondaryText });
+    // Money in is shown until its eye hides it (round 87); hidden, its bar is the hairline's grey.
+    fireEvent.press(screen.getByLabelText("Hide the amount"));
     expect(screen.getByLabelText("Amount hidden")).toHaveStyle({ backgroundColor: t.ink.line });
   });
 });

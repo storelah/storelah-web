@@ -360,12 +360,12 @@ on track`.
 - Under the grid only an ended commitment's quiet line stays ("SPayLater ended 31 Jan"), in the first pay month after
   it.
 
-**3. Salary breakdown.** It follows the pay month above, with no month header of its own. `RM ▒▒▒▒` with an eye
-toggle: salary is hidden by default as a shimmering skeleton, and the eye also covers Money in on the calendar and in
-the month's drawer. One thin bar, then the rows as a tree (rounds 81b and 82): **Commitments** (opening to each by
+**3. Salary breakdown.** It follows the pay month above, with no month header of its own. The salary with an eye
+toggle: shown by default (round 87), hidden as a shimmering skeleton (`RM ▒▒▒▒`) once the eye is tapped, and the eye
+also covers Money in on the calendar and in the month's drawer. One thin bar, then the rows as a tree (rounds 81b and 82): **Commitments** (opening to each by
 name), **To spend** (what is spent plus what is still free; closed at first, it opens to "Already spent" and
-"Remaining free to spend", each with a square swatch, and its one part of the bar splits into the deep blue and its own
-cyan) and **To save** ("RM 120 of 200" in red once spending eats into it, the rest "Taken from To save"). Spent is one
+"Remaining free to spend", each with a square swatch, and its one part of the bar splits into the navy `#03045e` (round
+87; dark `#90e0ef`) and its own cyan) and **To save** ("RM 120 of 200" in red once spending eats into it, the rest "Taken from To save"). Spent is one
 colour: its categories are Spending breakdown's. A month still to come has To spend with no rows; a finished one says
 Spent, then Kept or Overspent over "Plan was RM 254".
 

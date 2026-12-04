@@ -211,6 +211,9 @@ describe("Expenses' calendar", () => {
     expect(
       screen.getByLabelText("Thursday 5 November: minus RM 300 To Mum, spent RM 42, 105% of the daily plan"),
     ).toBeTruthy();
+    // The salary said until the eye hides it (round 87).
+    expect(screen.getByLabelText("Sunday 25 October: plus RM 3,300 Salary")).toBeTruthy();
+    act(() => treeStore(SLUG).getState().setValue("shared:showIncome", false));
     expect(screen.getByLabelText("Sunday 25 October: Salary, amount hidden")).toBeTruthy();
     expect(day("2026-11-15").props.accessibilityLabel).toBe("Sunday 15 November, today");
     expect(day("2026-11-20").props.accessibilityRole).toBe("button");
@@ -259,18 +262,21 @@ describe("Expenses' calendar", () => {
     expect(screen.getByTestId("exp-day-sheet")).toBeTruthy();
   });
 
-  test("money in: Total salary when every row is the salary, else Total money in; behind the eye unless shown", () => {
+  // Round 87: shown until the eye hides it.
+  test("money in: Total salary when every row is the salary, else Total money in; shown until the eye hides it", () => {
     draw();
     fireEvent.press(day("2026-10-25"));
-    expect(screen.getByTestId("day-money-in-total")).toHaveTextContent(/^Total salaryRM/);
-    expect(screen.getByTestId("day-item-Salary")).not.toHaveTextContent(/3,300/);
-    expect(screen.getAllByLabelText("Amount hidden").length).toBeGreaterThan(0);
+    expect(screen.getByTestId("day-money-in-total")).toHaveTextContent("Total salaryRM 3,300");
+    expect(screen.getByTestId("day-item-Salary")).toHaveTextContent("SalaryRM 3,300");
+    expect(screen.queryAllByLabelText("Amount hidden")).toHaveLength(0);
     fireEvent.press(screen.getByTestId("exp-day-sheet-close"));
     fireEvent.press(day("2026-10-30"));
-    expect(screen.getByTestId("day-money-in-total")).toHaveTextContent(/^Total money inRM/);
-    act(() => treeStore(SLUG).getState().setValue("shared:showIncome", true));
     expect(screen.getByTestId("day-money-in-total")).toHaveTextContent("Total money inRM 3,600");
-    expect(screen.getByTestId("day-item-Salary")).toHaveTextContent("SalaryRM 3,300");
+    act(() => treeStore(SLUG).getState().setValue("shared:showIncome", false));
+    expect(screen.getByTestId("day-money-in-total")).toHaveTextContent(/^Total money inRM/);
+    expect(screen.getByTestId("day-money-in-total")).not.toHaveTextContent(/3,600/);
+    expect(screen.getByTestId("day-item-Salary")).not.toHaveTextContent(/3,300/);
+    expect(screen.getAllByLabelText("Amount hidden").length).toBeGreaterThan(0);
   });
 
   test("an app in Singapore dollars: each day's words, the sheet's totals and its covered money in (round 64)", () => {
@@ -287,15 +293,15 @@ describe("Expenses' calendar", () => {
     expect(screen.getByTestId("day-spent-total")).toHaveTextContent("Total spentS$42");
     fireEvent.press(screen.getByTestId("exp-day-sheet-close"));
     fireEvent.press(day("2026-10-25"));
-    // Covered, the prefix is the app's too.
-    expect(screen.getByTestId("day-money-in-total")).toHaveTextContent(/^Total salaryS\$/);
-    expect(screen.getByTestId("day-money-in")).not.toHaveTextContent(/RM/);
-    act(() => treeStore(SLUG).getState().setValue("shared:showIncome", true));
     expect(screen.getByTestId("day-money-in-total")).toHaveTextContent("Total salaryS$3,300");
     expect(screen.getByTestId("day-item-Salary")).toHaveTextContent("SalaryS$3,300");
+    // Covered, the prefix is the app's too.
+    act(() => treeStore(SLUG).getState().setValue("shared:showIncome", false));
+    expect(screen.getByTestId("day-money-in-total")).toHaveTextContent(/^Total salaryS\$/);
+    expect(screen.getByTestId("day-money-in")).not.toHaveTextContent(/RM|3,300/);
   });
 
-  test("an empty day is the empty state (round 75b): nothing spent, today's yet with Add a spend; a day to come has only what's on it", async () => {
+  test("an empty day is the empty state (round 75b): nothing spent, today's yet, nothing to add (round 88); a day to come has only what's on it", () => {
     // Spending as the app holds it, with its date, which the add drawer sets.
     const spending = {
       ...previewCollection(EXPENSES_V2.collections.find((c) => c.key === "expenses")!),

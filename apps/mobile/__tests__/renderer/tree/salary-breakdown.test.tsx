@@ -1,4 +1,4 @@
-// Salary breakdown, drawn from revision 11's card: the hidden amount and its eye, the bar and tree (board B2) with
+// Salary breakdown, drawn from revision 12's card: the amount shown until its eye hides it (round 87), the bar and tree (board B2) with
 // Commitments, To spend (opening to Already spent and Remaining free to spend, its part of the bar splitting in two) and
 // To save (board rounds 81b and 82), and no month header of its own: it follows the one pay month, as every card does.
 // Revision 10's card (packages/shared/test/expenses-r10.ts), which apps hold until upgraded, still draws Spent by
@@ -71,15 +71,22 @@ const drawR10 = (data: unknown = DATA) => drawCards([{ id: "s", config: R10.SALA
 const setShared = (name: string, value: unknown) =>
   act(() => treeStore(SLUG).getState().setValue(`shared:${name}`, value));
 
-test("the salary starts hidden, and the eye shows and hides it", () => {
+test("the salary starts shown (round 87), and the eye hides and shows it", () => {
   draw();
-  expect(screen.queryByTestId("income-shown")).toBeNull();
-  expect(screen.getByLabelText("Amount hidden")).toBeTruthy();
-  fireEvent.press(screen.getByLabelText("Show the amount"));
   expect(screen.getByTestId("income-shown")).toHaveTextContent("RM 3,300");
-  expect(stateOf("shared:showIncome")).toBe(true);
+  expect(screen.queryByLabelText("Amount hidden")).toBeNull();
   fireEvent.press(screen.getByLabelText("Hide the amount"));
   expect(screen.queryByTestId("income-shown")).toBeNull();
+  expect(screen.getByLabelText("Amount hidden")).toBeTruthy();
+  expect(stateOf("shared:showIncome")).toBe(false);
+  fireEvent.press(screen.getByLabelText("Show the amount"));
+  expect(screen.getByTestId("income-shown")).toHaveTextContent("RM 3,300");
+});
+
+test("an older revision's card, which an app holds until it's upgraded, starts hidden as it did", () => {
+  drawR10();
+  expect(screen.queryByTestId("income-shown")).toBeNull();
+  expect(screen.getByLabelText("Amount hidden")).toBeTruthy();
 });
 
 test("an app set up in Singapore dollars writes its card's amounts in them (round 64)", async () => {
@@ -88,7 +95,6 @@ test("an app set up in Singapore dollars writes its card's amounts in them (roun
     client.setQueryData(qk.money(SLUG), { facts: { state: { currency: "SGD" } } });
     await new Promise((done) => setTimeout(done, 10));
   });
-  fireEvent.press(screen.getByLabelText("Show the amount"));
   expect(screen.getByTestId("income-shown")).toHaveTextContent("S$3,300");
   expect(screen.getByTestId("income-shown")).not.toHaveTextContent("RM");
   fireEvent.press(screen.getByLabelText("Hide the amount"));
@@ -111,9 +117,9 @@ test("the eye also covers Money in on a calendar date", () => {
   // Revision 8: the day opens in its sheet.
   fireEvent.press(screen.getByTestId("cal-day-2026-10-25"));
   expect(screen.getByTestId("exp-day-sheet")).toBeTruthy();
-  expect(screen.getByTestId("day-item-Salary")).not.toHaveTextContent(/3,300/);
-  fireEvent.press(screen.getByLabelText("Show the amount"));
   expect(screen.getByTestId("day-item-Salary")).toHaveTextContent(/RM 3,300/);
+  fireEvent.press(screen.getByLabelText("Hide the amount"));
+  expect(screen.getByTestId("day-item-Salary")).not.toHaveTextContent(/3,300/);
   jest.useRealTimers();
 });
 
