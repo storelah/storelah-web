@@ -21,11 +21,14 @@ export type ExtractLocale = {
 
 /**
  * How a number said in words is written, in every field, text included (founder, 5 Dec: "three four eight" is 348 unless
- * the person asks otherwise; codes, IDs, amounts and the person's own format). EXTRACT and CHANGE both send it. The
- * number check and a spoken change count single digits said in a row as one said number (parse.ts digitRuns).
+ * the person asks otherwise; codes, IDs, amounts and the person's own format). Two digits said before what they count
+ * are a range ("two three", the Malaysian English and Malay way to say two or three), never one number. EXTRACT and
+ * CHANGE both send it. The number check and a spoken change count a run of single digits as one said number (parse.ts
+ * digitRuns: three or more, or led by a zero).
  */
 export const NUMBERS_AS_DIGITS = `- Numbers as digits in every field, text included, whatever language the number words are in: a number said in words is written in digits wherever it goes (an item, a task, a note, a code, an amount). Writing a number in digits is not changing the person's words. A number is written another way only when the person asks for it (in words, or in a format they name) or when its words are part of a name.
-- Single digits said one after another as one number (each word zero to nine) are written together as that number: "three four eight" is 348, "zero one two" is 012. A code, an ID, a reference or a phone number keeps every digit as said, leading zeros included; a number or money field holds the number.`;
+- Single digits said one after another as one number (each word zero to nine) are written together as that number: "three four eight" is 348, "zero one two" is 012. A code, an ID, a reference or a phone number keeps every digit as said, leading zeros included; a number or money field holds the number.
+- Two digit words said together right before a unit, a currency or the things counted ("two three" of them, or with a hyphen between) are a range or two numbers, never one number: never join them.`;
 
 export const extractSystemPrompt = (now: string, locale: ExtractLocale) => {
   const offset = /([+-]\d{2}:\d{2}|Z)$/.exec(now)?.[1] ?? "Z";

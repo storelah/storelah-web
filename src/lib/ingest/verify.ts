@@ -10,8 +10,9 @@
  *              not a product, quotient, sum or difference of said numbers, not a percentage of one. A value that is two
  *              separate said numbers joined into one decimal ("14 and 2" read as 14.2, "50 ringgit and 10" as 50.1) is
  *              always flagged. A number said in words the parser did not read joins the said numbers as its own value
- *              (unreadValues: "2 hundred" = 200, "an hour" = 1 hour), and single digits said in a row are one
- *              number too ("three four eight" = 348: parse.ts digitRuns); no phrase ever turns the check off.
+ *              (unreadValues: "2 hundred" = 200, "an hour" = 1 hour), and so does a run of single digits ("three
+ *              four eight" = 348, never two alone such as "five six": parse.ts digitRuns); no phrase ever turns the
+ *              check off.
  *   dropped    an amount said with a currency word or sign that no row's money field holds and no row's money value is
  *              made from (a total, change, a split), when the entry says two or more such amounts. Not an amount whose
  *              own clause says its money goes the other way than the table's (direction.ts: "income 1500" beside
@@ -115,8 +116,9 @@ const saysEach = (transcript: string): boolean => {
 const PERIOD_WORD = /^(?:hari|minggu|bulan|tahun|pagi|petang|malam|jam|minit|day|days|week|weeks|month|months|year|years|hour|hours|minute|minutes|morning|night|evening|time|kali)$/;
 
 /**
- * The numbers the entry says: the parser's amounts, numbers and quantities (and a two-word price's parts), single digits
- * said one after another as the one number they make ("three four eight" = 348, as EXTRACT writes it), and any digits.
+ * The numbers the entry says: the parser's amounts, numbers and quantities (and a two-word price's parts), a run of
+ * single digits as the one number it makes ("three four eight" = 348, as EXTRACT writes it; never two alone: digitRuns),
+ * and any digits.
  */
 function saidNumbers(transcript: string, parsed: ParsedValues): { values: number[]; separate: number[]; money: { value: number; span: [number, number] }[] } {
   const separate: number[] = [];
@@ -134,7 +136,7 @@ function saidNumbers(transcript: string, parsed: ParsedValues): { values: number
     const v = Number(m[0].replace(/,(?=\d{3}\b)/, "").replace(",", "."));
     if (Number.isFinite(v)) values.push(v);
   }
-  for (const run of digitRuns(transcript)) values.push(run.value);
+  for (const run of digitRuns(transcript, parsed)) values.push(run.value);
   return { values: [...new Set(values)], separate, money };
 }
 

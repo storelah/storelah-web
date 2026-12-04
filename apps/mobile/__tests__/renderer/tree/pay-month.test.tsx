@@ -3,6 +3,7 @@
 // month is on track, and the amount's sheet of its figures, with the eye on Money in and the tiles of what a day may
 // take.
 import { act, fireEvent, screen } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
 
 import { CALENDAR, PAY_MONTH, SALARY_BREAKDOWN } from "@storelah/shared/templates/expenses";
 
@@ -48,6 +49,16 @@ test("one sentence: this pay month's dates and what was spent in chips, then how
     fontFamily: FONTS.semibold,
   });
   expect(screen.getByText("This pay month")).toHaveStyle({ ...type, fontFamily: FONTS.regular });
+  // Each chip wraps with the words before it as one unit (board v114: "you've spent [RM 806]" falls to line 2 together).
+  const phrases = screen.getAllByTestId("say-phrase");
+  expect(phrases.map((p) => p.props.children.length)).toEqual([2, 2]);
+  expect(phrases[0]).toHaveTextContent("This pay month25 Oct – 24 Nov");
+  expect(phrases[1]).toHaveTextContent("you've spentRM 806");
+  for (const p of phrases) {
+    expect(p).toHaveStyle({ flexDirection: "row", gap: 6 });
+    expect(StyleSheet.flatten(p.props.style).flexWrap).toBeUndefined();
+  }
+  expect(sentence).toHaveStyle({ flexWrap: "wrap" });
   // The status in the sentence's own ink, on a line of its own.
   expect(screen.getByTestId("say-line")).toHaveStyle({
     ...type,

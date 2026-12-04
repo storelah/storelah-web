@@ -174,6 +174,8 @@ test("the EXTRACT prompt states the value rules for any table", () => {
   assert.match(prompt, /keeps every digit as said, leading zeros included; a number or money field holds the number/);
   assert.match(prompt, /as said \(never translated or paraphrased; its numbers in digits\)/);
   assert.match(prompt, /part of a name .* stays in the text as written/);
+  // Two digits said before what they count, or with a hyphen, are a range ("two three": two or three), never one number.
+  assert.match(prompt, /Two digit words said together right before a unit, a currency or the things counted \("two three" of them, or with a hyphen between\) are a range or two numbers, never one number: never join them/);
   // A price's units and hundredths take a second word of ten to ninety-nine: never a run of single digits.
   assert.match(prompt, /each word zero to nine/);
   assert.match(prompt, /the second between ten and ninety-nine, are units and hundredths/);

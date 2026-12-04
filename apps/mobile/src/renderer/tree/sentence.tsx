@@ -1,7 +1,8 @@
 // `sentence`: words and soft buttons as one sentence, in To-do's summary type (`poc.html` v69 pmSum, `.tdsum`), then
 // lines of their own under it: "This pay month [25 Oct – 24 Nov] you've spent [RM 806]" over "RM 108 over plan so
-// far". The words and chips wrap as one row, 6 pt apart across and down, so a chip that wraps starts at the text's left
-// edge; a chip's `stop` stays right after it. Board v93 (`#display p.tdsum`, round 63): the words are Regular, the chips
+// far". The words and chips wrap as one row, 6 pt apart across and down, each chip with the words before it as one unit
+// (Phrase: "you've spent [RM 806]" falls to the next line together, as on the board), so a phrase that wraps starts at
+// the text's left edge; a chip's `stop` stays right after it. Board v93 (`#display p.tdsum`, round 63): the words are Regular, the chips
 // and the lines under it SemiBold; every chip is on the soft grey (`--surface`), a `plain` one's words in ink, an
 // `accent` one's in the app's ink (Expenses' `--exp-ink`). Board v114 (round 89, founder: "way too large and bolded"):
 // the design system's Heading, 17/24, chips 26 tall, 7 at the sides, corners 8. On the app page a chip does its tap; on
@@ -168,41 +169,67 @@ function Sentence({ node }: BlockProps) {
     if (home) openApp?.();
     else run(p.tap, scope);
   };
+  const drawn = parts.map((p, i) => {
+    const words = plainText(p.text, scope);
+    if (p.line)
+      return (
+        <Text
+          key={i}
+          style={[styles.words, styles.line, { color: toneColor(p.tone ?? "plain", look, t) }]}
+          testID={`${node.id}-line`}
+        >
+          {words}
+        </Text>
+      );
+    if (!p.chip)
+      return (
+        <Text key={i} style={[styles.plain, styles.lead, themed.ink]}>
+          {`${words}${p.stop ?? ""}`}
+        </Text>
+      );
+    const { fill, ink } = sumChip(p.chip, look, t);
+    const tappable = Array.isArray(p.tap) && (!home || !!openApp);
+    return (
+      <Chip
+        key={i}
+        words={words}
+        fill={fill}
+        ink={ink}
+        stop={p.stop}
+        label={p.label ? plainText(p.label, scope) : undefined}
+        onPress={tappable ? () => tap(p) : undefined}
+        testID={`${node.id}-${p.chip}`}
+      />
+    );
+  });
+  // Words right before a chip wrap with it as one ("you've spent [RM 806]"), as the board's lines fall.
+  const out: ReactNode[] = [];
+  for (let i = 0; i < parts.length; i++) {
+    if (!parts[i].chip && !parts[i].line && parts[i + 1]?.chip) {
+      out.push(
+        <Phrase key={i} testID={`${node.id}-phrase`}>
+          {drawn[i]}
+          {drawn[i + 1]}
+        </Phrase>,
+      );
+      i++;
+    } else out.push(drawn[i]);
+  }
   return (
     <View style={[styles.sentence, home ? styles.home : null]} testID={node.id}>
-      {parts.map((p, i) => {
-        const words = plainText(p.text, scope);
-        if (p.line)
-          return (
-            <Text
-              key={i}
-              style={[styles.words, styles.line, { color: toneColor(p.tone ?? "plain", look, t) }]}
-              testID={`${node.id}-line`}
-            >
-              {words}
-            </Text>
-          );
-        if (!p.chip)
-          return (
-            <Text key={i} style={[styles.plain, themed.ink]}>
-              {`${words}${p.stop ?? ""}`}
-            </Text>
-          );
-        const { fill, ink } = sumChip(p.chip, look, t);
-        const tappable = Array.isArray(p.tap) && (!home || !!openApp);
-        return (
-          <Chip
-            key={i}
-            words={words}
-            fill={fill}
-            ink={ink}
-            stop={p.stop}
-            label={p.label ? plainText(p.label, scope) : undefined}
-            onPress={tappable ? () => tap(p) : undefined}
-            testID={`${node.id}-${p.chip}`}
-          />
-        );
-      })}
+      {out}
+    </View>
+  );
+}
+
+/**
+ * Words and the chip after them, wrapping as one unit (board v114: "you've spent [RM 806]" and "and [4 due today]" fall
+ * to the next line together, never the chip alone): the pay month's and To-do's summary (dueSummary).
+ */
+export function Phrase({ children, testID }: { children: ReactNode; testID?: string }) {
+  return (
+    <View style={styles.phrase} testID={testID}>
+      {children}
     </View>
   );
 }
@@ -279,6 +306,9 @@ const styles = StyleSheet.create({
   words: SENTENCE_WORDS,
   plain: SENTENCE_PLAIN,
   why: WHY_WORDS,
+  // A phrase and its chip on one line, 6 apart; its words wrap within it only when the two can't fit a line together.
+  phrase: { flexDirection: "row", alignItems: "center", gap: 6, maxWidth: "100%" },
+  lead: { flexShrink: 1 },
   // A line of its own under the sentence (`.pmst`, flex-basis 100%).
   line: { width: "100%" },
   // `.tdsum button` (round 89) and `.why-lines b` (round 51): 26 tall, 7 at the sides, corners 8.
