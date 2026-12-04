@@ -38,7 +38,7 @@ test("keeps the apps Show items from leaves out, in kv", () => {
 });
 
 test("sign-out's clear hides and leaves out nothing, here or in kv", () => {
-  useUpNextHidden.getState().hide("todo:call", 30);
+  useUpNextHidden.getState().clearToday("todo:call");
   useUpNextHidden.getState().setOff({ todo: true });
   useUpNextHidden.getState().clear();
   expect(useUpNextHidden.getState()).toMatchObject({ hidden: {}, off: {} });
