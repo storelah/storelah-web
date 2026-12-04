@@ -166,6 +166,17 @@ test("the EXTRACT prompt states the value rules for any table", () => {
   assert.match(prompt, /is the amount said, not the new balance/);
   assert.match(prompt, /N each for k things is k rows of N/);
   assert.match(prompt, /measurement word .* never to a money field/);
+  // Founder, 5 Dec: a number said in words is digits in every field, text too; digits said one by one are one number.
+  assert.match(prompt, /Numbers as digits in every field, text included, whatever language the number words are in/);
+  assert.match(prompt, /Writing a number in digits is not changing the person's words/);
+  assert.match(prompt, /written another way only when the person asks for it \(in words, or in a format they name\) or when its words are part of a name/);
+  assert.match(prompt, /"three four eight" is 348, "zero one two" is 012/);
+  assert.match(prompt, /keeps every digit as said, leading zeros included; a number or money field holds the number/);
+  assert.match(prompt, /as said \(never translated or paraphrased; its numbers in digits\)/);
+  assert.match(prompt, /part of a name .* stays in the text as written/);
+  // A price's units and hundredths take a second word of ten to ninety-nine: never a run of single digits.
+  assert.match(prompt, /each word zero to nine/);
+  assert.match(prompt, /the second between ten and ninety-nine, are units and hundredths/);
 });
 
 test("the EXTRACT prompt reads the raw transcript: the field's context, misheard number words, a repeated take, a leading verb", () => {

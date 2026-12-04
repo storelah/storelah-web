@@ -497,6 +497,32 @@ function numWord(w: string): NumWord | null {
 /** A spoken number word the parser reads ("five", "fifty", "hundred", "lima"). */
 export const isNumberWord = (w: string): boolean => numWord(w) !== null;
 
+/** Words that say one digit: "zero" to "nine", "oh", "kosong" to "sembilan". */
+const DIGIT_WORDS: Record<string, number> = { ...EN_UNITS, ...MS_UNITS, oh: 0 };
+/** One digit, said or written ("0" to "9"). Own keys only: "constructor" is no digit. */
+const digitOf = (w: string): number | null => (/^\d$/.test(w) ? Number(w) : Object.hasOwn(DIGIT_WORDS, w) ? DIGIT_WORDS[w] : null);
+
+/**
+ * Single digits said one after another, apart only by spaces or a hyphen, as the one number they make ("three four
+ * eight" = 348, "zero one two" = 12): how a code, an ID or a phone number is said. parseValues reads each digit on its
+ * own; EXTRACT and CHANGE write the run as one number (their prompts, NUMBERS_AS_DIGITS), so the number check
+ * (verify.ts) and a spoken change (change.ts saidNumber) count it as said too. Read-only: never a value saved.
+ */
+export function digitRuns(text: string): { value: number; span: [number, number] }[] {
+  const runs: { digits: string; span: [number, number] }[] = [];
+  for (const m of text.matchAll(/[\p{L}\d]+/gu)) {
+    const d = digitOf(m[0].toLowerCase());
+    if (d === null) continue;
+    const at = m.index ?? 0;
+    const last = runs[runs.length - 1];
+    if (last && /^[\s-]+$/.test(text.slice(last.span[1], at))) {
+      last.digits += d;
+      last.span[1] = at + m[0].length;
+    } else runs.push({ digits: String(d), span: [at, at + m[0].length] });
+  }
+  return runs.filter((r) => r.digits.length > 1).map((r) => ({ value: Number(r.digits), span: r.span }));
+}
+
 const WEEKDAYS: Record<string, number> = {
   sunday: 0, sun: 0, ahad: 0, monday: 1, mon: 1, isnin: 1, tuesday: 2, tue: 2, tues: 2, selasa: 2, wednesday: 3, wed: 3, rabu: 3,
   thursday: 4, thu: 4, thurs: 4, khamis: 4, friday: 5, fri: 5, jumaat: 5, jumat: 5, saturday: 6, sat: 6, sabtu: 6,

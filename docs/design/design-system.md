@@ -125,7 +125,7 @@ poster opens its app, and the Messages sheet is gone.
   | 13 | Label |
   | 14 | Meta: times, notes, "To-do · 10 minutes ago" |
   | 16 | Body and row titles |
-  | 17 | Heading |
+  | 17 | Heading; an app page's summary sentence, To-do's and Expenses' pay month (round 89) |
   | 22 | Title: Home's reminders line, "Recently added" |
   | 28 | An app page's header (its name) |
   | 34 | Large title and summary numbers |

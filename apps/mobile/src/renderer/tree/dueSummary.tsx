@@ -1,8 +1,9 @@
 // `dueSummary` and `dueSentence`: one sentence over the week (`poc.html` tdSummary, `.tdsum`), plain on the page. Each
 // count is a soft button in its set's colour (overdue red, the others the app's) that shows its set in the week's fold,
 // pressed while it shows, and brings the week's top to just under the bar; the same button again goes back to the day.
-// The words and buttons wrap as one row, 8 pt apart across and down, so a button that wraps starts at the text's left
-// edge. The numbers follow every tick: each read's count less the rows ticked since.
+// The words and buttons wrap as one row, 6 pt apart across and down, so a button that wraps starts at the text's left
+// edge, in the sentence's type (sentence.tsx SENTENCE_WORDS: the design system's Heading, round 89). The numbers follow
+// every tick: each read's count less the rows ticked since.
 //
 // Which sets it says is the shared rule (render/due-sentence.ts dueSaid). Revision 2's `dueSummary` says each set with
 // any left: "You have 1 overdue item and 16 upcoming items", on the app page only. v69's `dueSentence` says what's
@@ -22,7 +23,7 @@ import { dueSaid } from "@storelah/shared/render/due-sentence";
 import { useAppBundle } from "@/lib/api/queries/apps";
 import { useGlance, useGlanceOpen } from "@/renderer/glance";
 import { Text } from "@/ui/Text";
-import { useTheme, useThemedStyles, type ThemeLook } from "@/ui/tokens";
+import { useShelfInk, useTheme, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
 import { useBound, useTree, type BlockProps } from "./bind";
 import { setLeft, setsIn, useForgetKept, useKept, useSetShown, type SetSpec } from "./sets";
@@ -51,6 +52,7 @@ function DueSummary({ node, home }: BlockProps & { home: boolean }) {
   const scope = useBound(node);
   const { config, componentId, slug } = useTree();
   const tone = useToneColor();
+  const lateInk = useShelfInk().lateInk;
   const t = useTheme();
   const themed = useThemedStyles(makeThemed);
   const scroll = useContext(TreeScrollContext);
@@ -110,7 +112,8 @@ function DueSummary({ node, home }: BlockProps & { home: boolean }) {
   const stop = typeof node.stop === "string" ? node.stop : "";
   const parts = counted.flatMap(({ set, left }, i) => {
     const on = shown === set.key;
-    const ink = tone(set.tone);
+    // "Overdue" in words is one red everywhere, the late ink (`--c-over-ink`, round 58), not the fills' red.
+    const ink = set.tone === "over" ? lateInk : tone(set.tone);
     const none = set.none ?? String(node.none);
     const words = `${left || none} ${set.word}${set.noun === false ? "" : ` ${left === 1 ? String(node.item) : String(node.items)}`}`;
     // The last count keeps its full stop, so it never wraps alone (`.tdend`).
@@ -168,7 +171,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     flexWrap: "wrap",
     alignItems: "center",
-    gap: 8,
+    gap: 6,
     marginTop: ABOVE,
     marginBottom: BELOW,
   },
