@@ -610,11 +610,11 @@ describe("To-do with no to-dos at all", () => {
 
 // Round 80's four steps (the founder: "Maybe have 3 shades of blue before hitting red"), in round 85's colours (board
 // v110 `--hm1` to `--hm4`): the template's blues, deeper as more is spent, then the over-plan red, each number at 4.5:1
-// or more on its fill.
-describe("the Heatmap's four steps (round 85), in light and dark", () => {
+// or more on its fill. Round 87: light's deepest is Spending breakdown's navy.
+describe("the Heatmap's four steps (rounds 85 and 87), in light and dark", () => {
   afterEach(() => act(() => setAppearance("system")));
   const BOARD = {
-    light: ["#caf0f8", "#90e0ef", "#0077b6", "#dc2626"],
+    light: ["#caf0f8", "#90e0ef", "#03045e", "#dc2626"],
     dark: ["#90e0ef", "#00b4d8", "#0077b6", "#dc2626"],
   } as const;
   const INKS = {

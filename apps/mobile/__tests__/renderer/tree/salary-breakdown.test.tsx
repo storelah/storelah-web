@@ -210,7 +210,9 @@ describe.each<Scheme>(["light", "dark"])("in %s", (scheme) => {
       /Already spentRM 806Remaining free to spendRM 210/,
     );
     expect(screen.queryByTestId("tree-part-To spend")).toBeNull();
-    // Already spent in the deep blue in light (#0077b6), the pale one in dark (#90e0ef); Remaining in To spend's cyan.
+    // Already spent in the chart's navy in light (#03045e, round 87), the pale blue in dark (#90e0ef); Remaining in To
+    // spend's cyan.
+    expect(BREAKDOWN[scheme].used).toBe(scheme === "light" ? "#03045e" : "#90e0ef");
     expect(screen.getByTestId("tree-part-To spend:Already spent")).toHaveStyle({
       flexGrow: 806,
       backgroundColor: BREAKDOWN[scheme].used,

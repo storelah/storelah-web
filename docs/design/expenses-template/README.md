@@ -342,9 +342,10 @@ on track`.
 - **The grid:** cells 48 tall, 4 px gaps, radius 8. Weekdays "Mon" to "Sun" at 500 12/16 in `--ink-3`, with no fill.
   Dates 500 13/16, Monday first, only this pay month's dates (the cells outside it stay empty). Days still to come
   are in `--ink-3`.
-- **Heatmap** tints each day by what was spent ÷ the daily plan, in three steps keyed "Under half", "Half to full",
-  "Over plan" (`HEAT_STEPS = [0.5, 1.0]`). The steps are the app's own colours (round 64): `#90e0ef`, `#00b4d8`,
-  `#0077b6`; dark `#003459`, `#00587a`, `#0077b6`. Each step's date reads 4.5:1 or more (white where ink falls short).
+- **Heatmap** tints each day by what was spent ÷ the daily plan, in four steps keyed "< 33%", "33–66%", "66–100%" and
+  "> 100%". The steps are the app's own colours (rounds 85 and 87): `#caf0f8`, `#90e0ef`, Spending breakdown's navy
+  `#03045e` with white numbers, then `#dc2626`; dark `#90e0ef`, `#00b4d8`, `#0077b6`, `#dc2626`. Each step's date reads
+  4.5:1 or more.
 - **Activity** puts 6 px dots under each date: Spent `#0891b2`, Money in `#1a9150`, Commitments `#5b6472`.
 - **Date marks** (rounds 62, 66 and 68): the day in focus is the soft Storelah blue disc (`#e8efff` with a `#185aff`
   number; dark `#16234a` with `#6b97ff`). Today, while another day is picked, is a soft grey disc with a 600 number.

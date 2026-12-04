@@ -1123,14 +1123,15 @@ const TODO_SHADE_DARK = [
 /**
  * The Heatmap's four steps (< 33%, 33–66%, 66–100% and over the daily plan; board round 85, `--hm1` to `--hm4`): three
  * of the template's blues, deeper as more is spent, then the over-plan red. Light: #caf0f8 and #90e0ef with the ink
- * (16.3 and 13.3:1), then the deep blue #0077b6 with white (4.87:1, the founder on a 95% day: "darker shade of blue white
- * text"). Dark, the same way, light to deep: #90e0ef and #00b4d8 with the dark page's colour (12.56 and 7.59:1), then
- * #0077b6 with white. Over plan #dc2626 with white (4.83:1) in both.
+ * (16.3 and 13.3:1), then the navy #03045e with white (17.75:1; round 87, founder: "prefer to the above spending
+ * breakdown colour chart": Spending breakdown's own first colour, where it was #0077b6). Dark, the same way, light to
+ * deep: #90e0ef and #00b4d8 with the dark page's colour (12.56 and 7.59:1), then #0077b6 with white, the dark chart's
+ * own first colour. Over plan #dc2626 with white (4.83:1) in both.
  */
 const HEAT_LIGHT = [
   step("#caf0f8", "#0a0a0a"),
   step("#90e0ef", "#0a0a0a"),
-  step("#0077b6", "#ffffff"),
+  step("#03045e", "#ffffff"),
   step("#dc2626", "#ffffff"),
 ] as const;
 const HEAT_DARK = [
@@ -1696,12 +1697,12 @@ export function ThemeInkProvider({ children }: { children: ReactNode }) {
 /**
  * Salary breakdown's bar and tree (renderer/tree/breakdown.tsx, board v103 `--cal-commit` and `--cal-kept` under round
  * 57's look "C"): commitments in slate, savings in the palest cyan; spending takes the chart's colour. What is already
- * spent of To spend (board round 82 `--bk-used`): the template's deep blue in light, beside To spend's cyan and To save's
- * pale cyan; in dark, where To save takes the deep blue, the pale #90e0ef.
+ * spent of To spend (board round 82 `--bk-used`): in light the chart's navy #03045e (round 87, as the heatmap's deepest
+ * blue), beside To spend's cyan and To save's pale cyan; in dark, where To save takes the deep blue, the pale #90e0ef.
  */
 export type BreakdownInk = { commit: string; kept: string; used: string };
 export const BREAKDOWN: Schemed<BreakdownInk> = {
-  light: { commit: "#5b6472", kept: "#90e0ef", used: "#0077b6" },
+  light: { commit: "#5b6472", kept: "#90e0ef", used: "#03045e" },
   dark: { commit: "#a1a1aa", kept: "#0077b6", used: "#90e0ef" },
 };
 
