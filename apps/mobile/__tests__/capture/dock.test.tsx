@@ -129,7 +129,7 @@ afterEach(() => {
   mockUsage = [];
   mockReduceTransparency = false;
   useUpgradeSheet.setState({ at: null });
-  useFlowToast.setState({ message: null, undo: null });
+  useFlowToast.getState().clear();
   useDockStore.getState().reset();
   useHomeStore.setState({ focused: false, shown: null });
 });
