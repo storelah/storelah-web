@@ -4,6 +4,9 @@ import { useCallback, useSyncExternalStore } from "react";
 import type { ResponseOf } from "@storelah/shared/api/contracts";
 import { routes } from "@storelah/shared/api/routes";
 
+import { isExampleId } from "@/features/onboarding/script";
+import { useExampleRow } from "@/features/onboarding/store";
+
 import { ApiFailure, apiFetch } from "../client";
 import { qk } from "./keys";
 
@@ -129,11 +132,13 @@ function cachedRow(client: QueryClient, collectionId: string, id: string): Table
 export function useRecordRow(collectionId: string, id: string, { lookup = true }: { lookup?: boolean } = {}) {
   const client = useQueryClient();
   const subscribe = useCallback((changed: () => void) => client.getQueryCache().subscribe(changed), [client]);
-  const cached = useSyncExternalStore(subscribe, () => cachedRow(client, collectionId, id));
+  // The first-open tour's example row lives on the phone only (round 93): it is found there and never read.
+  const example = useExampleRow(id);
+  const cached = useSyncExternalStore(subscribe, () => cachedRow(client, collectionId, id)) ?? example;
   const read = useQuery({
     queryKey: qk.collectionRecord(collectionId, id),
     queryFn: () => apiFetch<ResponseOf<"recordGet">>(routes.record(id)),
-    enabled: lookup && !cached && collectionId !== "" && id !== "",
+    enabled: lookup && !cached && collectionId !== "" && id !== "" && !isExampleId(id),
   });
   const here = read.data?.collectionId === collectionId ? read.data.row : undefined;
   const gone = (read.error instanceof ApiFailure && read.error.status === 404) || (!!read.data && !here);

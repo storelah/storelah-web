@@ -1,0 +1,109 @@
+// The first open (round 93, board v120 `onb.js`; PASS2.md C, COPY.md 1, DIRECTION.md 1): what the tour says and what
+// its mic "hears". Pure, no React, so it is tested alone.
+//
+// Its example rows live only on the phone (./store.ts) and only while it runs: their ids carry EXAMPLE_PREFIX, so the
+// API client refuses any request about one (lib/api/client.ts) and nothing about them ever reaches the server.
+import type { TableRow } from "@storelah/shared/records/component-data";
+
+/** One step's card: its title, the one line under it ("" for none), and whether it is the last (Connect · Later). */
+export type TourStep = { title: string; line: string; last?: true };
+
+/** The five beats (COPY.md 1; the board's ONB_STEPS). Never "onboarding", "tour" or "setup" on screen. */
+export const TOUR_STEPS: readonly TourStep[] = [
+  { title: "Just say it", line: "Tap the mic, or hold it, and talk." },
+  { title: "To-do and Expenses are ready", line: "" },
+  { title: "Not right? Say the fix", line: "Tap the row, then Edit. Or fix it by hand." },
+  { title: "Tap an app to see everything", line: "Swipe sideways for the next app." },
+  { title: "Connect your AI", line: "Ask it about anything you saved.", last: true },
+];
+
+/** The beats by what they point at, in TOUR_STEPS' order. */
+export const STEP = { mic: 0, apps: 1, fix: 2, open: 3, ai: 4 } as const;
+
+/** The page dots' one label (COPY.md 1, "What VoiceOver hears"). */
+export const stepLabel = (step: number): string => `Step ${step + 1} of ${TOUR_STEPS.length}`;
+
+/** The template an example row goes to, and the table of it. */
+export type ExampleTemplate = "expenses" | "todo";
+
+/** What the mic "hears" on the first and second go (digits, as live speech-to-text writes them), and where it lands. */
+export type SaidLine = {
+  heard: string;
+  template: ExampleTemplate;
+  table: string;
+  data: (today: string) => Record<string, unknown>;
+};
+
+export const TOUR_SAY: readonly SaidLine[] = [
+  {
+    heard: "Lunch 12",
+    template: "expenses",
+    table: "expenses",
+    data: (today) => ({ item: "Lunch", amount: 12, category: "food", date: today }),
+  },
+  {
+    heard: "Call the dentist at 4 pm",
+    template: "todo",
+    table: "personal",
+    data: (today) => ({ what: "Call the dentist", date: today, time: "16:00", done: false, priority: "normal" }),
+  },
+];
+
+/** Beat 3's row came out wrong (6 am); the preview's Edit says the fix and it becomes 6 pm. */
+export const TOUR_FIX = {
+  heard: "Make it 6 pm",
+  template: "todo" as const,
+  table: "personal",
+  data: (today: string) => ({
+    what: "Pick up the parcel",
+    date: today,
+    time: "06:00",
+    done: false,
+    priority: "normal",
+  }),
+  fixed: { time: "18:00" },
+};
+
+/** Every example row's id starts so: a request about one is refused on the phone (lib/api/client.ts). */
+export const EXAMPLE_PREFIX = "example-";
+export const isExampleId = (id: string): boolean => id.startsWith(EXAMPLE_PREFIX);
+/** Whether an API path names an example row (`/api/records/example-…`). */
+export const namesExample = (path: string): boolean => path.includes(`/${EXAMPLE_PREFIX}`);
+
+/**
+ * An example row on the phone: the template and table it shows under, the row as a table read gives it, and which of
+ * TOUR_SAY's lines put it there (none for beat 3's row).
+ */
+export type ExampleRow = { template: ExampleTemplate; table: string; row: TableRow; said?: number };
+
+/**
+ * Example row number `n` (1, 2, 3 …) with `data`: added `n` seconds after `startedAt` (ms), so each one leads Recently
+ * added in the order it came, as the board's onbNow does.
+ */
+export function exampleRow(
+  n: number,
+  line: { template: ExampleTemplate; table: string; data: (today: string) => Record<string, unknown> },
+  today: string,
+  startedAt: number,
+  said?: number,
+): ExampleRow {
+  const at = new Date(startedAt + n * 1000).toISOString();
+  const row = {
+    id: `${EXAMPLE_PREFIX}${n}`,
+    seq: 0,
+    data: line.data(today),
+    source: "app",
+    createdAt: at,
+    updatedAt: at,
+  };
+  return { template: line.template, table: line.table, row, ...(said == null ? {} : { said }) };
+}
+
+/** The next line the mic says on beat 1 (the first one not yet saved), or null once both are. */
+export function nextLine(saved: readonly ExampleRow[]): number | null {
+  const i = TOUR_SAY.findIndex((_, n) => !saved.some((r) => r.said === n));
+  return i < 0 ? null : i;
+}
+
+/** The words as they come, one more word each tick: "Lunch", "Lunch 12". */
+export const wordsAt = (heard: string, words: number): string => heard.split(" ").slice(0, words).join(" ");

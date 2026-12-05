@@ -44,6 +44,9 @@ import type { ResponseOf } from "@storelah/shared/api/contracts";
 import { APP_TZ, zonedInstant } from "@storelah/shared/clock";
 import { tableDataOf } from "@storelah/shared/templates/data-view";
 
+import { isExampleId } from "@/features/onboarding/script";
+import { TourSpot } from "@/features/onboarding/spots";
+import { useExampleRows } from "@/features/onboarding/store";
 import { EntryDrawer } from "@/features/record/RowDrawer";
 import { appBundleQuery, useAppBundle, useApps } from "@/lib/api/queries/apps";
 import { useHomeNow } from "@/lib/api/queries/home";
@@ -149,18 +152,26 @@ export function useRecentlyAdded(query = "") {
     });
   }, [fetching, n0, n1, n2, n3, n4, n5, n6, n7, m0, m1, m2, m3, m4, m5, m6, m7]);
   const minute = clock.slice(11, 16);
+  // The first-open tour's example rows (round 93): on the phone only, at the top of their app's table, never searched.
+  const examples = useExampleRows();
   // Made again only when a table's rows, the day or the minute change.
   const rows = useMemo(() => {
     if (!read) return null;
     const now = Date.parse(zonedInstant(APP_TZ, `${today}T${minute}`) ?? "");
     const pages = [d0, d1, d2, d3, d4, d5, d6, d7];
     const unread = [m0, m1, m2, m3, m4, m5, m6, m7];
+    const shown = (source: (typeof sources)[number]) =>
+      query.trim()
+        ? []
+        : examples
+            .filter((e) => e.template === source.app.templateSlug && e.table === source.table.key)
+            .map((e) => e.row);
     return recentRows(
-      sources.map((source, i) => ({ source, rows: flattenRows(pages[i]), more: unread[i] })),
+      sources.map((source, i) => ({ source, rows: [...shown(source), ...flattenRows(pages[i])], more: unread[i] })),
       today,
       now,
     );
-  }, [read, sources, today, minute, d0, d1, d2, d3, d4, d5, d6, d7, m0, m1, m2, m3, m4, m5, m6, m7]);
+  }, [read, sources, today, minute, query, examples, d0, d1, d2, d3, d4, d5, d6, d7, m0, m1, m2, m3, m4, m5, m6, m7]);
   return { rows, listed: listed > 0, failed, retry, more, loadMore, moreFailed, fetching };
 }
 
@@ -565,16 +576,26 @@ export function RecentlyAdded({ endSeq = 0 }: RecentlyAddedProps) {
         <RecentBones ink={ink} first testID="home-recent-loading" />
       ) : rows.length ? (
         <>
-          {list.map((row, i) => (
-            <RecentLine
-              key={row.id}
-              row={row}
-              ink={ink}
-              onOpen={open}
-              first={i === 0}
-              testID={`home-recent-${row.id}`}
-            />
-          ))}
+          {list.map((row, i) => {
+            const line = (
+              <RecentLine
+                key={row.id}
+                row={row}
+                ink={ink}
+                onOpen={open}
+                first={i === 0}
+                testID={`home-recent-${row.id}`}
+              />
+            );
+            // The first-open tour's example row is a spot it points at (round 93).
+            return isExampleId(row.id) ? (
+              <TourSpot key={row.id} name={`row:${row.id}`}>
+                {line}
+              </TourSpot>
+            ) : (
+              line
+            );
+          })}
           {moreStuck ? (
             <Banner
               tone="bad"
