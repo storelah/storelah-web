@@ -21,6 +21,7 @@ export const routes = {
   auth: (path: string) => `/api/auth/${path.replace(/^\/+/, "")}`,
   me: () => "/api/me",
   meConsent: () => "/api/me/consent",
+  meTour: () => "/api/me/tour",
   prereleasePass: () => "/api/prerelease/pass",
   waitlist: () => "/api/waitlist",
   activity: () => "/api/activity",

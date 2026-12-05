@@ -19,6 +19,7 @@ export const authClient = createAuthClient({
         prereleaseAt: { type: "date", required: false, input: false },
         tenantId: { type: "string", required: false, input: false },
         aiConsentAt: { type: "date", required: false, input: false },
+        tourSeenAt: { type: "date", required: false, input: false },
       },
     }),
   ],

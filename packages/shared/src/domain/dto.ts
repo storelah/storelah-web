@@ -197,4 +197,6 @@ export type MeDTO = {
   /** This week's quotas; empty when not admitted. */
   usage: QuotaUsageDTO[];
   aiConsentAt?: IsoString | null;
+  /** When the phone's first-open tour was finished or skipped (round 93). */
+  tourSeenAt?: IsoString | null;
 };
