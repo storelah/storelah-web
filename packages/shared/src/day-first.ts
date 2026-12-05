@@ -50,10 +50,13 @@ export function dayFirst(lead: string, day: string, today: string, time = ""): s
 const clockOf = (hour: number, minutes: string): string =>
   `${hour % 12 || 12}${minutes === "00" ? "" : `:${minutes}`} ${hour < 12 ? "am" : "pm"}`;
 
-/** A wall-clock "HH:MM" with a colon: "8 pm", "3:30 pm", "12 am". Anything else as it is. */
+/**
+ * A wall-clock "HH:MM" with a colon: "8 pm", "3:30 pm", "12 am". Anything else is no time, "" (round 93, as format.ts
+ * clockTime): a to-do an older build saved with "06:86" reads its day alone.
+ */
 export function colonClock(time: string): string {
   const m = /^([01]?\d|2[0-3]):([0-5]\d)/.exec(time);
-  return m ? clockOf(Number(m[1]), m[2]) : time;
+  return m ? clockOf(Number(m[1]), m[2]) : "";
 }
 
 /**

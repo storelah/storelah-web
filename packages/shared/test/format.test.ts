@@ -195,5 +195,6 @@ test("clockTime says a to-do's wall-clock time as the prototype does", () => {
   assert.equal(clockTime("09:05"), "9.05 am");
   assert.equal(clockTime("0:00"), "12 am");
   assert.equal(clockTime("12:00"), "12 pm");
-  for (const odd of ["24:00", "9:60", "3pm", ""]) assert.equal(clockTime(odd), odd);
+  // Round 93: a time that can't be on a clock (an older build's "06:86", a typed "3pm") is no time, never the raw text.
+  for (const odd of ["24:00", "9:60", "06:86", "3pm", ""]) assert.equal(clockTime(odd), "", odd);
 });

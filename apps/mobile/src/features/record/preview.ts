@@ -68,7 +68,9 @@ function lineOf(spec: TableViewRow, row: TableRow, view: TableView, ctx: ViewCon
     const time = spec.when.time ? row.data[spec.when.time] : null;
     const late = !!view.tick && !isYes(row.data[view.tick]) && date < ctx.today;
     if (late) return line(spec.label, `Overdue since ${dayMonth(date)}`, true);
-    const at = typeof time === "string" && time ? `, ${clockTime(time)}` : "";
+    // Round 93: a time that can't be on a clock (an older build's "06:86") is none: clockTime says "".
+    const clock = typeof time === "string" ? clockTime(time) : "";
+    const at = clock ? `, ${clock}` : "";
     const day = todoDay(date, ctx.today);
     const lead = badge ? `${spec.label} ${/^To(day|morrow)$/.test(day) ? day.toLowerCase() : day}` : day;
     return line(spec.label, `${lead}${at}`);

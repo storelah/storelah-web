@@ -37,7 +37,13 @@ describe("the day first, then the time", () => {
     assert.equal(colonClock("15:30"), "3:30 pm");
     assert.equal(colonClock("00:05"), "12:05 am");
     assert.equal(colonClock("12:00"), "12 pm");
-    assert.equal(colonClock("soon"), "soon");
+    // Round 93: a time that can't be on a clock is no time, never the raw text.
+    assert.equal(colonClock("soon"), "");
+    assert.equal(colonClock("06:86"), "");
+    assert.equal(
+      dueWords({ date: "2026-11-24", time: "06:86" }, "2026-11-24"),
+      dueWords({ date: "2026-11-24" }, "2026-11-24"),
+    );
   });
 
   test("words written elsewhere take the Messages sheet's ordinal and the colon colonClock writes", () => {

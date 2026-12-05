@@ -11,6 +11,9 @@ test("When reads No date, the day, or the day and its time", () => {
   expect(whenWords("2026-11-25", "09:05", TODAY)).toBe("Wed, 25 Nov, 9:05 am");
   // A time with no day is today's, as a save files it.
   expect(whenWords(null, "12:30", TODAY)).toBe("Tue, 24 Nov, 12:30 pm");
+  // Round 93: a time an older build saved that can't be on a clock is no time.
+  expect(whenWords("2026-11-24", "06:86", TODAY)).toBe("Tue, 24 Nov");
+  expect(whenWords(null, "06:86", TODAY)).toBe("No date");
 });
 
 test("a day in another year says its year", () => {

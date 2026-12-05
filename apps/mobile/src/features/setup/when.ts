@@ -1,6 +1,6 @@
 // What a form's When says and the compact calendar it opens draws (R44 §5, Apple Reminders' Date and Time): "No date",
 // "Tue, 24 Nov" or "Tue, 24 Nov, 8:00 pm", and a month as weeks from Monday. Pure, so it is tested alone.
-import { WEEKDAYS } from "@storelah/shared/format";
+import { clockTime, WEEKDAYS } from "@storelah/shared/format";
 import { addDays, monthShort, yearOf, type Ymd } from "@storelah/shared/money/ymd";
 
 /** A wall-clock "HH:MM" as "8:00 pm". */
@@ -17,11 +17,15 @@ export function whenDay(date: Ymd, today: Ymd): string {
   return `${weekday(date)}, ${Number(date.slice(8, 10))} ${monthShort(date)}${year}`;
 }
 
-/** The When row's value: "No date", "Tue, 24 Nov" or "Tue, 24 Nov, 8:00 pm". A time with no day is today's. */
+/**
+ * The When row's value: "No date", "Tue, 24 Nov" or "Tue, 24 Nov, 8:00 pm". A time with no day is today's; one that
+ * can't be on a clock (an older build's "06:86", round 93) is none, as clockTime says.
+ */
 export function whenWords(date: Ymd | null, time: string | null, today: Ymd): string {
-  if (!date && !time) return "No date";
+  const at = time && clockTime(time) ? whenTime(time) : "";
+  if (!date && !at) return "No date";
   const day = whenDay(date ?? today, today);
-  return time ? `${day}, ${whenTime(time)}` : day;
+  return at ? `${day}, ${at}` : day;
 }
 
 /** The first of `date`'s month. */
