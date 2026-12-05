@@ -1,7 +1,7 @@
 // Notifications as reminders (the Templates board's v88 `notifications()`, rounds 54 to 63 and 65 to 67): its title,
-// then "Today | Coming up" held at the page's top as the list scrolls, then one timeline; a month row stands where the month changes. Today is Home's
-// reminders (./useReminders.ts), Coming up the next two weeks. Reminders only: the capture log no longer has a screen
-// here.
+// then "Today | Coming up" held at the page's top as the list scrolls, then one timeline; a month row stands where the
+// month changes. Today is Home's reminders (./useReminders.ts), Coming up the next two weeks. Reminders only: the
+// capture log no longer has a screen here.
 //
 // The date rail (board v110, rounds 81 and 83, after the founder's reference: "its way cleaner"): each date is its
 // weekday ("Mon", grey) over its number (bold) beside its cards; the day in focus (today on Today, the picked day on
@@ -40,7 +40,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import {
-  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,

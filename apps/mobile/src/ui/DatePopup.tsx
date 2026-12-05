@@ -10,7 +10,7 @@
 // Motion: the alert's entrance, 220 ms from a little larger and clear (scale 1.06), the scrim fading in with it; a month
 // flipped inside doesn't replay it. Reduce Motion: no movement, at once. Closing is at once, as an alert's is.
 import { useEffect, useMemo, useState } from "react";
-import { Modal, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Keyboard, Modal, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { monthCells } from "@storelah/shared/render/calendar";
@@ -136,6 +136,8 @@ export function DatePopup({
 
   const shown = useSharedValue(reduced ? 1 : 0);
   useEffect(() => {
+    // A field typed in under it gives up the keyboard, which would otherwise stand over the month.
+    Keyboard.dismiss();
     if (!reduced) shown.set(withTiming(1, { duration: DATE_POPUP.enterMs, easing: EASE_PAGER }));
   }, [reduced, shown]);
   const dim = useAnimatedStyle(() => ({ opacity: shown.get() }));
