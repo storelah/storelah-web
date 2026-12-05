@@ -453,6 +453,7 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
             at.current = e.nativeEvent.contentOffset.y;
           }}
           onScrollBeginDrag={() => setRevealed(null)}
+          // No tint (round 93): the system's spinner keeps its haptic (RN #43388), as on every page.
           refreshControl={<RefreshControl refreshing={pulling} onRefresh={() => void onRefresh()} />}
           testID="notifications-screen"
         >

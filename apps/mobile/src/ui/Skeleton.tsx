@@ -29,9 +29,7 @@ const PULSE_LOW = 0.5;
  * the ink's `surface2`, so it reads there alike.
  */
 export function Skeleton({ width = "100%", height = 16, radius = RADII.sm, style, testID }: SkeletonProps) {
-  const ink = useInk();
-  const theme = useTheme();
-  const fill = ink === theme.ink ? theme.skeleton.fill : ink.surface2;
+  const fill = useSkeletonFill();
   const reduced = useReducedMotion();
   const opacity = useSharedValue(1);
 
@@ -54,6 +52,13 @@ export function Skeleton({ width = "100%", height = 16, radius = RADII.sm, style
       testID={testID}
     />
   );
+}
+
+/** A skeleton's grey where it's drawn (see Skeleton), for a bar drawn another way: SkeletonPage's ring, a band of it. */
+export function useSkeletonFill(): string {
+  const ink = useInk();
+  const theme = useTheme();
+  return ink === theme.ink ? theme.skeleton.fill : ink.surface2;
 }
 
 const styles = StyleSheet.create({

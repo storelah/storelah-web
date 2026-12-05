@@ -640,7 +640,7 @@ describe("upgrading template apps", { skip }, () => {
     assert.deepEqual(await snapshot(tenantId, appId), after);
   });
 
-  test("an Expenses on revision 11 takes revision 12 in place: the salary shown until the eye hides it, and nothing else changes", async () => {
+  test("an Expenses on revision 11 takes the current revision in place: the salary shown until the eye hides it, the cards the spec's", async () => {
     const slug = await lib.storelahRow(`test-upgrade-r11-${randomUUID().slice(0, 8)}`, EXPENSES_V2);
     slugs.push(slug);
     const [{ id: tenantId }] = await lib.db.insert(lib.t.tenants).values({ name: "templates upgrade test" }).returning({ id: lib.t.tenants.id });
@@ -669,7 +669,8 @@ describe("upgrading template apps", { skip }, () => {
     assert.deepEqual(await lib.upgradeTemplateApps(slug, EXPENSES_V2, { log: false, today: TODAY }), [appId]);
 
     const after = await snapshot(tenantId, appId);
-    assert.equal(after.app.templateRevision, 12);
+    // 12, then 13 (round 93: the pay month by its month's short name, a calendar day's empty words).
+    assert.equal(after.app.templateRevision, EXPENSES_V2.revision);
     assert.deepEqual(shownByDefault(after), [["Pay month", true], ["Calendar", true], ["Salary breakdown", true]]);
     // Every card keeps its id and its place, and the cards are the spec's; its rows, frozen config and engine stay.
     assert.deepEqual(after.components.map((c) => [c.id, c.title]), before.components.map((c) => [c.id, c.title]));

@@ -20,11 +20,13 @@
 // "Open ›" on an app's Home page opens the app page: it fades in over Home as the sheet's content fades out, driven by
 // Home's own transition progress, which also turns the tab bar's fade from the paper to the page in step
 // (features/shell/home-shown.ts).
+import { useQueryClient } from "@tanstack/react-query";
 import { useFocusEffect, useNavigation, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AppState,
   BackHandler,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   View,
@@ -53,6 +55,7 @@ import { useHomeShown } from "@/features/shell/home-shown";
 import { ReadOnlyNotice } from "@/features/shell/ReadOnlyNotice";
 import { useAppBundle, useApps } from "@/lib/api/queries/apps";
 import { useHomeNow } from "@/lib/api/queries/home";
+import { qk } from "@/lib/api/queries/keys";
 import { useSession } from "@/lib/auth/session";
 import { LINKS } from "@/lib/links";
 import { resetHome } from "@/renderer/tree/store";
@@ -131,6 +134,24 @@ function useReportHomeShown(homeShown: SharedValue<number>, onHidden: () => void
   );
 }
 
+/**
+ * Pull to refresh on the Shelf (board v120, round 93): every read Home draws from, the apps and their bundles and money
+ * facts (`apps`), the reminders and figures (`home`) and Recently added's rows (`collections`), read again; only the
+ * reads on screen go out, the rest are marked old. The spinner holds until they land.
+ */
+function useHomeRefresh() {
+  const client = useQueryClient();
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = useCallback(() => {
+    setRefreshing(true);
+    const keys = [qk.apps, qk.homeNow, qk.collections];
+    void Promise.all(keys.map((queryKey) => client.invalidateQueries({ queryKey }))).finally(() =>
+      setRefreshing(false),
+    );
+  }, [client]);
+  return { refreshing, onRefresh };
+}
+
 type Comp = NonNullable<ReturnType<typeof useAppBundle>["data"]>["components"][number];
 
 /**
@@ -184,6 +205,7 @@ export function HomeScreen() {
   // The Shelf scrolled to its end: Recently added shows six more, once each time the end comes into view.
   const [shelfEnd, setShelfEnd] = useState(0);
   const atEnd = useRef(false);
+  const refresh = useHomeRefresh();
   const onShelfScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
     const end = contentOffset.y + layoutMeasurement.height >= contentSize.height - SHELF_END_SLACK;
@@ -348,6 +370,15 @@ export function HomeScreen() {
                   contentContainerStyle={styles.shelf}
                   onScroll={onShelfScroll}
                   scrollEventThrottle={64}
+                  // The system's own spinner and its haptic: no tint or title (RN #43388), as on every page. It shows
+                  // under the status bar's solid strip.
+                  refreshControl={
+                    <RefreshControl
+                      refreshing={refresh.refreshing}
+                      onRefresh={refresh.onRefresh}
+                      progressViewOffset={insets.top}
+                    />
+                  }
                   testID="home-shelf-page"
                 >
                   <AppsPage endSeq={shelfEnd} />

@@ -98,6 +98,8 @@ test("a pay month's title, its forecast and what was spent a day, as its sheet a
   // The year shows when it isn't the pay month under way's: on 26 Dec that is January 2027's.
   const boxing = { ...facts, today: "2026-12-26" };
   assert.deepEqual([5, 6, 7].map((pm) => payMonth(boxing, pm).title), ["December 2026", "This January", "February"]);
+  // Round 93: its short name, the month it ends in ("This Jan pay month").
+  assert.deepEqual([5, 6, 7].map((pm) => payMonth(boxing, pm).short), ["Dec", "Jan", "Feb"]);
   // Passed: no forecast. Under way: today's Daily limit, RM 21.95. Later: what's planned a day.
   assert.equal(at(3).forecast, null);
   assert.equal(at(4).forecast, rm(21.95));

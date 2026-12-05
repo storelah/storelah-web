@@ -43,18 +43,20 @@ const aheadRead = (table: string) => ({ table, kind: "value", aggregate: "count"
 const summary = (caption: string) => ({ figure: { op: "add", a: "$read.workLeft", b: "$read.personalLeft" }, format: "number", caption });
 
 /**
- * A day with no to-dos (`poc.html` v88 tdFree), by how far it is from today; with none in either list at all, "No
- * to-dos yet" on any day (revision 10, board round 75b). Under the week's strip a later or a past day is said by name,
- * `{item.day}` being "Tue 2 Dec" (`laterOn`, `pastOn`; board rounds 75b and 77); its own sheet's title names it already.
+ * A day with no to-dos (`poc.html` tdFree): "No to-dos" on any day, and "Nothing to do yet" while neither list holds any
+ * (round 93; before it, "You're free today", a day by name under the strip and "No to-dos yet"). The keys stay, so an
+ * older build reads them as it did.
  */
 const FREE = {
-  today: "You're free today",
-  tomorrow: "You're free tomorrow",
-  later: "You're free",
-  past: "Nothing was due",
-  laterOn: "Nothing on {item.day}",
-  pastOn: "Nothing was due on {item.day}",
-  none: "No to-dos yet",
+  // Round 93 (board v120 tdFree): one pattern, "No <what>", and never the day, which is on show beside it; "Nothing to
+  // do yet" while the lists hold none.
+  today: "No to-dos",
+  tomorrow: "No to-dos",
+  later: "No to-dos",
+  past: "No to-dos",
+  laterOn: "No to-dos",
+  pastOn: "No to-dos",
+  none: "Nothing to do yet",
 };
 
 /** Work, then Personal, each by its tone. */
@@ -87,10 +89,10 @@ const setLists = (when: When) => [
  * the others with any left ("4 due today"); the week's fold shows the one picked, a single day's with no day over it.
  */
 const SETS = [
-  { key: "overdue", label: "Overdue", word: "overdue", tone: "over", empty: "Nothing overdue", lists: setLists("over") },
-  { key: "today", label: "Today", word: "due today", tone: "accent", empty: "Nothing due today", soon: true, oneDay: true, noun: false, none: "none", lists: setLists("today") },
-  { key: "tomorrow", label: "Tomorrow", word: "due tomorrow", tone: "accent", empty: "Nothing due tomorrow", soon: true, oneDay: true, noun: false, none: "none", lists: setLists("tomorrow") },
-  { key: "week", label: "This week", word: "more this week", tone: "accent", empty: "Nothing more this week", soon: true, noun: false, lists: setLists("week") },
+  { key: "overdue", label: "Overdue", word: "overdue", tone: "over", empty: "No overdue to-dos", lists: setLists("over") },
+  { key: "today", label: "Today", word: "due today", tone: "accent", empty: "No to-dos today", soon: true, oneDay: true, noun: false, none: "none", lists: setLists("today") },
+  { key: "tomorrow", label: "Tomorrow", word: "due tomorrow", tone: "accent", empty: "No to-dos tomorrow", soon: true, oneDay: true, noun: false, none: "none", lists: setLists("tomorrow") },
+  { key: "week", label: "This week", word: "more this week", tone: "accent", empty: "No more to-dos this week", soon: true, noun: false, lists: setLists("week") },
 ];
 
 /**

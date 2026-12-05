@@ -639,7 +639,7 @@ describe("the week strip", () => {
     expect(screen.getByTestId("day-list")).toBeTruthy();
   });
 
-  test("a day gone with nothing on it says so by name (board v103 tdFree, rounds 75b and 77)", () => {
+  test("a day gone with nothing on it says No to-dos, never its day (board v120 tdFree, round 93)", () => {
     const data = blocks(WEEK_R9.config) as {
       reads: Record<string, { kind?: string; days?: { date: string; rows: unknown[] }[] }>;
     };
@@ -653,9 +653,9 @@ describe("the week strip", () => {
     expect(free).toBeDefined();
     draw(WEEK_R9, data as unknown as Record<string, unknown>);
     fireEvent.press(screen.getByTestId(`tile-${free}`));
-    // A day gone by, by name under the strip ("Nothing was due on Tue 10 Nov"; its sheet says "Nothing was due"), with
-    // no Add.
-    expect(screen.getByTestId("todo-day-free")).toHaveTextContent(`Nothing was due on ${dayByName(free!)}`);
+    // A day gone by under the strip: "No to-dos", never its day, which the strip shows (round 93), with no Add.
+    expect(screen.getByTestId("todo-day-free")).toHaveTextContent("No to-dos");
+    expect(screen.getByTestId("todo-day-free")).not.toHaveTextContent(dayByName(free!));
     expect(screen.queryByTestId("todo-day-add")).toBeNull();
     expect(screen.queryByText("Nothing planned")).toBeNull();
   });

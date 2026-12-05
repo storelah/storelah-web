@@ -67,7 +67,7 @@ for (const card of [R2.PAY_MONTH, R2.TODAY_CARD, R2.DAILY_SPENDING, R2.CALENDAR]
 test("the Expenses fixture has the pay month and its four cards (no Today since revision 9, Spending breakdown first and Daily spending last since 11), and still passes the seed path", () => {
   const titles = EXPENSES_V2.components.filter((c) => c.type === "blocks").map((c) => c.title);
   assert.deepEqual(titles, ["Pay month", "Spending breakdown", "Calendar", "Salary breakdown", "Daily spending"]);
-  assert.equal(EXPENSES_V2.revision, 12);
+  assert.equal(EXPENSES_V2.revision, 13);
   const check = checkTemplateSpec(EXPENSES_V2);
   assert.ok(check.ok, check.ok ? "" : check.errors.join("\n"));
   assert.deepEqual(check.warnings, []);
@@ -508,7 +508,7 @@ test("revision 10's calendar: titled with its info opening the pay month sheet, 
   assert.deepEqual([grid.weekdays, grid.view], ["plain", "calView"]);
   // The key in percentages of the steps (round 78), worked out on the phone; an older build draws `words`.
   assert.deepEqual(grid.heat, { per: "$page.perDay", steps: [0.5, 1], label: "Spent of daily plan:", words: ["Under half", "Half to full", "Over plan"], percent: true });
-  assert.deepEqual([day.in, day.head, day.salaryTotal, day.moneyTotal, day.nothing, day.add], ["sheet", undefined, "Total salary", "Total money in", "Nothing due", "Add a spend"]);
+  assert.deepEqual([day.in, day.head, day.salaryTotal, day.moneyTotal, day.nothing, day.add], ["sheet", undefined, "Total salary", "Total money in", "No commitments", "Add a spend"]);
   assert.deepEqual((CALENDAR.config.state as Record<string, unknown>).calView, { type: "text", default: "heat" });
   // The switch's state must be text.
   const odd = edit(CALENDAR);
@@ -574,6 +574,8 @@ test("the pay month says itself in one sentence, and this cycle whether it's on 
   const page = { key: 4, name: "November", from: "2026-10-25", to: "2026-11-24", spent: 806 };
   assert.deepEqual(say({ now: { key: 4, onTrack: false, overPlan: 108 }, page }), ["This pay month", "[25 Oct – 24 Nov]", "you've spent", "[RM 806]", "/ RM 108 over plan so far"]);
   assert.deepEqual(say({ now: { key: 4, onTrack: true, overPlan: 0 }, page }), ["This pay month", "[25 Oct – 24 Nov]", "you've spent", "[RM 806]", "/ You're on track"]);
+  // Round 93: named by the month it ends in, once the page says it (a page read before says it plainly, as above).
+  assert.deepEqual(say({ now: { key: 4, onTrack: true, overPlan: 0 }, page: { ...page, short: "Nov" } }), ["This Nov pay month", "[25 Oct – 24 Nov]", "you've spent", "[RM 806]", "/ You're on track"]);
   const october = { key: 3, name: "October", from: "2026-09-25", to: "2026-10-24", spent: 1150 };
   assert.deepEqual(say({ now: { key: 4, onTrack: false }, page: october }), ["October's pay month", "[25 Sep – 24 Oct]", "you spent", "[RM 1,150]"]);
   const december = { key: 5, name: "December", from: "2026-11-25", to: "2026-12-24", spent: 0 };

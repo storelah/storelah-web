@@ -6,12 +6,17 @@
 //
 // A fixed template's page (board v93) has the band instead of the bar (`TemplateBar`: back, the name, "+" for Settings,
 // the page dots) and swipes sideways to the next app in the shelf's order, on the same tab (`PageSwipe`).
+//
+// Round 93 (board v120 pgSk): a page whose data isn't here yet opens on its own shape in skeleton bars (ui/SkeletonPage),
+// its band and Overview | Data switch real at once from the apps list Home read; the content takes its place at the
+// latest of its data, the push's end and 300 ms after the bars showed, fading in. A page with its data cached opens on
+// its content.
 import { Stack, useFocusEffect, useNavigation, useRouter, type Href } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { RefreshControl, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
-import { useAnimatedReaction, useSharedValue } from "react-native-reanimated";
+import Animated, { FadeIn, ReduceMotion, useAnimatedReaction, useSharedValue } from "react-native-reanimated";
 
 import { listsOf } from "@storelah/shared/templates/data-view";
 import { isLayoutFixed } from "@storelah/shared/templates/spec";
@@ -19,14 +24,17 @@ import { activeTheme } from "@storelah/shared/theme/palettes";
 
 import { useFloatingTabBarInset } from "@/features/shell/FloatingTabBar";
 import { onlyLook, useHomeLooks } from "@/features/shell/home-looks";
+import { runsEngine } from "@/features/home/up-next";
 import { useHomeShown } from "@/features/shell/home-shown";
 import { ReadOnlyNotice } from "@/features/shell/ReadOnlyNotice";
 import { ApiFailure } from "@/lib/api/client";
 import { useAppBundle, useApps } from "@/lib/api/queries/apps";
+import { useOverviewData } from "@/lib/api/queries/data";
 import { qk } from "@/lib/api/queries/keys";
 import { useSession } from "@/lib/auth/session";
 import { LINKS } from "@/lib/links";
 import { Segmented } from "@/renderer/blocks/Segmented";
+import { overviewComponents } from "@/renderer/Renderer";
 import { TileRegistryContext } from "@/renderer/tile-registry";
 import { WhitePageContext } from "@/renderer/tree/card";
 import { TreeScrollContext } from "@/renderer/tree/scroll";
@@ -37,8 +45,10 @@ import { remeasureBinTargets } from "@/store/bin-targets";
 import { useDockTarget } from "@/store/dock-target";
 import { useHomeStore } from "@/store/home";
 import { Banner } from "@/ui/Banner";
+import { EASE_OUT } from "@/ui/motion";
 import { PortalScope } from "@/ui/Portal";
 import { Skeleton } from "@/ui/Skeleton";
+import { SkeletonPage, type PageSkeletonKind } from "@/ui/SkeletonPage";
 import { AppThemeProvider, LookProvider, lookOf, RADII, SPACE, useInk } from "@/ui/tokens";
 
 import { BarTitle, SettingsButton } from "./AppHeader";
@@ -81,6 +91,43 @@ function Loading() {
       <Skeleton height={160} radius={RADII.lg} />
     </View>
   );
+}
+
+/** Once shown, a page's skeleton stays at least this long (React's own anti-flicker hold for a fallback). */
+export const SKELETON_HOLD_MS = 300;
+/** How long the content fading in over the skeleton's place takes. */
+const CONTENT_IN_MS = 300;
+/** The content taking the skeleton's place (round 93): instant under Reduce Motion, a fade being motion it can do without. */
+const CONTENT_IN = FadeIn.duration(CONTENT_IN_MS).easing(EASE_OUT).reduceMotion(ReduceMotion.System);
+
+/**
+ * A page's skeleton (board v120 pgSk, round 93), decided on its first frame (a push, or a swipe to the next app, which
+ * mounts a fresh page): one whose data isn't `ready` shows its bars until the latest of that data, the push's end
+ * (`moving` false) and SKELETON_HOLD_MS after they showed. `fading`: the content has just taken their place and comes in
+ * with CONTENT_IN; a page ready at once, or a later change of view, comes in as it always did.
+ */
+export function usePageSkeleton(ready: boolean, moving: boolean): { on: boolean; fading: boolean } {
+  const [phase, setPhase] = useState<"bars" | "fading" | "done">(ready ? "done" : "bars");
+  const [since] = useState(Date.now);
+  useEffect(() => {
+    if (phase === "fading") {
+      const t = setTimeout(() => setPhase("done"), CONTENT_IN_MS);
+      return () => clearTimeout(t);
+    }
+    if (phase !== "bars" || !ready || moving) return;
+    const t = setTimeout(() => setPhase("fading"), Math.max(0, since + SKELETON_HOLD_MS - Date.now()));
+    return () => clearTimeout(t);
+  }, [phase, ready, moving, since]);
+  return { on: phase === "bars", fading: phase === "fading" };
+}
+
+/** The shape a page's skeleton takes: its app's Overview (lists: To-do's; the money engine: Expenses') or Data's. */
+function skeletonKind(app: Parameters<typeof runsEngine>[0] | undefined, view: PageView): PageSkeletonKind | null {
+  if (!app) return null;
+  if (view === "data") return hasTemplateData(app.config) ? "data" : null;
+  if (view !== "overview") return null;
+  if (hasLists(app.config)) return "todo";
+  return runsEngine(app) ? "expenses" : null;
 }
 
 /** Where an app page was opened, so its back goes back there (`openedFrom`). */
@@ -147,11 +194,14 @@ export function AppPage({
   const theme = useMemo(() => (app ? activeTheme(app) : null), [app]);
   const canEdit = state === "ready";
   const settings = view === "structure";
-  const fixed = isLayoutFixed(bundle?.app.config);
   // The apps a template's page swipes between, in the shelf's order (Home's posters): its dots and its swipe. Only
   // the apps whose page has the band (a fixed template's), as the board's pages are its templates': an older custom
-  // app's page has the native bar and no way on.
-  const { data: list } = useApps({ enabled: fixed });
+  // app's page has the native bar and no way on. The list as Home read it also names the page and draws its band
+  // before its own bundle is here (round 93).
+  const { data: list } = useApps({ enabled: isLayoutFixed(bundle?.app.config) });
+  const listed = list?.apps.find((a) => a.slug === slug);
+  const shown = app ?? listed;
+  const fixed = isLayoutFixed(shown?.config);
   const order = useMemo(() => pageOrder(list?.apps.filter((a) => isLayoutFixed(a.config))), [list]);
   const paging = fixed && !settings && swipes(order, slug);
   const barHeight = useTemplateBarHeight(paging);
@@ -189,6 +239,14 @@ export function AppPage({
   const barTitle = useCallback(() => (app ? <BarTitle app={app} /> : null), [app]);
   // A fixed template draws the prototype's chrome and its own Settings. An app with `data` draws its own Data.
   const ownData = view === "data" && hasTemplateData(app?.config);
+  // The page's skeleton while its data is on its way: Data's table needs the bundle (its rows bring their own bones),
+  // the Overview its cards' batch too, which is asked for here so it comes while the bars show.
+  const kind = skeletonKind(shown, view);
+  const cards = bundle ? overviewComponents(bundle).length : 0;
+  const batch = useOverviewData(slug, f, { enabled: view === "overview" && cards > 0 });
+  const ready = !!bundle && (view !== "overview" || cards === 0 || batch.data !== undefined || batch.isError);
+  const [moving, setMoving] = useState(false);
+  const skeleton = usePageSkeleton(ready || !kind, moving);
   const topInset = fixed ? barHeight : 0;
   const scrollY = useSharedValue(0);
   const onPageScroll = useCallback(
@@ -215,7 +273,7 @@ export function AppPage({
   useEffect(() => leaveHub, []);
   // The app's own look (To-do's orange header and cards), by the template it was made from. While the page is in front,
   // the paper behind the dock is the app's own, whatever Home last showed.
-  const look = lookOf(app?.templateSlug);
+  const look = lookOf(shown?.templateSlug);
   const ink = useInk();
   const looks = useHomeLooks();
   useFocusEffect(
@@ -231,8 +289,13 @@ export function AppPage({
   const standing = useSharedValue(false);
   const navigation = useNavigation();
   useEffect(() => {
-    const started = navigation.addListener("transitionStart" as never, () => standing.set(false));
+    const started = navigation.addListener("transitionStart" as never, (e: { data?: { closing?: boolean } }) => {
+      standing.set(false);
+      // The skeleton stays while the page slides in.
+      if (!e.data?.closing) setMoving(true);
+    });
     const ended = navigation.addListener("transitionEnd" as never, (e: { data?: { closing?: boolean } }) => {
+      setMoving(false);
       if (e.data?.closing) return;
       standing.set(true);
       homeShown.set(0);
@@ -262,14 +325,18 @@ export function AppPage({
   );
   // The page's top holds something only now and then (a notice, the loading placeholder, a failure): without any of it
   // the cards start right under the bar.
-  const hasTop = state === "readOnly" || isPending || (!!error && !bundle);
-  const pageHead = bundle ? (
-    fixed ? (
-      <TemplatePageHead view={view} onView={onView} />
-    ) : (
-      <Segmented options={SWITCH} value={view as "overview" | "data"} onChange={onView} testID="app-view-switch" />
-    )
+  // A page with a skeleton of its own shape shows that in place of the loading placeholder.
+  const placeholder = isPending && !kind;
+  const failed = !!error && !bundle;
+  const hasTop = state === "readOnly" || placeholder || failed;
+  // A template's switch is real at once (round 93); another app's waits for its bundle. A page that failed has neither.
+  const pageHead = failed ? null : fixed ? (
+    <TemplatePageHead view={view} onView={onView} />
+  ) : bundle ? (
+    <Segmented options={SWITCH} value={view as "overview" | "data"} onChange={onView} testID="app-view-switch" />
   ) : null;
+  // The bars, under the switch, while the page's data is on its way; none once it has failed (the banner says so).
+  const bars = skeleton.on && kind && !failed ? <SkeletonPage kind={kind} testID="app-skeleton" /> : null;
   // Back goes Home (board round 50: "keeping the back button to go home immediately too").
   const onBack = useCallback(() => (router.canGoBack() ? router.back() : router.navigate("/apps" as Href)), [router]);
   const toPage = useCallback((to: string, dir: PageDir | null) => onPage?.(to, dir), [onPage]);
@@ -319,12 +386,25 @@ export function AppPage({
     />
   );
 
+  const body = bundle ? (
+    <ViewBody
+      view={view}
+      bundle={bundle}
+      f={f}
+      onFilters={onFilters}
+      table={table}
+      canEdit={canEdit}
+      onDragging={setDragging}
+      onData={toData}
+    />
+  ) : null;
+
   const top: ReactElement = (
     <View style={styles.top}>
       <ReadOnlyNotice />
-      {isPending ? <Loading /> : null}
+      {placeholder ? <Loading /> : null}
       {/* A failed background refetch keeps the page it already has; only a page with nothing to show says so. */}
-      {error && !bundle ? (
+      {failed ? (
         error instanceof ApiFailure && error.status === 404 ? (
           <Banner
             tone="warn"
@@ -360,25 +440,27 @@ export function AppPage({
             onSwipe={onSwipe}
           >
             <View ref={frame} collapsable={false} style={styles.frame} onTouchStart={onPageTouch}>
-              {bundle && ownData ? (
-                <TemplateData
-                  bundle={bundle}
-                  table={table}
-                  add={add}
-                  onAdded={onAdded ?? noop}
-                  head={
-                    <View style={fixed ? styles.dataHead : null}>
-                      {hasTop ? top : null}
-                      {pageHead}
-                    </View>
-                  }
-                  topInset={topInset}
-                  scrollY={scrollY}
-                  canEdit={canEdit}
-                  refreshing={refreshing}
-                  onRefresh={onRefresh}
-                  onSettings={toSettings}
-                />
+              {bundle && ownData && !bars ? (
+                <Animated.View entering={skeleton.fading ? CONTENT_IN : undefined} style={styles.frame}>
+                  <TemplateData
+                    bundle={bundle}
+                    table={table}
+                    add={add}
+                    onAdded={onAdded ?? noop}
+                    head={
+                      <View style={fixed ? styles.dataHead : null}>
+                        {hasTop ? top : null}
+                        {pageHead}
+                      </View>
+                    }
+                    topInset={topInset}
+                    scrollY={scrollY}
+                    canEdit={canEdit}
+                    refreshing={refreshing}
+                    onRefresh={onRefresh}
+                    onSettings={toSettings}
+                  />
+                </Animated.View>
               ) : (
                 /* Keyboard-aware: Data's entry forms scroll the focused field clear of the keyboard. */
                 <KeyboardAwareScrollView
@@ -406,8 +488,7 @@ export function AppPage({
                         refreshing={refreshing}
                         onRefresh={onRefresh}
                         progressViewOffset={topInset}
-                        // Under the band the page is white now (round 53), so the spinner is the page's ink.
-                        tintColor={ink.ink3}
+                        // No tint (round 93): the system's spinner keeps its haptic (RN #43388), one look everywhere.
                       />
                     ) : undefined
                   }
@@ -415,31 +496,29 @@ export function AppPage({
                   <View ref={content} collapsable={false} style={[styles.content, fixed ? styles.contentFixed : null]}>
                     {hasTop ? top : null}
                     {fixed || !settings ? pageHead : null}
-                    {bundle ? (
-                      <TileRegistryContext.Provider value={view === "overview" ? tiles : null}>
-                        <WhitePageContext.Provider value={fixed}>
-                          <TreeScrollContext.Provider value={treeScroll}>
-                            <ViewBody
-                              view={view}
-                              bundle={bundle}
-                              f={f}
-                              onFilters={onFilters}
-                              table={table}
-                              canEdit={canEdit}
-                              onDragging={setDragging}
-                              onData={toData}
-                            />
-                          </TreeScrollContext.Provider>
-                        </WhitePageContext.Provider>
-                      </TileRegistryContext.Provider>
-                    ) : null}
+                    {bars ??
+                      (bundle ? (
+                        <TileRegistryContext.Provider value={view === "overview" ? tiles : null}>
+                          <WhitePageContext.Provider value={fixed}>
+                            <TreeScrollContext.Provider value={treeScroll}>
+                              {kind ? (
+                                <Animated.View entering={skeleton.fading ? CONTENT_IN : undefined}>
+                                  {body}
+                                </Animated.View>
+                              ) : (
+                                body
+                              )}
+                            </TreeScrollContext.Provider>
+                          </WhitePageContext.Provider>
+                        </TileRegistryContext.Provider>
+                      ) : null)}
                   </View>
                 </KeyboardAwareScrollView>
               )}
-              {fixed && app ? (
+              {fixed && shown ? (
                 <TemplateBar
-                  slug={app.slug}
-                  name={app.name}
+                  slug={shown.slug}
+                  name={shown.name}
                   settings={settings}
                   scrollY={scrollY}
                   pages={order}
