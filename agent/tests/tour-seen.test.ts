@@ -36,8 +36,9 @@ describe("GET /api/me body: tourSeenAt", () => {
 
   test("an older server's body, without tourSeenAt, still matches MeResponse", async () => {
     const [{ meBody }, { MeResponse }] = await Promise.all([import("@/lib/me"), import("@storelah/shared/api/contracts")]);
-    const { tourSeenAt: _gone, ...older } = meBody(member, { gate: true, usage: [] });
-    assert.ok(Value.Check(MeResponse, JSON.parse(JSON.stringify(older))));
+    const older: Record<string, unknown> = JSON.parse(JSON.stringify(meBody(member, { gate: true, usage: [] })));
+    delete older.tourSeenAt;
+    assert.ok(Value.Check(MeResponse, older));
   });
 });
 
