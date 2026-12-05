@@ -398,6 +398,7 @@ export function useSchemed<T>(look: Schemed<T>): T {
 export const DOCK: Schemed<{
   blur: "systemChromeMaterialLight" | "systemChromeMaterialDark";
   frost: string;
+  glass: string;
   solid: string;
   rim: string;
   button: string;
@@ -409,6 +410,9 @@ export const DOCK: Schemed<{
     blur: "systemChromeMaterialLight",
     // Round 71: --gs-frost, white .6.
     frost: "rgba(255, 255, 255, 0.6)",
+    // Over the clear Liquid Glass, which bends what is under it instead of blurring it (5 Dec, matched to board v115's
+    // Glass Surface on the simulator): a lighter white, so the rows show faintly through, as on the board.
+    glass: "rgba(255, 255, 255, 0.45)",
     solid: "#ffffff",
     // Round 70's Glass Surface edge, as the board draws it: black 15% at 2 px and 10% at 10 px inside the rim, and its
     // three soft shadows inside, so the white piece shows a glass rim.
@@ -423,6 +427,7 @@ export const DOCK: Schemed<{
     blur: "systemChromeMaterialDark",
     // Round 71 dark: black .45.
     frost: "rgba(0, 0, 0, 0.45)",
+    glass: "rgba(0, 0, 0, 0.3)",
     solid: "#2c2c30",
     rim: "inset 0 0 2px 1px rgba(255, 255, 255, 0.35), inset 0 0 10px 4px rgba(255, 255, 255, 0.15)",
     button: "transparent",

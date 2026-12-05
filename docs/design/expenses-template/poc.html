@@ -6855,10 +6855,12 @@ ${tdWhenPanel(x)}</div>`;
       </div>`;
   // A commitment from Notifications, read in the shared preview. It changes through Settings, so it has no Edit.
   // Round 88: the upgrade sheet (founder: "letting the user they need to upgrade the plan pricing (mock for now)").
+  // Round 90 (5 Dec; founder: "simple and short. Limit reached, upgrade"): its title is the phone's refused card's words,
+  // "Weekly" so it never reads as Expenses' "Today's limit reached".
   SHEETS.quota = () => `<div class="scrim" data-act="close"></div>
       <div class="sheet-up read qsheet" role="dialog" aria-modal="true" aria-label="Upgrade">
         <span class="grab" aria-hidden="true"></span>
-        <div class="sheet-h"><span class="t-title">You've used this week's 200 entries</span><button type="button" class="x-btn" data-act="close" aria-label="Close">${I.close(16)}</button></div>
+        <div class="sheet-h"><span class="t-title">Weekly limit reached</span><button type="button" class="x-btn" data-act="close" aria-label="Close">${I.close(16)}</button></div>
         <p class="q-line">More on Monday, or upgrade for more.</p>
         <div class="list q-plans">${[["Free", "200 a week", "Current"], ["Plus", "1,000 a week", "RM 9.90 a month"], ["Pro", "Unlimited", "RM 19.90 a month"]].map(([n, a, p], k) => `<div class="li q-plan${k ? "" : " now"}"><span class="q-n"><b>${n}</b><small>${a}</small></span><span class="x">${p}</span></div>`).join("")}</div>
         <p class="q-note">Plans are a preview; upgrading isn't open yet.</p>

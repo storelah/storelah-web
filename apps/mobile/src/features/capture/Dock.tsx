@@ -469,7 +469,7 @@ export function DockOrb() {
  * mic's drawer, the hint, and the text field (with, in an E2E build only, its "Type" button).
  */
 export function DockOverlay() {
-  const { phase, queue, quota, full, meter, run, sendText } = useDock();
+  const { phase, queue, quota, meter, run, sendText } = useDock();
   const all = useCaptureCards(queue);
   // A card set down in Home's list is its row now (TodayCard), not a floating card. A change's card whose preview is
   // open is drawn in that sheet (ChangeByVoiceLayer), never here too: its haptic, announcement and dismiss run once.
@@ -509,13 +509,7 @@ export function DockOverlay() {
       <View pointerEvents="box-none" style={[styles.above, { bottom: above }]}>
         {/* Out of the way while recording or typing (the keyboard would cover them anyway). */}
         {phase === "idle" ? (
-          <JobCardStack
-            cards={cards}
-            onDismiss={dismiss}
-            stay={onNotifications}
-            full={full ? quota : null}
-            onUpgrade={upgrade}
-          />
+          <JobCardStack cards={cards} onDismiss={dismiss} stay={onNotifications} onUpgrade={upgrade} />
         ) : null}
         {listening === "listening" && !band && !previewVoice ? <VoiceFloat meter={meter} /> : null}
         {phase === "idle" && note ? (

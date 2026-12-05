@@ -70,6 +70,12 @@ const POP_DOWN_MS = 144;
 const POP_EASE = Easing.bezier(0.2, 0.8, 0.2, 1);
 /** A label's box, centred on its checkpoint. */
 const LABEL_BOX = 120;
+/**
+ * How far the drawing reaches past the bar's box on every side (`.cj-svg { overflow: visible }`): the last checkpoint
+ * sits 5 in from the right with its 8 radius and ring, and the head's halo breathes out to 18, so they draw into the
+ * card's 16 padding instead of being cut at the bar's edge.
+ */
+const BLEED = 16;
 
 /**
  * A checkpoint's mark once reached (round 68, `CJ_MARK`): its stage's own shape from Phosphor Regular on a 24 grid,
@@ -270,37 +276,39 @@ export function ProgressWave({
         testID="capture-card-wave"
       >
         {width > 0 && wave.path ? (
-          <Canvas style={{ width, height: WAVE_BOX }} pointerEvents="none" testID="capture-card-bar">
-            <Path
-              path={wave.path}
-              style="stroke"
-              strokeWidth={STROKE}
-              strokeCap="round"
-              strokeJoin="round"
-              color={look.track}
-            />
-            <Path
-              path={wave.path}
-              style="stroke"
-              strokeWidth={STROKE}
-              strokeCap="round"
-              strokeJoin="round"
-              start={0}
-              end={progress}
-              color={look.ok}
-            >
-              {done ? null : <LinearGradient start={vec(0, 0)} end={vec(width, 0)} colors={[look.a, look.b]} />}
-            </Path>
-            {wave.nodes.map((at, i) => (
-              <Checkpoint key={i} at={at} index={i} progress={progress} look={look} done={done} reduced={reduced} />
-            ))}
-            {done ? null : (
-              <>
-                <Circle cx={headX} cy={headY} r={haloR} color={look.a} opacity={haloOpacity} />
-                <Circle cx={headX} cy={headY} r={HEAD_R} color={look.tick} />
-                <Circle cx={headX} cy={headY} r={HEAD_R} style="stroke" strokeWidth={HEAD_RING} color={look.a} />
-              </>
-            )}
+          <Canvas style={[styles.canvas, { width: width + BLEED * 2 }]} pointerEvents="none" testID="capture-card-bar">
+            <Group transform={[{ translateX: BLEED }, { translateY: BLEED }]}>
+              <Path
+                path={wave.path}
+                style="stroke"
+                strokeWidth={STROKE}
+                strokeCap="round"
+                strokeJoin="round"
+                color={look.track}
+              />
+              <Path
+                path={wave.path}
+                style="stroke"
+                strokeWidth={STROKE}
+                strokeCap="round"
+                strokeJoin="round"
+                start={0}
+                end={progress}
+                color={look.ok}
+              >
+                {done ? null : <LinearGradient start={vec(0, 0)} end={vec(width, 0)} colors={[look.a, look.b]} />}
+              </Path>
+              {wave.nodes.map((at, i) => (
+                <Checkpoint key={i} at={at} index={i} progress={progress} look={look} done={done} reduced={reduced} />
+              ))}
+              {done ? null : (
+                <>
+                  <Circle cx={headX} cy={headY} r={haloR} color={look.a} opacity={haloOpacity} />
+                  <Circle cx={headX} cy={headY} r={HEAD_R} color={look.tick} />
+                  <Circle cx={headX} cy={headY} r={HEAD_R} style="stroke" strokeWidth={HEAD_RING} color={look.a} />
+                </>
+              )}
+            </Group>
           </Canvas>
         ) : null}
       </View>
@@ -345,6 +353,7 @@ const styles = StyleSheet.create({
     lineHeight: 22,
   },
   bar: { height: WAVE_BOX },
+  canvas: { position: "absolute", left: -BLEED, top: -BLEED, height: WAVE_BOX + BLEED * 2 },
   // `.cj-labels` (round 68): 18 tall, 4 under the bar, 13/18.
   labels: { height: 18, marginTop: 4 },
   label: { position: "absolute", top: 0, width: LABEL_BOX, alignItems: "center" },

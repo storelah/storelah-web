@@ -19,9 +19,11 @@
 // sooner (informational only: one waiting on the person is finished in Notifications, so nothing on it needs an action
 // now).
 //
-// Captures the server held back for the week's Entries quota (round 88: the phone's count was behind) draw no card of
-// their own: ONE card says the week's entries are used, with Upgrade (the upgrade sheet) and ×, however many there are,
-// and only for one refused here and now. They stay on the phone and go once the week resets, as before.
+// Captures the server held back for the week's Entries quota (its 429 said `quota`: the phone's count was behind) draw
+// no card of their own: ONE short card says "Weekly limit reached", with Upgrade (the upgrade sheet), however many
+// there are, whatever the phone's count says, and only for one refused here and now (founder, 5 Dec: "it should only
+// show when tapping at that moment", "simple and short"). It goes as an ended card does, after FAILED_STAY_MS. The
+// captures stay on the phone and go quietly once the week resets (queue-core's resume draws no card for them).
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AccessibilityInfo, ActivityIndicator, Dimensions, Platform, StyleSheet, View } from "react-native";
 import Animated, {
@@ -39,6 +41,7 @@ import { rowName } from "@storelah/shared/capture/held-places";
 import type { FieldDTO } from "@storelah/shared/domain/dto";
 
 import { useFlowToast } from "@/features/numbers/FlowToast";
+import { Button } from "@/ui/Button";
 import { haptic } from "@/ui/haptics";
 import { Icon, type IconName } from "@/ui/Icon";
 import { EASE_OUT, KEEP_UNDER_REDUCE_MOTION } from "@/ui/motion";
@@ -60,7 +63,7 @@ import { tossChip } from "./DropChip";
 import { bounce, planFly, useFlight } from "./fly";
 import { FINISH_MS, forgetPace, savedAt, showsBar } from "./progress";
 import type { CaptureCard } from "./queue";
-import { usedUpWords, type Usage } from "./quota";
+import { LIMIT_REACHED } from "./quota";
 
 /** At most this many cards show at once (the newest); older ones wait their turn below the fold of the stack. */
 export const MAX_VISIBLE_CARDS = 3;
@@ -147,24 +150,22 @@ type Props = {
    * and a toast says where it was saved ("Saved to Personal").
    */
   stay?: boolean;
-  /** This week's Entries quota when the phone knows it is used up: the cards it holds back become one (round 88). */
-  full?: Usage | null;
-  /** Opens the upgrade sheet, from that one card. */
+  /** Opens the upgrade sheet, from the one "Weekly limit reached" card. */
   onUpgrade?: () => void;
 };
 
-/** A capture the server holds back for the week's quota: waiting out its Retry-After while the quota is used up. */
-export const heldForQuota = (card: Pick<CaptureCard, "state" | "waiting">, full: Usage | null | undefined) =>
-  !!full && card.state === "sending" && card.waiting === "limited";
+/** A capture the server holds back for the week's Entries quota (its 429 said so), waiting out its Retry-After. */
+export const heldForQuota = (card: Pick<CaptureCard, "state" | "waiting" | "quota">) =>
+  card.state === "sending" && card.waiting === "limited" && card.quota === true;
 
-export function JobCardStack({ cards, onDismiss, stay = false, full, onUpgrade }: Props) {
+export function JobCardStack({ cards, onDismiss, stay = false, onUpgrade }: Props) {
   const reduced = useReducedMotion();
-  const held = cards.filter((c) => heldForQuota(c, full));
-  const rest = held.length ? cards.filter((c) => !heldForQuota(c, full)) : cards;
-  // The one card, for a capture refused here and now; ones reported on a later visit wait silently.
-  const quota = full && held.some((c) => !c.late) ? full : null;
-  if (rest.length === 0 && !quota) return null;
-  const shown = rest.slice(-(quota ? MAX_VISIBLE_CARDS - 1 : MAX_VISIBLE_CARDS));
+  const held = cards.filter(heldForQuota);
+  const rest = held.length ? cards.filter((c) => !heldForQuota(c)) : cards;
+  // The one card, for captures refused here and now; any reported on a later visit wait silently.
+  const refused = held.filter((c) => !c.late).length;
+  if (rest.length === 0 && !refused) return null;
+  const shown = rest.slice(-(refused ? MAX_VISIBLE_CARDS - 1 : MAX_VISIBLE_CARDS));
   const layout = reduced ? undefined : LinearTransition.duration(ENTER_MS).easing(EASE_OUT);
   return (
     <View pointerEvents="box-none" style={styles.stack} testID="job-card-stack">
@@ -173,12 +174,12 @@ export function JobCardStack({ cards, onDismiss, stay = false, full, onUpgrade }
           <JobCard card={card} onDismiss={onDismiss} reduced={reduced} stay={stay} />
         </Animated.View>
       ))}
-      {quota ? (
+      {refused ? (
         <Animated.View key="quota" entering={CARD_IN} exiting={CARD_OUT} layout={layout}>
           <QuotaCard
-            quota={quota}
+            refused={refused}
             onUpgrade={onUpgrade}
-            onDismiss={() => held.forEach((c) => dismissCard(c.key, onDismiss))}
+            onDone={() => held.forEach((c) => dismissCard(c.key, onDismiss))}
           />
         </Animated.View>
       ) : null}
@@ -187,44 +188,44 @@ export function JobCardStack({ cards, onDismiss, stay = false, full, onUpgrade }
 }
 
 /**
- * The one card for captures held back by the week's quota, in the capture card's shell: the week's entries are used,
- * Upgrade, and × (which puts away the cards it stands for; their entries still go once the week resets). VoiceOver
- * hears it as it comes, as a card's ending.
+ * The one card for captures held back by the week's quota, in the capture card's shell: "Weekly limit reached" and
+ * Upgrade, on one line. Informational, as an ended card is: it puts away the cards it stands for after FAILED_STAY_MS
+ * (counted again from each new refusal), or as Upgrade opens the sheet; their entries still go once the week resets.
+ * VoiceOver hears it as it comes.
  */
-function QuotaCard({ quota, onUpgrade, onDismiss }: { quota: Usage; onUpgrade?: () => void; onDismiss: () => void }) {
+function QuotaCard({ refused, onUpgrade, onDone }: { refused: number; onUpgrade?: () => void; onDone: () => void }) {
   const look = useSchemed(CAPTURE_CARD);
-  const { brandInk } = useTheme();
-  const words = usedUpWords(quota);
+  const done = useRef(onDone);
   useEffect(() => {
-    if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(words);
-  }, [words]);
+    done.current = onDone;
+  });
+  useEffect(() => {
+    const timer = setTimeout(() => done.current(), FAILED_STAY_MS);
+    return () => clearTimeout(timer);
+  }, [refused]);
+  useEffect(() => {
+    if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(LIMIT_REACHED);
+  }, []);
   return (
-    <View style={[styles.card, { backgroundColor: look.bg, boxShadow: cardShadow(look.edge) }]} testID="job-card-quota">
-      <View style={styles.body}>
-        <Text style={[styles.said, { color: look.ink }]} accessibilityLiveRegion="polite">
-          {words}
-        </Text>
-        {onUpgrade ? (
-          <PressableScale
-            onPress={onUpgrade}
-            accessibilityRole="button"
-            accessibilityLabel="Upgrade"
-            style={styles.upgrade}
-            testID="job-card-quota-upgrade"
-          >
-            <Text style={[styles.upgradeWords, { color: brandInk }]}>Upgrade</Text>
-          </PressableScale>
-        ) : null}
-      </View>
-      <PressableScale
-        onPress={onDismiss}
-        accessibilityRole="button"
-        accessibilityLabel="Dismiss"
-        testID="job-card-quota-dismiss"
-        style={styles.dismiss}
-      >
-        <Icon name="close" size={14} tone="ink3" strokeWidth={2} />
-      </PressableScale>
+    <View
+      style={[styles.card, styles.quota, { backgroundColor: look.bg, boxShadow: cardShadow(look.edge) }]}
+      testID="job-card-quota"
+    >
+      <Text style={[styles.said, { color: look.ink }]} accessibilityLiveRegion="polite">
+        {LIMIT_REACHED}
+      </Text>
+      {onUpgrade ? (
+        <Button
+          label="Upgrade"
+          variant="brand"
+          strong
+          onPress={() => {
+            onUpgrade();
+            done.current();
+          }}
+          testID="job-card-quota-upgrade"
+        />
+      ) : null}
     </View>
   );
 }
@@ -622,7 +623,6 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   clip: { overflow: "hidden" },
   dismiss: { width: 28, height: 28, alignItems: "center", justifyContent: "center", marginRight: -SPACE.xs },
-  // The refused card's Upgrade: brand words 8 under its line, in a box 44 tall to the finger that takes no more room.
-  upgrade: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center", marginTop: -8, marginBottom: -12 },
-  upgradeWords: { fontFamily: FONTS.semibold, fontSize: 15, lineHeight: 20 },
+  // The "Weekly limit reached" card: its words and Upgrade on one line, 12 above and below the 44 button.
+  quota: { alignItems: "center", gap: SPACE.md, paddingTop: 12 },
 });

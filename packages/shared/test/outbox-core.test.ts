@@ -81,6 +81,9 @@ test("over the rate limit (429): kept, and not sent again before the server's Re
   assert.equal(afterUpload(voice(1000), classify(429, null, "soon"), T0).nextAttemptAt, T0 + 1_000);
   assert.equal(afterUpload(voice(1000), classify(429, null, String(7 * 86_400)), T0).nextAttemptAt, T0 + 7 * 86_400_000);
   assert.equal(afterUpload(voice(1000), classify(429, null, String(30 * 86_400)), T0).nextAttemptAt, T0 + 8 * 86_400_000);
+  // The week's Entries quota (the body says `quota`) is told apart from the minute's burst.
+  assert.deepEqual(classify(429, { error: "Weekly limit.", quota: true }, "60"), { kind: "retry", reason: "Weekly limit.", limited: true, quota: true, retryAfterMs: 60_000 });
+  assert.equal("quota" in limited, false);
   // 503 (the limiter could not count) waits out its Retry-After too, but is not "limited".
   assert.deepEqual(classify(503, null, "5"), { kind: "retry", reason: "The server answered 503.", retryAfterMs: 5_000 });
 });

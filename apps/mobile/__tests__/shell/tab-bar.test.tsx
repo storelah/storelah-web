@@ -105,12 +105,17 @@ describe("dockShows", () => {
 describe("FloatingTabBar", () => {
   afterEach(() => useHomeStore.setState({ appsPage: false, slug: null }));
 
-  it("is Liquid Glass tinted with the white frost where the phone has it, under the glass edge (snapshot)", async () => {
+  it("is the clear Liquid Glass under a light wash where the phone has it, under the glass edge (snapshot)", async () => {
     mockReduceTransparency(false);
     const { toJSON } = render(<FloatingTabBar {...props().p} />);
     await waitFor(() => expect(AccessibilityInfo.isReduceTransparencyEnabled).toHaveBeenCalled());
-    // Round 71: white .6 over the glass, so the capsule reads as a white button and only its rim shows the glass.
-    expect(screen.getByTestId("tab-bar-glass-liquid").props.tintColor).toBe(DOCK.light.frost);
+    // 5 Dec: the clear glass, so the rows show through bent at the rim as on the board, under white .45 (dark black .3);
+    // the regular glass under the board's .6 read as a solid block on the phone.
+    const glass = screen.getByTestId("tab-bar-glass-liquid");
+    expect(glass.props.glassEffectStyle).toBe("clear");
+    expect(glass.props.tintColor).toBe(DOCK.light.glass);
+    expect([DOCK.light.glass, DOCK.dark.glass]).toEqual(["rgba(255, 255, 255, 0.45)", "rgba(0, 0, 0, 0.3)"]);
+    // The blur fallback keeps the board's frost.
     expect(DOCK.light.frost).toBe("rgba(255, 255, 255, 0.6)");
     // Glass Surface's edge over it, which is what reads as glass once the frost is white.
     expect(screen.getByTestId("tab-bar-glass-rim")).toHaveStyle({ boxShadow: DOCK.light.rim });

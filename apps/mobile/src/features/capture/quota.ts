@@ -35,9 +35,11 @@ export function quotaFull(me: Pick<MeResponse, "usage"> | undefined, now = Date.
 /** "200", "1,000": a count as the sheet and Settings write it. */
 export const countWords = (n: number) => n.toLocaleString("en-US");
 
-/** "You've used this week's 200 entries": the sheet's title and the refused card's words. */
-export const usedUpWords = (quota: Pick<Usage, "limit">) =>
-  `You've used this week's ${countWords(quota.limit)} entries`;
+/**
+ * The upgrade sheet's title and the refused card's words (founder, 5 Dec: "simple and short. Limit reached, upgrade"):
+ * "Weekly", so it never reads as Expenses' "Today's limit reached" (a spending limit).
+ */
+export const LIMIT_REACHED = "Weekly limit reached";
 
 /**
  * When more come, in the app's day words: "tomorrow" on the Sunday before, else "on Monday" (the week resets at Monday

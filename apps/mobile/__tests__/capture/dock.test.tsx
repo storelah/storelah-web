@@ -508,7 +508,7 @@ describe("At the week's Entries limit (round 88)", () => {
     expect(useDockStore.getState().phase).toBe("idle");
     // A frame later: a preview, were one open, steps aside first (no two Modals at once).
     const sheet = await screen.findByTestId("upgrade-sheet");
-    expect(within(sheet).getByRole("header", { name: "You've used this week's 200 entries" })).toBeOnTheScreen();
+    expect(within(sheet).getByRole("header", { name: "Weekly limit reached" })).toBeOnTheScreen();
     expect(within(sheet).getByText("More on Monday, or upgrade for more.")).toBeOnTheScreen();
     expect(within(sheet).getByLabelText("Free, 200 a week, Current")).toBeOnTheScreen();
     expect(within(sheet).getByLabelText("Plus, 1,000 a week, RM 9.90 a month")).toBeOnTheScreen();
@@ -559,29 +559,43 @@ describe("At the week's Entries limit (round 88)", () => {
     expect(rec.start).toHaveBeenCalledTimes(1);
   });
 
-  it("draws one card for every capture the quota held back, with Upgrade and ×, and only for one refused here and now", async () => {
-    mockUsage = [entries(200)];
+  it("draws one short Weekly limit reached card for every capture the quota held back, refused here and now, whatever the count says", async () => {
+    jest.useFakeTimers();
+    // The phone's count says there is room (it was behind, or the server's limit changed): the server's word decides.
+    mockUsage = [entries(12)];
     const held = (key: string, late = false): CaptureCard => ({
       key,
       kind: "voice",
       heard: "",
       state: "sending",
       waiting: "limited",
+      quota: true,
       error: "You've used this week's Entries quota. It resets Monday.",
       createdAt: 0,
       ...(late ? { late } : {}),
     });
     mockCards = [held("a"), held("b"), held("c")];
     const { unmount } = renderDock(recorder());
-    expect(screen.getAllByText("You've used this week's 200 entries")).toHaveLength(1);
+    expect(screen.getAllByText("Weekly limit reached")).toHaveLength(1);
     expect(screen.queryByText("Waiting to send")).toBeNull();
     expect(screen.queryByText(WAITING_NOTE)).toBeNull();
+    expect(screen.queryByText("You've used this week's Entries quota. It resets Monday.")).toBeNull();
+    // Upgrade opens the sheet and puts the cards away; their entries stay on the phone for the reset.
     fireEvent.press(screen.getByTestId("job-card-quota-upgrade"));
-    expect(await screen.findByTestId("upgrade-sheet")).toBeOnTheScreen();
-    // × puts away the cards it stands for; their entries stay on the phone for the reset.
-    fireEvent.press(screen.getByRole("button", { name: "Dismiss" }));
+    act(() => jest.advanceTimersByTime(50));
+    expect(screen.getByTestId("upgrade-sheet")).toBeOnTheScreen();
     expect(mockQueue.dismiss.mock.calls.map(([key]) => key)).toEqual(["a", "b", "c"]);
     unmount();
+
+    // Left alone, it goes as an ended card does.
+    mockQueue.dismiss.mockClear();
+    mockCards = [held("e")];
+    const again = renderDock(recorder());
+    act(() => jest.advanceTimersByTime(FAILED_STAY_MS - 1));
+    expect(mockQueue.dismiss).not.toHaveBeenCalled();
+    act(() => jest.advanceTimersByTime(1));
+    expect(mockQueue.dismiss.mock.calls.map(([key]) => key)).toEqual(["e"]);
+    again.unmount();
 
     // Reported on a later visit: they wait silently.
     mockCards = [held("d", true)];

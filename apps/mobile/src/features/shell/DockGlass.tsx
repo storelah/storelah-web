@@ -1,8 +1,10 @@
 // The dock's material (board v92, rounds 70 and 71: React Bits' Glass Surface with a white frost of .6, softened 3 px):
-// each piece reads as a white round button with a glass rim. React Native can't run the board's SVG refraction, so the
-// rim comes from the system where it can draw one:
-// - Liquid Glass (iOS 26 and later, ui/GlassSurface): the system's glass, its lensing the board's refraction, tinted
-//   with the white frost so it reads white over text;
+// each piece reads as a glass round button, what is under it showing through. React Native can't run the board's SVG
+// refraction, so the glass comes from the system where it can draw one:
+// - Liquid Glass (iOS 26 and later, ui/GlassSurface): the system's CLEAR glass, its lensing the board's refraction,
+//   under a light wash (DOCK.glass: white .45, dark black .3) so the rows show through as on the board. The regular
+//   glass under the board's frost read as a solid block on the phone (founder, 5 Dec: "the mobile looks like a
+//   translucent block");
 // - else on iOS, the system blur under the white frost;
 // - under Reduce Transparency, and on Android: solid white.
 // Over each, Glass Surface's own edge (DOCK.rim: a dark line and glow inside the rim), which is what reads as glass
@@ -49,7 +51,7 @@ export function DockGlass({ radius, testID }: { radius: number; testID: string }
       ]}
     >
       {material === "liquid" ? (
-        <GlassSurface tint={look.frost} style={[StyleSheet.absoluteFill, shape]} testID={`${testID}-liquid`} />
+        <GlassSurface clear tint={look.glass} style={[StyleSheet.absoluteFill, shape]} testID={`${testID}-liquid`} />
       ) : null}
       {material === "blur" ? (
         <View style={[StyleSheet.absoluteFill, shape, styles.clip]}>
