@@ -192,7 +192,11 @@ describe("the example rows", () => {
     expect(said()).toEqual(["Lunch", "Call the dentist"]);
     expect(nextLine(useTour.getState().rows)).toBeNull();
     const [lunch, dentist] = useTour.getState().rows;
-    expect(lunch).toMatchObject({ template: "expenses", table: "expenses", row: { data: { amount: 12 } } });
+    expect(lunch).toMatchObject({
+      template: "expenses",
+      table: "expenses",
+      row: { source: "voice", data: { amount: 12 } },
+    });
     expect(dentist).toMatchObject({ template: "todo", table: "personal", row: { data: { time: "16:00" } } });
     // Each one just after the last, so they lead Recently added in the order they came.
     expect(dentist.row.createdAt! > lunch.row.createdAt!).toBe(true);

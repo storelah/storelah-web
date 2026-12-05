@@ -107,11 +107,12 @@ export function exampleRow(
   said?: number,
 ): ExampleRow {
   const at = new Date(addedMs).toISOString();
+  // Said by voice, as a capture's row is: the person's own, never the app's read-only kind (source "app").
   const row = {
     id: `${EXAMPLE_PREFIX}${n}`,
     seq: 0,
     data: line.data(today),
-    source: "app",
+    source: "voice",
     createdAt: at,
     updatedAt: at,
   };
