@@ -1,0 +1,338 @@
+// The first-open tour (round 93, features/onboarding): once per account (an existing account included), its example rows
+// on the phone only and gone when it ends (Skip, Later, Connect, leaving the app), and nothing it does reaching the
+// server but the seen flag at its end.
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, render, renderHook, screen } from "@testing-library/react-native";
+import type { ReactNode } from "react";
+import { AppState } from "react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+
+import { DockOrb, DockOverlay, DockProvider } from "@/features/capture/Dock";
+import { DockVeil } from "@/features/capture/Veil";
+import {
+  EXAMPLE_PREFIX,
+  isExampleId,
+  namesExample,
+  nextLine,
+  STEP,
+  stepLabel,
+  TOUR_FIX,
+  TOUR_SAY,
+  TOUR_STEPS,
+  wordsAt,
+} from "@/features/onboarding/script";
+import { markTourSeen, sendTourSeen, tourDue, tourSeenHere, tourUnsent } from "@/features/onboarding/seen";
+import { endTour, fixRowId, heard, listen, nextBeat, startTour, useTour, WORD_MS } from "@/features/onboarding/store";
+import { TourHost } from "@/features/onboarding/Tour";
+import { apiFetch, EXAMPLE_ONLY } from "@/lib/api/client";
+import { qk } from "@/lib/api/queries/keys";
+import { useRecordRow } from "@/lib/api/queries/rows";
+import { useDockStore } from "@/store/dock";
+import { useDockTargetStore } from "@/store/dock-target";
+import { useHomeStore } from "@/store/home";
+
+jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
+type Me = {
+  user: { id: string; name: string; email: string; image: null; role: "user" };
+  admitted: boolean;
+  readOnly: boolean;
+  tourSeenAt?: string | null;
+  usage: never[];
+};
+const user = (id: string) => ({ id, name: "Ana", email: `${id}@test.invalid`, image: null, role: "user" as const });
+let mockMe: Me = { user: user("user-a"), admitted: true, readOnly: false, usage: [] };
+let mockState = "ready";
+jest.mock("@/lib/auth/session", () => ({ useSession: () => ({ state: mockState, me: mockMe }) }));
+const mockRouter = { push: jest.fn(), dismissTo: jest.fn() };
+jest.mock("expo-router", () => ({
+  useRouter: () => mockRouter,
+  usePathname: () => "/apps",
+  useFocusEffect: () => {},
+}));
+// No capture is queued during the tour: the queue is a stand-in that fails the test if anything is submitted.
+const mockQueue = { submit: jest.fn(async () => {}), dismiss: jest.fn() };
+jest.mock("@/features/capture/queue", () => ({
+  useCaptureQueue: () => mockQueue,
+  useCaptureCards: () => [],
+  onCaptureChanged: () => () => {},
+}));
+
+const fetchSpy = jest.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify({ ok: true })));
+const metrics = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 47, left: 0, right: 0, bottom: 34 } };
+let appStateHandlers: ((s: string) => void)[] = [];
+
+const APPS = {
+  apps: [
+    { slug: "expenses", name: "Expenses", templateSlug: "expenses", collections: [] },
+    { slug: "todo", name: "To-do", templateSlug: "todo", collections: [] },
+  ],
+};
+
+function wrapper(client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })) {
+  client.setQueryData(qk.apps, APPS);
+  return function Wrapper({ children }: { children: ReactNode }) {
+    return (
+      <SafeAreaProvider initialMetrics={metrics}>
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      </SafeAreaProvider>
+    );
+  };
+}
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  fetchSpy.mockClear();
+  mockQueue.submit.mockClear();
+  mockRouter.push.mockClear();
+  mockRouter.dismissTo.mockClear();
+  globalThis.fetch = fetchSpy as unknown as typeof fetch;
+  mockMe = { user: user("user-a"), admitted: true, readOnly: false, usage: [] };
+  mockState = "ready";
+  appStateHandlers = [];
+  jest.spyOn(AppState, "addEventListener").mockImplementation(((_e: string, h: (s: string) => void) => {
+    appStateHandlers.push(h);
+    return { remove: () => (appStateHandlers = appStateHandlers.filter((x) => x !== h)) };
+  }) as unknown as typeof AppState.addEventListener);
+  useHomeStore.setState({ focused: true });
+  useDockTargetStore.setState({ appId: null, change: null, changing: null });
+  endTour();
+});
+
+afterEach(() => {
+  endTour();
+  useDockStore.getState().reset();
+  jest.useRealTimers();
+  jest.restoreAllMocks();
+});
+
+describe("the script", () => {
+  test("five beats in the board's words, the last one Connect · Later", () => {
+    expect(TOUR_STEPS.map((s) => s.title)).toEqual([
+      "Just say it",
+      "To-do and Expenses are ready",
+      "Not right? Say the fix",
+      "Tap an app to see everything",
+      "Connect your AI",
+    ]);
+    expect(TOUR_STEPS[STEP.ai]).toMatchObject({ line: "Ask it about anything you saved.", last: true });
+    expect(stepLabel(0)).toBe("Step 1 of 5");
+  });
+
+  test("words in digits come one at a time; example ids are marked, and a path naming one is too", () => {
+    expect(TOUR_SAY.map((s) => s.heard)).toEqual(["Lunch 12", "Call the dentist at 4 pm"]);
+    expect(TOUR_FIX.heard).toBe("Make it 6 pm");
+    expect(wordsAt("Lunch 12", 1)).toBe("Lunch");
+    expect(isExampleId(`${EXAMPLE_PREFIX}1`)).toBe(true);
+    expect(isExampleId("4c1f")).toBe(false);
+    expect(namesExample(`/api/records/${EXAMPLE_PREFIX}3`)).toBe(true);
+    expect(namesExample("/api/records/4c1f")).toBe(false);
+  });
+});
+
+describe("seen once per account", () => {
+  const me = (over: Partial<Me> = {}) => ({ ...mockMe, ...over });
+
+  test("an existing account (no tourSeenAt) is due once; noted here, it isn't again; another account still is", () => {
+    expect(tourDue(me())).toBe(true);
+    markTourSeen("user-a", new Date("2026-12-06T01:00:00Z"));
+    expect(tourDue(me())).toBe(false);
+    expect(tourSeenHere("user-a")).toBe("2026-12-06T01:00:00.000Z");
+    // The first time is kept.
+    markTourSeen("user-a", new Date("2026-12-07T01:00:00Z"));
+    expect(tourSeenHere("user-a")).toBe("2026-12-06T01:00:00.000Z");
+    expect(tourDue(me({ user: user("user-b") }))).toBe(true);
+  });
+
+  test("seen on the account (another device) or a read-only session: not due", () => {
+    expect(tourDue(me({ tourSeenAt: "2026-12-05T00:00:00.000Z" }))).toBe(false);
+    expect(tourDue(me({ readOnly: true }))).toBe(false);
+    expect(tourDue(undefined)).toBe(false);
+  });
+
+  test("seen here but not on the account is sent, once at a time, to POST /api/me/tour", async () => {
+    markTourSeen("user-a");
+    expect(tourUnsent(me())).toBe(true);
+    expect(tourUnsent(me({ tourSeenAt: "2026-12-06T01:00:00.000Z" }))).toBe(false);
+    const [a, b] = [sendTourSeen("user-a"), sendTourSeen("user-a")];
+    expect(a).toBe(b);
+    await expect(a).resolves.toBe(true);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(fetchSpy.mock.calls[0][0]).toMatch(/\/api\/me\/tour$/);
+    expect(fetchSpy.mock.calls[0][1]?.method).toBe("POST");
+  });
+});
+
+describe("the example rows", () => {
+  const said = () => useTour.getState().rows.map((r) => r.row.data.item ?? r.row.data.what);
+
+  test("beat 1's mic says each line word by word, and sending lands it; both said, nextLine is done", () => {
+    startTour(Date.parse("2026-12-06T01:00:00Z"));
+    listen();
+    expect(useTour.getState().words).toBe("Lunch");
+    act(() => jest.advanceTimersByTime(WORD_MS));
+    expect(useTour.getState().words).toBe("Lunch 12");
+    heard(true, null);
+    expect(useTour.getState().words).toBe("");
+    listen();
+    heard(false, null);
+    expect(said()).toEqual(["Lunch"]);
+    listen();
+    expect(useTour.getState().words).toBe("Call");
+    heard(true, null);
+    expect(said()).toEqual(["Lunch", "Call the dentist"]);
+    expect(nextLine(useTour.getState().rows)).toBeNull();
+    const [lunch, dentist] = useTour.getState().rows;
+    expect(lunch).toMatchObject({ template: "expenses", table: "expenses", row: { data: { amount: 12 } } });
+    expect(dentist).toMatchObject({ template: "todo", table: "personal", row: { data: { time: "16:00" } } });
+    // Each one just after the last, so they lead Recently added in the order they came.
+    expect(dentist.row.createdAt! > lunch.row.createdAt!).toBe(true);
+  });
+
+  test("Continue before both are said saves them all the same; beat 3 adds the 6 am row, its Edit fixes it to 6 pm", () => {
+    startTour();
+    nextBeat();
+    expect(said()).toEqual(["Lunch", "Call the dentist"]);
+    expect(useTour.getState().step).toBe(STEP.apps);
+    nextBeat();
+    const id = fixRowId(useTour.getState().rows)!;
+    expect(useTour.getState().rows.find((r) => r.row.id === id)?.row.data).toMatchObject({
+      what: "Pick up the parcel",
+      time: "06:00",
+    });
+    // The preview's Edit aims the dock at the row: the mic says the fix, and sending makes it.
+    useDockTargetStore.setState({ changing: id });
+    listen();
+    act(() => jest.advanceTimersByTime(WORD_MS * 3));
+    expect(useTour.getState().words).toBe("Make it 6 pm");
+    heard(true, id);
+    expect(useTour.getState().rows.find((r) => r.row.id === id)?.row.data.time).toBe("18:00");
+  });
+
+  test("ending takes every example row and word away", () => {
+    startTour();
+    nextBeat();
+    nextBeat();
+    listen();
+    endTour();
+    expect(useTour.getState()).toMatchObject({ on: false, rows: [], words: "", step: 0 });
+    // A late answer from the mic after the end adds nothing.
+    heard(true, null);
+    expect(useTour.getState().rows).toEqual([]);
+  });
+});
+
+describe("nothing reaches the server", () => {
+  test("a request about an example row is refused on the phone, never sent", async () => {
+    await expect(apiFetch(`/api/records/${EXAMPLE_PREFIX}1`, { method: "PATCH", body: "{}" })).rejects.toThrow(
+      EXAMPLE_ONLY,
+    );
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  test("a row's drawer finds the example row on the phone, without a read", () => {
+    startTour();
+    nextBeat();
+    const id = useTour.getState().rows[0].row.id;
+    const { result } = renderHook(() => useRecordRow("c-exp", id), { wrapper: wrapper() });
+    expect(result.current.row?.data).toMatchObject({ item: "Lunch" });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  test("the dock's mic plays the script: no microphone, no warm-up, no upload, the row lands on the phone", async () => {
+    startTour();
+    render(
+      <DockProvider>
+        <DockVeil />
+        <DockOrb />
+        <DockOverlay />
+      </DockProvider>,
+      { wrapper: wrapper() },
+    );
+    const orb = screen.getByTestId("tab-orb");
+    const tap = () => fireEvent(orb, "accessibilityAction", { nativeEvent: { actionName: "activate" } });
+    await act(async () => tap());
+    expect(useDockStore.getState().phase).toBe("recording");
+    act(() => jest.advanceTimersByTime(WORD_MS));
+    expect(screen.getByTestId("mic-live", { includeHiddenElements: true })).toHaveTextContent("Lunch 12");
+    act(() => jest.advanceTimersByTime(60_000));
+    await act(async () => tap());
+    expect(useTour.getState().rows.map((r) => r.row.data.item)).toEqual(["Lunch"]);
+    expect(mockQueue.submit).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    // The microphone was never opened, so nothing was asked (only a real recording asks).
+    const audio = jest.requireMock("expo-audio") as {
+      requestRecordingPermissionsAsync: jest.Mock;
+      __recorder: { record: jest.Mock };
+    };
+    expect(audio.requestRecordingPermissionsAsync).not.toHaveBeenCalled();
+    expect(audio.__recorder.record).not.toHaveBeenCalled();
+  });
+});
+
+describe("the tour over Home", () => {
+  const renderHost = () => render(<TourHost />, { wrapper: wrapper() });
+
+  test("an account that hasn't seen it gets the first beat over Home; one that has, nothing", () => {
+    renderHost();
+    expect(screen.getByTestId("tour-title")).toHaveTextContent("Just say it");
+    expect(screen.getByTestId("tour-dots").props.accessibilityLabel).toBe("Step 1 of 5");
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  test("not while Home is out of sight or the session is read-only", () => {
+    useHomeStore.setState({ focused: false });
+    renderHost().unmount();
+    expect(useTour.getState().on).toBe(false);
+    useHomeStore.setState({ focused: true });
+    mockMe = { ...mockMe, readOnly: true };
+    renderHost();
+    expect(screen.queryByTestId("tour")).toBeNull();
+    mockState = "readOnly";
+    mockMe = { ...mockMe, readOnly: false };
+    renderHost();
+    expect(screen.queryByTestId("tour")).toBeNull();
+  });
+
+  test("Skip: the rows go, it's seen here and on the account (its one request), and it doesn't come back", async () => {
+    renderHost();
+    await act(async () => fireEvent.press(screen.getByTestId("tour-continue")));
+    expect(useTour.getState().rows).toHaveLength(2);
+    expect(screen.getByTestId("tour-title")).toHaveTextContent("To-do and Expenses are ready");
+    expect(fetchSpy).not.toHaveBeenCalled();
+    await act(async () => fireEvent.press(screen.getByTestId("tour-skip")));
+    expect(useTour.getState()).toMatchObject({ on: false, rows: [] });
+    expect(tourSeenHere("user-a")).not.toBeNull();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(fetchSpy.mock.calls[0][0]).toMatch(/\/api\/me\/tour$/);
+    act(() => jest.advanceTimersByTime(1000));
+    expect(screen.queryByTestId("tour-card")).toBeNull();
+  });
+
+  test("the last beat: Later ends on Home, Connect opens Connected AIs; no Skip there", async () => {
+    renderHost();
+    for (let i = 0; i < 4; i++) await act(async () => fireEvent.press(screen.getByTestId("tour-continue")));
+    expect(screen.getByTestId("tour-title")).toHaveTextContent("Connect your AI");
+    expect(screen.queryByTestId("tour-skip")).toBeNull();
+    await act(async () => fireEvent.press(screen.getByTestId("tour-later")));
+    expect(useTour.getState()).toMatchObject({ on: false, rows: [] });
+    expect(mockRouter.push).not.toHaveBeenCalled();
+
+    // Another account on this phone sees it too, and Connects.
+    mockMe = { ...mockMe, user: user("user-b") };
+    renderHost();
+    for (let i = 0; i < 4; i++) await act(async () => fireEvent.press(screen.getByTestId("tour-continue")));
+    await act(async () => fireEvent.press(screen.getByTestId("tour-connect")));
+    expect(useTour.getState()).toMatchObject({ on: false, rows: [] });
+    expect(mockRouter.push).toHaveBeenCalledWith("/settings/connected-ais");
+    expect(tourSeenHere("user-b")).not.toBeNull();
+  });
+
+  test("leaving the app ends it: its rows never outlive it", async () => {
+    renderHost();
+    await act(async () => fireEvent.press(screen.getByTestId("tour-continue")));
+    expect(useTour.getState().rows).toHaveLength(2);
+    await act(async () => appStateHandlers.forEach((h) => h("background")));
+    expect(useTour.getState()).toMatchObject({ on: false, rows: [] });
+    expect(tourSeenHere("user-a")).not.toBeNull();
+  });
+});

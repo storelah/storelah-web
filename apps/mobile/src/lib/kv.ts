@@ -15,6 +15,11 @@ type KvSchema = {
   "storelah:upNextOff": Record<string, true>;
   /** Settings › Appearance (ui/appearance.ts): per device, kept on sign-out. */
   "storelah:appearance": "system" | "light" | "dark";
+  /**
+   * Who has seen the first-open tour on this device, and when (ISO), by user id (features/onboarding/seen.ts): kept on
+   * sign-out, so an account isn't shown it twice here while its server flag is still on its way.
+   */
+  "storelah:tourSeen": Record<string, string>;
 };
 
 export type KvKey = keyof KvSchema;
