@@ -17,7 +17,10 @@
 // One owner at a time: idle, the preview alone; recording, the Send button in the card's foot, the dock's mic, and this
 // layer's voice; sending to its end, this layer's card; then the preview with its wash (or the refusal on the card).
 //
-// Where no dock is above the sheet (a screen outside the tabs), or for a read-only session, there is no mic.
+// Where no dock is above the sheet (a screen outside the tabs), or for a read-only session, there is no mic. At the
+// week's Entries limit (round 88's svVoice quotaGate) "Edit by voice" records nothing: the dock's gate opens the upgrade
+// sheet, and the preview steps aside for it (UpgradeSheet.tsx), as it does for the Upgrade on the one card drawn here
+// for a change the quota held back.
 import { useCallback, useEffect, useMemo } from "react";
 import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated, {
@@ -43,6 +46,7 @@ import { useAimedPreview } from "./aimed-previews";
 import { useDockIfAny, useDockOrbShown, VoiceFloat } from "./Dock";
 import { JobCardStack } from "./JobCardStack";
 import { useCaptureCards } from "./queue";
+import { showUpgrade, useUpgradeSheet } from "./UpgradeSheet";
 
 /** Its marks (`.sv81 .sv-vmic`): Phosphor's Microphone, 1.5 thick, at the button's icon size; recording, a stop. */
 const VOICE_MIC = { stroke: 1.5, stop: 12, stopRadius: 3 } as const;
@@ -94,10 +98,10 @@ export function ChangeByVoice({ recordId, testID = "row-preview-voice" }: { reco
     if (now !== "idle") return;
     useDockTargetStore.getState().aim(recordId);
     dock.run({ type: "tap", now: Date.now(), voice: dock.voice });
-    // It didn't start: nothing is aimed any more.
+    // It didn't start: nothing is aimed any more. At the week's limit the upgrade sheet says why; else it failed.
     if (useDockStore.getState().phase !== "recording") {
       useDockTargetStore.getState().aim(null);
-      haptic.error();
+      if (!useUpgradeSheet.getState().open) haptic.error();
     }
   }, [dock, recordId]);
 
@@ -108,7 +112,9 @@ export function ChangeByVoice({ recordId, testID = "row-preview-voice" }: { reco
     <Animated.View style={[PREVIEW_CARD.footButton, styles.ring, ring]}>
       <Button
         label={recording ? "Send" : "Edit by voice"}
-        accessibilityHint={recording ? "Stops recording and sends the change" : undefined}
+        accessibilityHint={
+          recording ? "Stops recording and sends the change" : dock.full ? "This week's entries are used" : undefined
+        }
         variant={recording ? "brand" : "soft"}
         selected={recording}
         icon={(color, size) =>
@@ -165,11 +171,16 @@ export function ChangeByVoiceLayer({ recordId }: { recordId: string }) {
   const above = DOCK_HEIGHT + dockBottom(insets.bottom) + SPACE.md;
   const dismiss = useCallback((key: string) => dock?.queue?.dismiss(key), [dock]);
   const send = useCallback(() => dock?.run({ type: "tap", now: Date.now(), voice: dock.voice }), [dock]);
+  const upgrade = useCallback(() => showUpgrade(recordId), [recordId]);
   if (!dock || (!recording && cards.length === 0)) return null;
   return (
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill} testID="row-preview-voice-layer">
       <View pointerEvents="box-none" style={[styles.above, { bottom: above }]} testID="row-preview-voice-above">
-        {recording ? <VoiceFloat meter={dock.meter} /> : <JobCardStack cards={cards} onDismiss={dismiss} />}
+        {recording ? (
+          <VoiceFloat meter={dock.meter} />
+        ) : (
+          <JobCardStack cards={cards} onDismiss={dismiss} full={dock.full ? dock.quota : null} onUpgrade={upgrade} />
+        )}
       </View>
       {recording && orb ? (
         // The dock's mic shows through, in its recording look, under the Modal: its tap is taken here, on its spot.

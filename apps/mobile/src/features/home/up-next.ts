@@ -5,8 +5,8 @@
 //    order and words by the shared `upNextItems`, less what Later or Done hides and the apps "Show items from" leaves out
 //    (store/up-next.ts). They wait for every money app's facts on their way, so the count never changes under her as
 //    they land. A hidden item comes back on its own once its time is up.
-//  - Ticking a to-do from Home (useTickDue): the app's one tick path (useUpdateRecord with intent "tick", the to-do's
-//    done flag as records/mark-done.ts writes it), its line off Home at once, a "Done" toast with Undo.
+//  - Ticking a to-do from Notifications (useTickDue): the app's one tick path (useUpdateRecord with intent "tick", the
+//    to-do's done flag as records/mark-done.ts writes it), its line off Home at once, the undo ring to take it back.
 //  - To-do's poster (useWeekLeft): how many to-dos are still to do this week, each list read for its open to-dos.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -26,6 +26,7 @@ import {
 import { donePatch, flagItem, flagRule, undonePatch } from "@storelah/shared/records/mark-done";
 
 import { useFlowToast } from "@/features/numbers/FlowToast";
+import { useUndo } from "@/features/shell/UndoRing";
 import { failureText } from "@/lib/api/client";
 import { useApps } from "@/lib/api/queries/apps";
 import { farRows, markNearest, useHomeNow, type ListRule } from "@/lib/api/queries/home";
@@ -87,15 +88,17 @@ export type Tickable = UpNextTick;
 export type Ticked = { done: Promise<void>; undo: () => void };
 
 /**
- * Ticks a to-do through the app's one tick path, its done flag as its widgets write it, and says "Done" with Undo in
- * the same step, as the app's own ticks do (TreeCard toggleDone). It leaves Home at once (useUpdateRecord's onMutate,
- * markNearest) and comes back if the server refuses, with the refusal said. `words` is what the toast says; `undo` is
- * its Undo, for a sheet's own Undo to call too.
+ * Ticks a to-do through the app's one tick path, its done flag as its widgets write it, and offers to take it back
+ * on the undo ring in the same step, as the app's own ticks do (TreeCard toggleDone). It leaves Home at once
+ * (useUpdateRecord's onMutate, markNearest) and comes back if the server refuses, with the refusal said. `words` is
+ * what the ring takes back ("Undo Done"); `undo` is its Undo, for a sheet's own Undo to call too.
  */
 export function useTickDue(): (tick: Tickable, words?: string) => Ticked {
   const client = useQueryClient();
   const { mutateAsync } = useUpdateRecord();
   const say = useFlowToast((s) => s.say);
+  const offerUndo = useUndo((s) => s.offerUndo);
+  const withdraw = useUndo((s) => s.withdraw);
   return useCallback(
     ({ recordId, collectionId, field }: Tickable, words = "Done") => {
       const rule = flagRule({ doneField: field });
@@ -114,12 +117,16 @@ export function useTickDue(): (tick: Tickable, words?: string) => Ticked {
           throw e;
         }
       };
-      const done = write(true).catch(refused);
       const undo = () => void done.then(() => write(false)).catch(refused);
-      say(words, undo);
+      // A tick refused has nothing to take back: its ring goes as it says why.
+      const done = write(true).catch((e: unknown) => {
+        withdraw(undo);
+        refused(e);
+      });
+      offerUndo(words, undo);
       return { done, undo };
     },
-    [client, mutateAsync, say],
+    [client, mutateAsync, say, offerUndo, withdraw],
   );
 }
 

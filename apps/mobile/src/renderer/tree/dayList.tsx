@@ -30,14 +30,14 @@ import type { TableField } from "@storelah/shared/templates/data-view";
 
 import { EmptyState } from "@/ui/EmptyState";
 import { Text } from "@/ui/Text";
-import { FONTS, useTheme, useThemedStyles, type ThemeLook } from "@/ui/tokens";
+import { FONTS, useShelfInk, useTheme, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
 import type { Collection } from "../views/view";
 import { useBound, useStateValue, useTree, type BlockProps, type TreeNode } from "./bind";
 import { weekdayDate } from "./days";
 import { ChevronDownGlyph, TreeGlyph } from "./icons";
 import { FreeDay } from "./listCards";
-import { useDayLook, useToneColor } from "./look";
+import { useDayLook } from "./look";
 import { PageShownContext, PagerStepContext } from "./pager";
 import { TreeScrollContext } from "./scroll";
 import {
@@ -164,7 +164,7 @@ function DayList({ node }: BlockProps) {
         <View style={bare ? null : styles.body} testID={`${node.id}-list`}>
           {!rows.length ? (
             bare && node.free ? (
-              <FreeDay node={node} day={day} leave={now} />
+              <FreeDay node={node} day={day} />
             ) : (
               <Nothing text={String(node.empty)} />
             )
@@ -199,9 +199,6 @@ function DayList({ node }: BlockProps) {
     </View>
   );
 }
-
-/** Under the strip there's no sheet to step aside from: the add form opens at once. */
-const now = (go: () => void) => go();
 
 /** A day or a set with nothing in it, as the empty state with no action (board round 75b: "Nothing overdue"). */
 function Nothing({ text }: { text: string }) {
@@ -409,7 +406,7 @@ function HeadRow({
 function SetList({ node, set }: BlockProps & { set: SetSpec }) {
   const scope = useBound(node);
   const { config, today, run } = useTree();
-  const tone = useToneColor();
+  const lateInk = useShelfInk().lateInk;
   const themed = useThemedStyles(makeThemed);
   const [open, setOpen] = useState(true);
   const group = groupOf(node);
@@ -469,8 +466,9 @@ function SetList({ node, set }: BlockProps & { set: SetSpec }) {
         open={open}
         onPress={() => setOpen(!open)}
         label={`${set.label}, ${count}`}
-        // Overdue's name in its red; Upcoming's in the page's ink (`poc.html` `.dhead .dn b.over`).
-        color={set.tone === "over" ? tone(set.tone) : undefined}
+        // Overdue's name in the late red, as "Overdue" is everywhere (`.dhead .dn b.over`: `--c-over-ink`, round 58);
+        // Upcoming's in the page's ink.
+        color={set.tone === "over" ? lateInk : undefined}
         group={open && rows.length ? group : null}
         grouped={!!grouped}
         onGroup={() => setGrouped(!grouped)}

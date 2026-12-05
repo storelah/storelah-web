@@ -46,7 +46,7 @@ _Avoid_: Message, alert, nudge (for this)
 
 **Notifications**:
 The page of reminders, in two tabs: Today and Coming up (the next 14 days). Each reminder is a card on a timeline,
-which swipes left for Later and Done, with Undo. It holds reminders only, nothing else.
+which swipes left to one Done, taken back on the Undo ring. It holds reminders only, nothing else.
 _Avoid_: Inbox, activity, Past
 
 **Timeline**:
@@ -69,10 +69,15 @@ _Avoid_: Selected day, highlight, ring
 The calendar button beside Notifications' title; the date picked becomes the Day in focus and the list goes to it.
 _Avoid_: Jump to date, date filter
 
-**Later**:
-Hiding a reminder for a set time (10 minutes, 30 minutes, 1 hour), after which it comes back; reached by swiping its
-card left. **Done** sits beside it, and on a to-do also ticks it off in To-do.
-_Avoid_: Snooze, skip, remind me (for this)
+**Done** (on a reminder):
+A reminder card swiped left shows Done (a long swipe does it at once): the card leaves the list, a to-do is ticked off
+in To-do, and anything else is cleared for the day. There is no Later (round 88).
+_Avoid_: Later, snooze, skip, remind me (for this)
+
+**Undo ring**:
+The round button at the bottom left, level with the dock, that takes back the last change while its ring fills (4 s);
+every Undo in the app is one. A toast never carries an action.
+_Avoid_: Undo toast, snackbar
 
 **Profile button**:
 The round button on Home's wordmark row (the person's picture or initial; it replaced Ask AI on 30 Nov). It opens

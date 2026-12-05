@@ -1,6 +1,6 @@
 // Notifications as reminders (app/(tabs)/notifications/index.tsx, features/notifications/Timeline.tsx; the board's v88):
 // Today holds Home's reminders card for card, each to-do under its own date; Coming up the next two weeks' open to-dos
-// and commitments; cards swipe left to Later and Done with Undo; Pick a day goes to Coming up and that day; Home's line
+// and commitments; cards swipe left to one Done, taken back on the undo ring; Pick a day goes to Coming up and that day; Home's line
 // lands on Today; a link to an entry opens its capture over the screen; the list fades into the page at the bar.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
@@ -8,6 +8,7 @@ import { State } from "react-native-gesture-handler";
 import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 import type { ReactNode } from "react";
 import { Animated, ScrollView, StyleSheet, Text } from "react-native";
+import * as Reanimated from "react-native-reanimated";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { aina } from "@storelah/shared/templates/expenses-sample";
@@ -21,12 +22,13 @@ import { heldLine, heldShift, HeldTop, HeldUnderBar } from "@/features/notificat
 import { gridPath, TitleGrid, TITLE_GRID } from "@/features/notifications/TitleGrid";
 import { DOCK_HEIGHT } from "@/features/shell/FloatingTabBar";
 import { useFlowToast } from "@/features/numbers/FlowToast";
+import { UndoRing, useUndo } from "@/features/shell/UndoRing";
 import { qk } from "@/lib/api/queries/keys";
 import { LINKS } from "@/lib/links";
 import { useNotificationsDay } from "@/store/notifications-day";
 import { useUpNextHidden } from "@/store/up-next";
 import { setAppearance } from "@/ui/appearance";
-import { COLORS, SHELF_DARK, SHELF_LIGHT, THEME, TIMELINE_RAIL } from "@/ui/tokens";
+import { COLORS, SHELF_LIGHT, THEME, TIMELINE_FOCUS, TIMELINE_RAIL } from "@/ui/tokens";
 
 const mockPush = jest.fn();
 let mockParams: { entry?: string } = {};
@@ -172,7 +174,14 @@ function show({ home = true, apps = APPS }: { home?: boolean; apps?: typeof APPS
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     </SafeAreaProvider>
   );
-  return render(<NotificationsScreen />, { wrapper });
+  // The undo ring is the dock's layer's (app/(tabs)/_layout.tsx), drawn over the screen.
+  return render(
+    <>
+      <NotificationsScreen />
+      <UndoRing />
+    </>,
+    { wrapper },
+  );
 }
 
 beforeEach(() => {
@@ -203,20 +212,17 @@ beforeEach(() => {
   }) as unknown as typeof fetch;
   useUpNextHidden.setState({ hidden: {}, off: {} });
   useFlowToast.getState().clear();
+  useUndo.setState({ offer: null, told: false });
   useNotificationsDay.setState({ picked: null, seq: 0, todaySeq: 0, days: [], today: "" });
 });
-afterEach(() => client?.clear());
+afterEach(() => {
+  client?.clear();
+  jest.restoreAllMocks();
+});
 
 const card = (key: string) => screen.getByTestId(`reminder-card-${key}`);
 /** To-do's bundle served, so its add drawer can open. */
-const withTodoBundle = () => {
-  const rows = globalThis.fetch;
-  globalThis.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
-    String(input).endsWith("/api/apps/todo") ? json(TODO_BUNDLE) : rows(input, init),
-  ) as unknown as typeof fetch;
-};
 const cards = () => screen.queryAllByTestId(/^reminder-card-/);
-const toast = () => screen.getByTestId("flow-toast");
 const tab = (value: "today" | "up") => screen.getByTestId(`segment-${value}`);
 
 describe("Today", () => {
@@ -251,7 +257,7 @@ describe("Today", () => {
     expect(card("finance:plan").props.accessibilityLabel).toBe("Expenses, Sun 15 Nov, RM 108, Over plan so far");
   });
 
-  it("draws each date on the rail as the board's v110 does: weekday over number, the day in focus on the ink", async () => {
+  it("draws each date on the rail as the board's v112 does: weekday over number, today in focus on a white tile", async () => {
     show();
     await waitFor(() => expect(cards().length).toBeGreaterThan(0));
     const hidden = { includeHiddenElements: true };
@@ -284,11 +290,21 @@ describe("Today", () => {
       letterSpacing: -0.3,
       color: SHELF_LIGHT.ink,
     });
-    // Today, in focus: the tile in the ink, both words in the page's colour. No circle, no blue.
+    // Round 87 (after Apple Calendar's icon): today, in focus, on a white tile with round 70's soft shadow, its weekday
+    // red and Semibold over its number in the ink. No circle, no blue.
     const sun = screen.getByTestId("notifications-focus", hidden);
-    expect(sun).toHaveStyle({ backgroundColor: SHELF_LIGHT.ink, borderRadius: 10 });
-    expect(within(sun).getByText("Sun", hidden)).toHaveStyle({ color: SHELF_LIGHT.page });
-    expect(within(sun).getByText("15", hidden)).toHaveStyle({ color: SHELF_LIGHT.page, fontFamily: "Geist-Bold" });
+    expect(sun).toHaveStyle({
+      backgroundColor: "#ffffff",
+      boxShadow: "0 1px 2px rgba(17, 17, 26, 0.08), 0 2px 8px rgba(17, 17, 26, 0.1)",
+      borderRadius: 10,
+    });
+    expect(within(sun).getByText("Sun", hidden)).toHaveStyle({
+      color: "#dc2626",
+      fontFamily: "Geist-SemiBold",
+      fontSize: 13,
+      lineHeight: 16,
+    });
+    expect(within(sun).getByText("15", hidden)).toHaveStyle({ color: "#0a0a0a", fontFamily: "Geist-Bold" });
   });
 
   it("runs a 1 pt line from 8 under a date to 8 over the next, and ends it on a 5 pt dot where it stops", async () => {
@@ -339,7 +355,7 @@ describe("Today", () => {
     ).toBeUndefined();
   });
 
-  it("draws the rail in the board's dark: the line and its dot in the strong line, the focus on the light ink", async () => {
+  it("draws the rail in the board's dark: the line and its dot in the strong line, the focus still on its white tile", async () => {
     act(() => setAppearance("dark"));
     show();
     await waitFor(() => expect(cards().length).toBeGreaterThan(0));
@@ -350,8 +366,9 @@ describe("Today", () => {
     expect(screen.getByTestId("notifications-line-2026-11-15", hidden)).toHaveStyle({ backgroundColor: strong });
     expect(screen.getByTestId("notifications-end-2026-11-15", hidden)).toHaveStyle({ backgroundColor: strong });
     const sun = screen.getByTestId("notifications-focus", hidden);
-    expect(sun).toHaveStyle({ backgroundColor: SHELF_DARK.ink });
-    expect(within(sun).getByText("15", hidden)).toHaveStyle({ color: SHELF_DARK.page });
+    expect(sun).toHaveStyle({ backgroundColor: TIMELINE_FOCUS.tile, boxShadow: TIMELINE_FOCUS.shadow });
+    expect(within(sun).getByText("Sun", hidden)).toHaveStyle({ color: TIMELINE_FOCUS.today });
+    expect(within(sun).getByText("15", hidden)).toHaveStyle({ color: TIMELINE_FOCUS.num });
     act(() => setAppearance("system"));
   });
 
@@ -372,6 +389,18 @@ describe("Today", () => {
     expect(await screen.findByText("No reminders today")).toBeOnTheScreen();
     expect(screen.getByTestId("notifications-empty-art", { includeHiddenElements: true })).toBeOnTheScreen();
     expect(screen.queryByTestId("notifications-empty-action")).toBeNull();
+    // Round 87: in the middle of the room between the filter and the dock. The list is its frame less the dock (64
+    // over the 16 to the screen's foot) and where its top rests (iOS: the large title's inset, its first report).
+    expect(StyleSheet.flatten(screen.getByTestId("notifications-empty").props.style)).toMatchObject({
+      flexGrow: 1,
+      justifyContent: "center",
+    });
+    const list = screen.getByTestId("notifications-screen");
+    await act(async () =>
+      fireEvent(list, "layout", { nativeEvent: { layout: { x: 0, y: 0, width: 393, height: 852 } } }),
+    );
+    await act(async () => fireEvent.scroll(list, { nativeEvent: { contentOffset: { x: 0, y: -155 } } }));
+    expect(StyleSheet.flatten(list.props.contentContainerStyle)).toEqual({ minHeight: 852 - 155 - (DOCK_HEIGHT + 16) });
     mockItems = null;
     show();
     expect(screen.getByTestId("notifications-loading")).toBeOnTheScreen();
@@ -491,86 +520,123 @@ describe("Coming up", () => {
     expect(screen.queryByTestId("notifications-focus", { includeHiddenElements: true })).toBeNull();
   });
 
-  it("says Nothing coming up with nothing ahead, with Add a to-do opening To-do's add drawer over the list", async () => {
+  // Round 88 (founder: "the CTA for the empty placeholder should go because we want to encourage mic use"): no Add a
+  // to-do, even with To-do there to add to.
+  it("says Nothing coming up with nothing ahead, with nothing to add from it", async () => {
     workRows = [];
     mockFacts = { ...FACTS, commitments: [] };
-    withTodoBundle();
     show();
     await act(async () => fireEvent.press(tab("up")));
     expect(await screen.findByText("Nothing coming up")).toBeOnTheScreen();
-    const add = screen.getByTestId("notifications-empty-action");
-    expect(add.props.accessibilityLabel).toBe("Add a to-do");
-    await act(async () => fireEvent.press(add));
-    await waitFor(() => expect(screen.getByTestId("row-drawer")).toBeOnTheScreen());
-    expect(mockPush).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("notifications-empty-action")).toBeNull();
+    expect(screen.queryByText("Add a to-do")).toBeNull();
   });
 });
 
-describe("Later and Done", () => {
-  it("a swipe left shows Later and Done; Later's 30 minutes hides the card with Undo", async () => {
-    show();
-    await waitFor(() => expect(cards().length).toBeGreaterThan(0));
-    const key = "todo:pricing-deck";
-    await act(async () =>
+describe("Done", () => {
+  // The card laid out 300 wide (a full swipe is past 120), then swiped. Laid out each time: the test's shared values
+  // don't outlive a render.
+  const swipe = (key: string, dx: number) => {
+    fireEvent(screen.getByTestId(`reminder-swipe-${key}`), "layout", {
+      nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 96 } },
+    });
+    return act(async () =>
       fireGestureHandler(getByGestureTestId(`reminder-swipe-${key}-pan`), [
         { state: State.BEGAN, translationX: 0 },
-        { state: State.ACTIVE, translationX: -40 },
-        { state: State.END, translationX: -80 },
+        { state: State.ACTIVE, translationX: dx / 2 },
+        { state: State.END, translationX: dx },
       ]),
     );
-    expect(screen.getByTestId(`reminder-swipe-${key}-later`)).toHaveTextContent("Later");
-    expect(screen.getByTestId(`reminder-swipe-${key}-done`)).toHaveTextContent("Done");
-    const before = Date.now();
-    await act(async () => fireEvent.press(screen.getByTestId(`reminder-swipe-${key}-later`)));
-    const menu = await screen.findByTestId("remind-menu");
-    expect(
-      within(menu)
-        .getAllByRole("menuitem")
-        .map((m) => m.props.accessibilityLabel),
-    ).toEqual(["10 minutes", "30 minutes", "1 hour"]);
-    await act(async () => fireEvent.press(screen.getByTestId("remind-30")));
-    expect(useUpNextHidden.getState().hidden[key]).toBeGreaterThanOrEqual(before + 30 * 60_000);
-    expect(toast()).toHaveTextContent(/^Reminder in 30 minutes/);
-    await act(async () => fireEvent.press(screen.getByTestId("flow-toast-undo")));
+  };
+  // Closed, Done is hidden from VoiceOver too (the card's own action reaches it).
+  const behind = (key: string) => screen.getByTestId(`reminder-swipe-${key}-behind`, { includeHiddenElements: true });
+  const patches = () => calls.filter((c) => c.method === "PATCH");
+
+  it("a swipe left shows one Done, nothing else; Done ticks the to-do off and the undo ring takes it back", async () => {
+    show();
+    await waitFor(() => expect(cards().length).toBeGreaterThan(0));
+    const key = "todo:fix-login";
+    await swipe(key, -80);
+    expect(behind(key).props.pointerEvents).toBe("box-none");
+    expect(StyleSheet.flatten(behind(key).props.style)).toMatchObject({ position: "absolute", right: 0, width: 76 });
+    const done = screen.getByTestId(`reminder-swipe-${key}-done`);
+    expect(done).toHaveTextContent("Done");
+    expect(screen.queryByText("Later")).toBeNull();
+    // The card's corners, the ink, the page's colour for words: no accent.
+    expect(StyleSheet.flatten(done.props.style)).toMatchObject({ borderRadius: 16, backgroundColor: SHELF_LIGHT.ink });
+    expect(StyleSheet.flatten(within(done).getByText("Done").props.style)).toMatchObject({ color: SHELF_LIGHT.page });
+    await act(async () => fireEvent.press(done));
+    await waitFor(() => expect(patches()).toHaveLength(1));
+    expect(patches()[0].url).toMatch(/\/api\/records\/fix-login$/);
+    expect(patches()[0].body).toEqual({ data: { done: true }, intent: "tick" });
+    // No toast: the ring at the bottom left.
+    expect(screen.queryByTestId("flow-toast")).toBeNull();
+    const ring = screen.getByTestId("undo-ring");
+    expect(ring.props.accessibilityLabel).toBe("Undo Done");
+    await act(async () => fireEvent.press(ring));
+    await waitFor(() => expect(patches()).toHaveLength(2));
+    expect(patches()[1].body).toEqual({ data: { done: false }, intent: "tick" });
+    expect(screen.queryByTestId("undo-ring")).toBeNull();
+  });
+
+  it("a short swipe eases back with nothing shown; a full one, past 40% of the card, is done at once", async () => {
+    show();
+    await waitFor(() => expect(cards().length).toBeGreaterThan(0));
+    const key = "finance:plan";
+    await swipe(key, -30);
+    expect(behind(key).props.pointerEvents).toBe("none");
+    expect(behind(key).props.accessibilityElementsHidden).toBe(true);
+    await swipe(key, -110);
+    // Short of 40%: it rests open.
+    expect(behind(key).props.pointerEvents).toBe("box-none");
+    expect(useUpNextHidden.getState().hidden[key]).toBeUndefined();
+    const timing = jest.spyOn(Reanimated, "withTiming");
+    const delay = jest.spyOn(Reanimated, "withDelay");
+    await swipe(key, -130);
+    // Out to the left over 220 ms; 200 ms in, the list closes up over its place in 180.
+    expect(timing).toHaveBeenCalledWith(expect.closeTo(-330), expect.objectContaining({ duration: 220 }));
+    expect(delay).toHaveBeenCalledWith(200, expect.anything());
+    expect(timing).toHaveBeenCalledWith(0, expect.objectContaining({ duration: 180 }), expect.any(Function));
+    const midnight = new Date();
+    midnight.setHours(24, 0, 0, 0);
+    await waitFor(() => expect(useUpNextHidden.getState().hidden[key]).toBe(midnight.getTime()));
+    // Expenses' figure has nothing to tick: it is cleared for the day, and nothing is sent.
+    expect(patches()).toHaveLength(0);
+    await act(async () => fireEvent.press(screen.getByRole("button", { name: "Undo Done" })));
     expect(useUpNextHidden.getState().hidden).toEqual({});
   });
 
-  it("Done on a to-do ticks it off with Undo; Done on Expenses' figure clears it for the day", async () => {
+  it("under Reduce Motion a full swipe still does it, the card fading instead of sliding away", async () => {
+    jest.spyOn(Reanimated, "useReducedMotion").mockReturnValue(true);
+    const delay = jest.spyOn(Reanimated, "withDelay");
     show();
     await waitFor(() => expect(cards().length).toBeGreaterThan(0));
+    await swipe("todo:fix-login", -200);
+    await waitFor(() => expect(patches()).toHaveLength(1));
+    // No slide and no closing up: those wait on the slide.
+    expect(delay).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Undo Done" })).toBeOnTheScreen();
+  });
+
+  it("VoiceOver's action is Done alone: on Today, on a coming to-do, and nothing on a commitment", async () => {
+    show();
+    await waitFor(() => expect(cards().length).toBeGreaterThan(0));
+    // Besides the tap's own "activate".
+    const names = (key: string) =>
+      (card(key).props.accessibilityActions ?? [])
+        .map((a: { name: string }) => a.name)
+        .filter((n: string) => n !== "activate");
+    expect(names("finance:plan")).toEqual(["done"]);
     await act(async () =>
       fireEvent(card("todo:fix-login"), "accessibilityAction", { nativeEvent: { actionName: "done" } }),
     );
-    await waitFor(() => expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(1));
-    const patch = calls.find((c) => c.method === "PATCH");
-    expect(patch?.url).toMatch(/\/api\/records\/fix-login$/);
-    expect(patch?.body).toEqual({ data: { done: true }, intent: "tick" });
-    expect(toast()).toHaveTextContent(/^Done/);
-    await act(async () => fireEvent.press(screen.getByTestId("flow-toast-undo")));
-    await waitFor(() => expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(2));
-    expect(calls.filter((c) => c.method === "PATCH")[1].body).toEqual({ data: { done: false }, intent: "tick" });
-
-    await act(async () =>
-      fireEvent(card("finance:plan"), "accessibilityAction", { nativeEvent: { actionName: "done" } }),
-    );
-    const midnight = new Date();
-    midnight.setHours(24, 0, 0, 0);
-    expect(useUpNextHidden.getState().hidden["finance:plan"]).toBe(midnight.getTime());
-    expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(2);
-    expect(toast()).toHaveTextContent(/^Done/);
-  });
-
-  it("offers Later and Done on Today, Done only on a coming to-do, and nothing on a commitment", async () => {
-    show();
-    await waitFor(() => expect(cards().length).toBeGreaterThan(0));
-    const names = (key: string) => (card(key).props.accessibilityActions ?? []).map((a: { name: string }) => a.name);
-    expect(names("finance:plan")).toEqual(expect.arrayContaining(["later", "done"]));
+    await waitFor(() => expect(patches()).toHaveLength(1));
+    expect(screen.getByTestId("undo-ring").props.accessibilityLabel).toBe("Undo Done");
     await act(async () => fireEvent.press(tab("up")));
     await screen.findByTestId("notifications-day-2026-11-16");
-    expect(names("todo:standup")).toContain("done");
-    expect(names("todo:standup")).not.toContain("later");
+    expect(names("todo:standup")).toEqual(["done"]);
     const netflix = screen.getAllByTestId(/^reminder-card-finance:commitment:/)[0];
-    expect((netflix.props.accessibilityActions ?? []).map((a: { name: string }) => a.name)).not.toContain("done");
+    expect(names(netflix.props.testID.replace("reminder-card-", ""))).toEqual([]);
   });
 });
 
@@ -585,22 +651,24 @@ describe("Pick a day and Home's line", () => {
     await act(async () => useNotificationsDay.getState().pick("2026-11-19"));
     expect(tab("up")).toBeSelected();
     const thu = await screen.findByTestId("notifications-day-2026-11-19");
-    // A picked day is the one in focus, on the ink's tile.
-    expect(within(thu).getByTestId("notifications-focus", { includeHiddenElements: true })).toHaveStyle({
-      backgroundColor: SHELF_LIGHT.ink,
+    // A picked later day is the one in focus, on the white tile, its weekday grey (round 87).
+    const picked = within(thu).getByTestId("notifications-focus", { includeHiddenElements: true });
+    expect(picked).toHaveStyle({ backgroundColor: "#ffffff" });
+    expect(within(picked).getByText("Thu", { includeHiddenElements: true })).toHaveStyle({
+      color: "#6b6b73",
+      fontFamily: "Geist-Medium",
     });
+    expect(within(picked).getByText("19", { includeHiddenElements: true })).toHaveStyle({ color: "#0a0a0a" });
     await act(async () => useNotificationsDay.getState().pick("2026-11-22"));
     const sun = await screen.findByTestId("notifications-day-2026-11-22");
     expect(within(sun).getByText("Nothing on Sun 22 Nov")).toBeOnTheScreen();
-    // Left in the cards' column, with Add a to-do for that day.
+    // Left in the cards' column, 4 above and below (round 87), with nothing to add (round 88).
     expect(StyleSheet.flatten(within(sun).getByTestId("notifications-none-2026-11-22").props.style)).toMatchObject({
       alignItems: "flex-start",
       paddingTop: 4,
-      paddingBottom: 8,
+      paddingBottom: 4,
     });
-    withTodoBundle();
-    await act(async () => fireEvent.press(within(sun).getByTestId("notifications-none-2026-11-22-action")));
-    await waitFor(() => expect(screen.getByTestId("row-drawer")).toBeOnTheScreen());
+    expect(within(sun).queryByTestId("notifications-none-2026-11-22-action")).toBeNull();
     // Today goes back to Today.
     await act(async () => useNotificationsDay.getState().pick(TODAY));
     expect(tab("today")).toBeSelected();

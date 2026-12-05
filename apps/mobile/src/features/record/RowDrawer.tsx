@@ -32,6 +32,7 @@ import {
 } from "@storelah/shared/templates/spec";
 
 import { ChangeByVoiceLayer, useRecordingChange } from "@/features/capture/ChangeByVoice";
+import { usePreviewAside } from "@/features/capture/UpgradeSheet";
 import { previewWash, useChangeMark } from "@/features/capture/change-wash";
 import { FlowToast, useFlowToast } from "@/features/numbers/FlowToast";
 import {
@@ -48,6 +49,7 @@ import {
   WhenField,
 } from "@/features/setup/Drawer";
 import { Cta, Hint } from "@/features/setup/parts";
+import { useUndo } from "@/features/shell/UndoRing";
 import { failureText } from "@/lib/api/client";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { useMoneyFacts, useNumbers } from "@/lib/api/queries/money";
@@ -94,18 +96,19 @@ function useNowAt(today: Ymd): number {
   return Date.parse(zonedInstant(APP_TZ, `${today}T${clock}`) ?? "");
 }
 
-/** Takes a typed row out, saying so with an Undo. */
+/** Takes a typed row out, with the undo ring to put it back. */
 export function useRemoveRow(col: Collection) {
   const remove = useDeleteRecords(col.id);
   const restore = useRestoreRecords(col.id);
   const say = useFlowToast((s) => s.say);
+  const offerUndo = useUndo((s) => s.offerUndo);
   return {
     pending: remove.isPending,
     remove: async (id: string) => {
       try {
         const { batchId } = await remove.mutateAsync([id]);
         haptic.success();
-        say("Deleted", () => {
+        offerUndo("Deleted", () => {
           restore.mutateAsync(batchId).catch((e: unknown) => say(failureText(e)));
         });
       } catch (e) {
@@ -354,6 +357,8 @@ function RowSheet({
   const changeMark = useChangeMark(id);
   // Its change being recorded: the veil stands in for the dim, and the voice is drawn over the card (ChangeByVoice.tsx).
   const changing = useRecordingChange(id);
+  // Stepped aside for the upgrade sheet (its "Edit by voice" at the week's limit): no two Modals at once.
+  const aside = usePreviewAside(id);
   const locked = lockedTableOf(col, config?.engine);
   const view = locked ? undefined : data.view;
   const tick = useToggleDone(col, view?.tick, onDone);
@@ -450,6 +455,7 @@ function RowSheet({
     : undefined;
   // The preview floats, a card grown out of the row that was tapped; Edit turns that card into its form in place, fading
   // in (board v93, rounds 47, 48 and 58: no drawer), and while it's edited neither the dimmed page nor a swipe closes it.
+  if (aside) return null;
   return (
     <DrawerShell
       onClose={onClose}
@@ -460,7 +466,7 @@ function RowSheet({
         <>
           <ChangeByVoiceLayer recordId={row.id} />
           {/* What a save says, once: over the dock above the card's dim, the page's own toast stepping aside. */}
-          <FlowToast over />
+          <FlowToast over ring={{}} />
         </>
       }
       testID="row-sheet"
@@ -1081,6 +1087,7 @@ function LockedSheet({
   const router = useRouter();
   const numbers = useNumbers(slug);
   const say = useFlowToast((s) => s.say);
+  const offerUndo = useUndo((s) => s.offerUndo);
   const [error, setError] = useState("");
   const sheet = lockedRowSheet(facts, table, id);
   if (!sheet) return null;
@@ -1097,7 +1104,7 @@ function LockedSheet({
         onSuccess: () => {
           haptic.success();
           onClose();
-          say("Deleted", () => {
+          offerUndo("Deleted", () => {
             numbers.mutateAsync({ kind: "restoreRow", table, id }).catch((e: unknown) => say(failureText(e)));
           });
         },

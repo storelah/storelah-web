@@ -1,6 +1,6 @@
 # Notifications is reminders (the Templates board's v88): "Today | Coming up" on one timeline, no Past. Today holds Home's
-# reminders, each card swiping left to Later and Done; Later's 30 minutes hides it with Undo. Coming up holds the next
-# two weeks. Pick a day (the header's calendar) goes to a later day on Coming up. Home's reminders line always lands on
+# reminders, each card swiping left to one Done: a long swipe does it at once and the undo ring ("Undo Done") brings
+# it back. Coming up holds the next two weeks. Pick a day (the header's calendar) goes to a later day on Coming up. Home's reminders line always lands on
 # Today. The seed has no To-do app, so the card steps run only when Today has a card (Expenses' figures, when the
 # sample's day puts it over plan or near its limit); otherwise Today says it has none.
 appId: com.storelah.app
@@ -22,16 +22,22 @@ tags: [notifications]
         id: "reminder-card-.*"
     commands:
       - takeScreenshot: SIM-NOTIF-today
+      # A swipe from the card's middle to the edge is past 40% of its width: done, no Later.
       - swipe:
           from:
             id: "reminder-card-.*"
           direction: LEFT
-      - assertVisible: "Later"
-      - assertVisible: "Done"
-      - tapOn: "Later"
-      - tapOn: "30 minutes"
-      - assertVisible: "Reminder in 30 minutes"
-      - tapOn: "Undo"
+      - assertNotVisible: "Later"
+      - extendedWaitUntil:
+          visible: "Undo Done"
+          timeout: 5000
+      - takeScreenshot: SIM-NOTIF-done
+      - tapOn:
+          id: "undo-ring"
+      - extendedWaitUntil:
+          visible:
+            id: "reminder-card-.*"
+          timeout: 5000
 - runFlow:
     when:
       notVisible:

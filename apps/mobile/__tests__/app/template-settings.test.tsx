@@ -13,7 +13,8 @@ import { TO_DO_SPEC } from "@storelah/shared/templates/todo";
 
 import { useSettingsHub } from "@/features/app/settings-hub";
 import { useNumbersDraft } from "@/features/numbers/draft";
-import { UNDO_MS, useFlowToast } from "@/features/numbers/FlowToast";
+import { useFlowToast } from "@/features/numbers/FlowToast";
+import { UNDO_MS, useUndo } from "@/features/shell/UndoRing";
 import { salaryLine, TemplateSettings } from "@/features/structure/TemplateSettings";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { qk } from "@/lib/api/queries/keys";
@@ -130,6 +131,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   act(() => {
     useFlowToast.getState().clear();
+    useUndo.setState({ offer: null, told: false });
     useSettingsHub.getState().clear();
     useNumbersDraft.getState().reset();
   });
@@ -299,7 +301,7 @@ describe("Delete app", () => {
       { verbatim: true },
     );
     expect(mockNavigate).toHaveBeenCalledWith("/apps");
-    expect(useFlowToast.getState().message).toBe("Expenses deleted");
+    expect(useUndo.getState().offer?.what).toBe("Expenses deleted");
     expect(client.getQueryData<{ apps: unknown[] }>(qk.apps)?.apps).toEqual([OTHER]);
     expect(deletes()).toHaveLength(0);
     await act(async () => jest.advanceTimersByTime(UNDO_MS));
@@ -311,7 +313,7 @@ describe("Delete app", () => {
   it("Undo puts it back on Home and sends nothing", async () => {
     const { client } = draw(<TemplateSettings bundle={expenses} canEdit />);
     await act(async () => fireEvent.press(screen.getByTestId("settings-delete")));
-    act(() => useFlowToast.getState().undo!());
+    act(() => useUndo.getState().take());
     expect(client.getQueryData<{ apps: { slug: string }[] }>(qk.apps)?.apps.map((a) => a.slug)).toEqual([
       "expenses",
       "other",
@@ -325,7 +327,7 @@ describe("Delete app", () => {
     draw(<TemplateSettings bundle={expenses} canEdit />);
     await act(async () => fireEvent.press(screen.getByTestId("settings-delete")));
     expect(mockNavigate).not.toHaveBeenCalled();
-    expect(useFlowToast.getState().message).toBeNull();
+    expect(useUndo.getState().offer).toBeNull();
     await act(async () => jest.advanceTimersByTime(UNDO_MS));
     expect(deletes()).toHaveLength(0);
   });

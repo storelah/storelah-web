@@ -497,6 +497,39 @@ function numWord(w: string): NumWord | null {
 /** A spoken number word the parser reads ("five", "fifty", "hundred", "lima"). */
 export const isNumberWord = (w: string): boolean => numWord(w) !== null;
 
+/** Words that say one digit: "zero" to "nine", "oh", "kosong" to "sembilan". */
+const DIGIT_WORDS: Record<string, number> = { ...EN_UNITS, ...MS_UNITS, oh: 0 };
+/** One digit, said or written ("0" to "9"). Own keys only: "constructor" is no digit. */
+const digitOf = (w: string): number | null => (/^\d$/.test(w) ? Number(w) : Object.hasOwn(DIGIT_WORDS, w) ? DIGIT_WORDS[w] : null);
+
+/**
+ * Single digits said one after another as the one number they make, as a code, an ID or a phone number is said: three
+ * or more ("three four eight" = 348), or two or more led by a zero ("zero one" = 1, "oh five" = 5, "zero one two five"
+ * = 125). Two digits alone are no run: "five six ringgit", "dua tiga epal" say a range or two numbers in Malaysian
+ * English and Malay. Only spaces join digits (a hyphen says a range: "2-3", "dua-tiga"), and a digit inside a date or
+ * time the parser read is none ("at seven oh five"). parseValues reads each digit on its own; EXTRACT and CHANGE write
+ * a run as one number (NUMBERS_AS_DIGITS), so the number check (verify.ts) and a spoken change (change.ts saidNumber)
+ * count it as said too. Read-only: never a value saved.
+ */
+export function digitRuns(text: string, parsed: Pick<ParsedValues, "candidates">): { value: number; span: [number, number] }[] {
+  const times = parsed.candidates.filter((c) => c.role === "date" || c.role === "datetime").map((c) => c.span);
+  const runs: { digits: string; span: [number, number] }[] = [];
+  for (const m of text.matchAll(/[\p{L}\d]+/gu)) {
+    const at = m.index ?? 0;
+    const end = at + m[0].length;
+    const d = digitOf(m[0].toLowerCase());
+    if (d === null || times.some(([from, to]) => at < to && end > from)) continue;
+    const last = runs[runs.length - 1];
+    if (last && /^\s+$/.test(text.slice(last.span[1], at))) {
+      last.digits += d;
+      last.span[1] = end;
+    } else runs.push({ digits: String(d), span: [at, end] });
+  }
+  return runs
+    .filter((r) => r.digits.length >= 3 || (r.digits.length >= 2 && r.digits[0] === "0"))
+    .map((r) => ({ value: Number(r.digits), span: r.span }));
+}
+
 const WEEKDAYS: Record<string, number> = {
   sunday: 0, sun: 0, ahad: 0, monday: 1, mon: 1, isnin: 1, tuesday: 2, tue: 2, tues: 2, selasa: 2, wednesday: 3, wed: 3, rabu: 3,
   thursday: 4, thu: 4, thurs: 4, khamis: 4, friday: 5, fri: 5, jumaat: 5, jumat: 5, saturday: 6, sat: 6, sabtu: 6,

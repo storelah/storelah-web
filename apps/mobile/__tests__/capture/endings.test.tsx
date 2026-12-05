@@ -1,6 +1,6 @@
 // What the dock does once a capture ends in something other than an entry added (features/capture/CaptureEndings.tsx):
 // words that fit no app ask "Where should this go?" and open that app's add form holding them; a spoken change says
-// "Changed" with Undo (the values from before sent back), and opens its entry when the dock mic heard it.
+// "Changed" on the undo ring (the values from before sent back), and opens its entry when the dock mic heard it.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import type { ReactNode } from "react";
@@ -21,6 +21,7 @@ import {
 import { useChangeWash } from "@/features/capture/change-wash";
 import { NOT_SAVED } from "@/features/capture/WhereSheet";
 import { useFlowToast } from "@/features/numbers/FlowToast";
+import { useUndo } from "@/features/shell/UndoRing";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 jest.mock("@/lib/auth/session", () => ({ useSession: () => ({ state: "ready", me: { user: { id: "user-a" } } }) }));
@@ -118,6 +119,7 @@ const changed = (over: Partial<CaptureCard> = {}): CaptureCard =>
 afterEach(() => {
   resetCaptureEndings();
   useFlowToast.getState().clear();
+  useUndo.setState({ offer: null, told: false });
   useChangeWash.getState().set(null);
   mockDrawer.mockClear();
   mockEntry.mockClear();
@@ -185,13 +187,14 @@ describe("Fits no app", () => {
 });
 
 describe("a change made by voice", () => {
-  it("from a preview: washes what it moved and says Changed, whose Undo sends the values from before back", () => {
+  it("from a preview: washes what it moved and offers Undo Changed, which sends the values from before back", () => {
     render(<CaptureEndings cards={[changed({ recordId: "rec-1" })]} onDismiss={() => {}} />, { wrapper: Wrapper });
     expect(useChangeWash.getState().mark).toMatchObject({ recordId: "rec-1", before: { amount: 12 } });
-    expect(useFlowToast.getState().message).toBe("Changed");
+    expect(useUndo.getState().offer?.what).toBe("Changed");
+    expect(useFlowToast.getState().message).toBeNull();
     // The preview is open already: nothing more opens.
     expect(mockEntry).not.toHaveBeenCalled();
-    act(() => useFlowToast.getState().undo!());
+    act(() => useUndo.getState().take());
     expect(mockUpdate).toHaveBeenCalledWith({ id: "rec-1", collectionId: "col-exp", data: { amount: 12 } });
   });
 

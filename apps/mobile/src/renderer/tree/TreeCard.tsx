@@ -1,6 +1,6 @@
 // A whole `blocks` card: its tree, with what its blocks need around them. A tap runs here, because it can reach other
-// cards: their page state, their place on the page. A tick shows at once wherever the entry is drawn, then "Done" with
-// Undo (`poc.html` td-tick); opening it again says nothing. An entry a list draws opens in its drawer, as its preview
+// cards: their page state, their place on the page. A tick shows at once wherever the entry is drawn, then the undo
+// ring offers to take "Done" back (`poc.html` td-tick, round 88); opening it again says nothing. An entry a list draws opens in its drawer, as its preview
 // first where its table has one (`poc.html` v70 td-edit, row-open).
 import { useQueryClient } from "@tanstack/react-query";
 import { router, type Href } from "expo-router";
@@ -16,6 +16,7 @@ import type { BlocksConfig } from "@storelah/shared/registry/types/blocks";
 import { useFlowToast } from "@/features/numbers/FlowToast";
 import { StartSheet } from "@/features/numbers/StartSheet";
 import { EntryDrawer } from "@/features/record/RowDrawer";
+import { useUndo } from "@/features/shell/UndoRing";
 import { failureText } from "@/lib/api/client";
 import { useAppBundle } from "@/lib/api/queries/apps";
 import { blocksPageQuery } from "@/lib/api/queries/data";
@@ -62,6 +63,8 @@ export function TreeCard({
   const qc = useQueryClient();
   const { mutateAsync: change } = useUpdateRecord();
   const say = useFlowToast((s) => s.say);
+  const offerUndo = useUndo((s) => s.offerUndo);
+  const withdraw = useUndo((s) => s.withdraw);
   const { data: bundle } = useAppBundle(slug);
   const collections = bundle?.collections;
   const scroll = useContext(TreeScrollContext);
@@ -71,7 +74,6 @@ export function TreeCard({
   const store = treeStore(slug);
   const [startSheet, setStartSheet] = useState<number | null>(null);
   const [entry, setEntry] = useState<{ table: string; id: string } | null>(null);
-  const [adding, setAdding] = useState<{ table: string; preset: Readonly<Record<string, string>> } | null>(null);
 
   const pages = useRef(data.pages);
   useEffect(() => {
@@ -122,7 +124,7 @@ export function TreeCard({
         const collectionId = (collections ?? [col]).find((c) => c.key === table)?.id;
         if (typeof row !== "string" || !field || !collectionId) return;
         const done = !isYes((scope.item as BlockRow | undefined)?.data[field]);
-        // A row a set keeps shows each write at once too, the toast's Undo among them.
+        // A row a set keeps shows each write at once too, the ring's Undo among them.
         const write = (to: boolean) => {
           keptDone(store, owner, row, field, to);
           return change({
@@ -143,8 +145,17 @@ export function TreeCard({
           say(failureText(e));
         };
         haptic.selection();
-        write(done).catch(refused);
-        if (done) say("Done", () => void write(false).catch(refused));
+        if (!done) {
+          write(false).catch(refused);
+          return;
+        }
+        // A tick refused has nothing to take back: its ring goes as it says why.
+        const undo = () => void write(false).catch(refused);
+        write(true).catch((e: unknown) => {
+          withdraw(undo);
+          refused(e);
+        });
+        offerUndo("Done", undo);
       },
       openRow: (row, scope: BindScope) => {
         const table = typeof row === "string" && slug ? rowTable(config, scope.read, row) : null;
@@ -163,10 +174,7 @@ export function TreeCard({
       blocks,
       run: (tap, scope) => void runActions(tap, scope, env),
       showFoot: (grow) => scroll?.showFoot(componentId, grow),
-      rowOpen: entry !== null || adding !== null,
-      addRow: (table, preset) => {
-        if (slug) setAdding({ table, preset });
-      },
+      rowOpen: entry !== null,
     };
   }, [
     slug,
@@ -183,9 +191,10 @@ export function TreeCard({
     store,
     change,
     say,
+    offerUndo,
+    withdraw,
     collections,
     entry,
-    adding,
   ]);
 
   // Its figures in the app's currency (round 64), the card's words and its blocks' own amounts alike.
@@ -209,14 +218,6 @@ export function TreeCard({
               onClose={() => setEntry(null)}
               // A tick on its preview reaches a row the set shown keeps, as a tick on the card does.
               onDone={(id, done) => config.doneField && keptDone(store, owner, id, config.doneField, done)}
-            />
-          ) : null}
-          {adding && bundle ? (
-            <EntryDrawer
-              bundle={bundle}
-              table={adding.table}
-              target={{ kind: "add", preset: adding.preset }}
-              onClose={() => setAdding(null)}
             />
           ) : null}
         </ScopeContext.Provider>

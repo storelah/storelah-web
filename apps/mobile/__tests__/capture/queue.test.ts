@@ -7,6 +7,7 @@ import type { CaptureResponse } from "@storelah/shared/domain/dto";
 
 import { createOutboxStore, OUTBOX_DB_NAME, outboxDir, resetOutboxDatabase } from "@/features/capture/outbox-store";
 import { createMobileQueue, onCaptureChanged } from "@/features/capture/queue";
+import { onQuotaAnswer } from "@/features/capture/quota";
 import { getCapture, MISSING_RECORDING, uploadCapture } from "@/features/capture/transport";
 import { onAuthLost } from "@/lib/api/client";
 
@@ -285,6 +286,46 @@ describe("mobile capture queue", () => {
     expect(queue.snapshot()[0]).toMatchObject({ state: "filed" });
     expect(events).toEqual([false, true]);
     off();
+  });
+});
+
+describe("the week's count from the queue's answers (round 88)", () => {
+  it("counts each accepted upload, and a refusal for the quota as used up, but never one for the minute's burst", async () => {
+    const quotaBody = { error: "You've used this week's Entries quota. It resets Monday.", quota: true };
+    const burstBody = { error: "Too many entries in a short time. Try again in 5 seconds." };
+    const replies: UploadReply[] = [
+      { status: 202, json: { captureId: "c1" } },
+      { status: 429, json: burstBody, retryAfter: "5" },
+      { status: 429, json: quotaBody, retryAfter: "90000" },
+    ];
+    const upload = jest.fn(async (): Promise<UploadReply> => replies.shift() ?? { status: 0, json: null });
+    const made = createMobileQueue("user-count", {
+      transport: { upload, get: jest.fn(async () => ({ status: 200, view: null })) },
+      follow: { open: () => null },
+      clock: {
+        now: () => 1_000,
+        sleep: () => new Promise(() => {}),
+        online: () => new Promise(() => {}),
+        visible: async () => {},
+      },
+      randomBytes: (() => {
+        let n = 0;
+        return (size: number) => new Uint8Array(size).fill(++n);
+      })(),
+    });
+    const heard: string[] = [];
+    const off = onQuotaAnswer((answer) => heard.push(answer));
+    for (const text of ["one", "two", "three"]) {
+      await made.queue.submit({ kind: "text", text });
+      await flush();
+    }
+    expect(upload).toHaveBeenCalledTimes(3);
+    expect(heard).toEqual(["accepted", "full"]);
+    // Both refused entries are kept, waiting out the server's Retry-After.
+    expect(made.queue.snapshot().map((c) => c.waiting ?? c.state)).toEqual(["thinking", "limited", "limited"]);
+    off();
+    made.close();
+    await made.store.wipe();
   });
 });
 

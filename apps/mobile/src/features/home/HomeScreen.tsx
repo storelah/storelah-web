@@ -47,6 +47,7 @@ import { useReanimatedTransitionProgress } from "react-native-screens/reanimated
 import { usePreviewOwnsVoice } from "@/features/capture/aimed-previews";
 import { useDock } from "@/features/capture/Dock";
 import { useCaptureCards } from "@/features/capture/queue";
+import { FlowToast } from "@/features/numbers/FlowToast";
 import { lookIndexes, sharesAt, useHomeLooks } from "@/features/shell/home-looks";
 import { useHomeShown } from "@/features/shell/home-shown";
 import { ReadOnlyNotice } from "@/features/shell/ReadOnlyNotice";
@@ -351,6 +352,9 @@ export function HomeScreen() {
                 >
                   <AppsPage endSeq={shelfEnd} />
                 </ScrollView>
+                {/* What is said on the Shelf (the upgrade sheet's "Upgrades open soon", a sheet closed unsaved), over
+                    the dock as on every page: an app's page has TodayCard's. */}
+                <FlowToast />
               </Animated.View>
             ) : (
               <Animated.View key={app.slug} entering={PAGE_IN} style={styles.page}>

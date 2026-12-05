@@ -17,6 +17,8 @@ import { mixHex } from "@storelah/shared/theme/chart";
 import { useAimedPreviews } from "@/features/capture/aimed-previews";
 import { ChangeByVoiceLayer, useRecordingChange } from "@/features/capture/ChangeByVoice";
 import { changedSlots } from "@/features/capture/change-wash";
+import type { Usage } from "@/features/capture/quota";
+import { useUpgradeSheet } from "@/features/capture/UpgradeSheet";
 import { DockOrb, DockOverlay, DockProvider, type DockRecorder } from "@/features/capture/Dock";
 import { DockVeil } from "@/features/capture/Veil";
 import { DOCK_HEIGHT, dockBottom, MIC_OFFSET, ORB_SIZE } from "@/features/shell/FloatingTabBar";
@@ -27,12 +29,14 @@ import { DOUBLE_TAP_MS, useDockStore } from "@/store/dock";
 import { useDockTargetStore } from "@/store/dock-target";
 import { useHomeStore } from "@/store/home";
 import { setAppearance } from "@/ui/appearance";
+import { haptic } from "@/ui/haptics";
 import { ON_BRAND, SPACE, THEME, ThemeInkProvider } from "@/ui/tokens";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 let mockSession = "ready";
+let mockUsage: Usage[] = [];
 jest.mock("@/lib/auth/session", () => ({
-  useSession: () => ({ state: mockSession, me: { user: { id: "user-a" } } }),
+  useSession: () => ({ state: mockSession, me: { user: { id: "user-a" }, usage: mockUsage } }),
 }));
 const mockQueue = { submit: jest.fn(async () => {}), dismiss: jest.fn() };
 let mockCards: CaptureCard[] = [];
@@ -99,6 +103,8 @@ afterEach(() => {
   jest.restoreAllMocks();
   jest.useRealTimers();
   mockSession = "ready";
+  mockUsage = [];
+  useUpgradeSheet.setState({ open: false, aside: null });
   mockCards = [];
   useDockStore.getState().reset();
   useDockTargetStore.setState({ appId: null, change: null, changing: null });
@@ -177,6 +183,33 @@ describe("the preview's mic", () => {
     expect(rec.finish).toHaveBeenCalledWith(true, null, "rec-1");
     expect(useDockStore.getState().phase).toBe("idle");
     expect(screen.getByRole("button", { name: "Edit by voice" })).toBeOnTheScreen();
+  });
+
+  it("at the week's Entries limit records nothing: its preview steps aside for the dock's upgrade sheet (round 88)", async () => {
+    const resetsAt = new Date(Date.now() + 86_400_000).toISOString();
+    mockUsage = [{ quota: "ingest", label: "Entries", used: 200, limit: 200, resetsAt }];
+    const error = jest.spyOn(haptic, "error");
+    const rec = recorder();
+    render(
+      <DockProvider recorder={rec}>
+        <Preview />
+        <DockOverlay />
+      </DockProvider>,
+      { wrapper: Wrapper },
+    );
+    const voice = screen.getByRole("button", { name: "Edit by voice" });
+    expect(voice).toHaveProp("accessibilityHint", "This week's entries are used");
+    fireEvent.press(voice);
+    expect(rec.start).not.toHaveBeenCalled();
+    expect(useDockStore.getState().phase).toBe("idle");
+    expect(useDockTargetStore.getState().change).toBeNull();
+    // Its preview is the one that steps aside (RowDrawer reads it); the sheet is the dock's, never inside the preview.
+    expect(useUpgradeSheet.getState()).toEqual({ open: true, aside: "rec-1" });
+    await screen.findByTestId("upgrade-sheet");
+    expect(within(screen.getByTestId("dock-overlay")).getByTestId("upgrade-sheet")).toBeOnTheScreen();
+    expect(screen.getAllByTestId("upgrade-sheet")).toHaveLength(1);
+    // The sheet says why: no buzz.
+    expect(error).not.toHaveBeenCalled();
   });
 
   it("throws the recording away when the preview closes while it records: nothing changes", () => {

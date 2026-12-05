@@ -18,6 +18,10 @@
 // "Add details"), quiet when they discarded it, red only when it failed. It stays FAILED_STAY_MS and can be dismissed
 // sooner (informational only: one waiting on the person is finished in Notifications, so nothing on it needs an action
 // now).
+//
+// Captures the server held back for the week's Entries quota (round 88: the phone's count was behind) draw no card of
+// their own: ONE card says the week's entries are used, with Upgrade (the upgrade sheet) and ×, however many there are,
+// and only for one refused here and now. They stay on the phone and go once the week resets, as before.
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AccessibilityInfo, ActivityIndicator, Dimensions, Platform, StyleSheet, View } from "react-native";
 import Animated, {
@@ -56,6 +60,7 @@ import { tossChip } from "./DropChip";
 import { bounce, planFly, useFlight } from "./fly";
 import { FINISH_MS, forgetPace, savedAt, showsBar } from "./progress";
 import type { CaptureCard } from "./queue";
+import { usedUpWords, type Usage } from "./quota";
 
 /** At most this many cards show at once (the newest); older ones wait their turn below the fold of the stack. */
 export const MAX_VISIBLE_CARDS = 3;
@@ -142,24 +147,84 @@ type Props = {
    * and a toast says where it was saved ("Saved to Personal").
    */
   stay?: boolean;
+  /** This week's Entries quota when the phone knows it is used up: the cards it holds back become one (round 88). */
+  full?: Usage | null;
+  /** Opens the upgrade sheet, from that one card. */
+  onUpgrade?: () => void;
 };
 
-export function JobCardStack({ cards, onDismiss, stay = false }: Props) {
+/** A capture the server holds back for the week's quota: waiting out its Retry-After while the quota is used up. */
+export const heldForQuota = (card: Pick<CaptureCard, "state" | "waiting">, full: Usage | null | undefined) =>
+  !!full && card.state === "sending" && card.waiting === "limited";
+
+export function JobCardStack({ cards, onDismiss, stay = false, full, onUpgrade }: Props) {
   const reduced = useReducedMotion();
-  if (cards.length === 0) return null;
-  const shown = cards.slice(-MAX_VISIBLE_CARDS);
+  const held = cards.filter((c) => heldForQuota(c, full));
+  const rest = held.length ? cards.filter((c) => !heldForQuota(c, full)) : cards;
+  // The one card, for a capture refused here and now; ones reported on a later visit wait silently.
+  const quota = full && held.some((c) => !c.late) ? full : null;
+  if (rest.length === 0 && !quota) return null;
+  const shown = rest.slice(-(quota ? MAX_VISIBLE_CARDS - 1 : MAX_VISIBLE_CARDS));
+  const layout = reduced ? undefined : LinearTransition.duration(ENTER_MS).easing(EASE_OUT);
   return (
     <View pointerEvents="box-none" style={styles.stack} testID="job-card-stack">
       {shown.map((card) => (
-        <Animated.View
-          key={card.key}
-          entering={CARD_IN}
-          exiting={CARD_OUT}
-          layout={reduced ? undefined : LinearTransition.duration(ENTER_MS).easing(EASE_OUT)}
-        >
+        <Animated.View key={card.key} entering={CARD_IN} exiting={CARD_OUT} layout={layout}>
           <JobCard card={card} onDismiss={onDismiss} reduced={reduced} stay={stay} />
         </Animated.View>
       ))}
+      {quota ? (
+        <Animated.View key="quota" entering={CARD_IN} exiting={CARD_OUT} layout={layout}>
+          <QuotaCard
+            quota={quota}
+            onUpgrade={onUpgrade}
+            onDismiss={() => held.forEach((c) => dismissCard(c.key, onDismiss))}
+          />
+        </Animated.View>
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * The one card for captures held back by the week's quota, in the capture card's shell: the week's entries are used,
+ * Upgrade, and × (which puts away the cards it stands for; their entries still go once the week resets). VoiceOver
+ * hears it as it comes, as a card's ending.
+ */
+function QuotaCard({ quota, onUpgrade, onDismiss }: { quota: Usage; onUpgrade?: () => void; onDismiss: () => void }) {
+  const look = useSchemed(CAPTURE_CARD);
+  const { brandInk } = useTheme();
+  const words = usedUpWords(quota);
+  useEffect(() => {
+    if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(words);
+  }, [words]);
+  return (
+    <View style={[styles.card, { backgroundColor: look.bg, boxShadow: cardShadow(look.edge) }]} testID="job-card-quota">
+      <View style={styles.body}>
+        <Text style={[styles.said, { color: look.ink }]} accessibilityLiveRegion="polite">
+          {words}
+        </Text>
+        {onUpgrade ? (
+          <PressableScale
+            onPress={onUpgrade}
+            accessibilityRole="button"
+            accessibilityLabel="Upgrade"
+            style={styles.upgrade}
+            testID="job-card-quota-upgrade"
+          >
+            <Text style={[styles.upgradeWords, { color: brandInk }]}>Upgrade</Text>
+          </PressableScale>
+        ) : null}
+      </View>
+      <PressableScale
+        onPress={onDismiss}
+        accessibilityRole="button"
+        accessibilityLabel="Dismiss"
+        testID="job-card-quota-dismiss"
+        style={styles.dismiss}
+      >
+        <Icon name="close" size={14} tone="ink3" strokeWidth={2} />
+      </PressableScale>
     </View>
   );
 }
@@ -557,4 +622,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   clip: { overflow: "hidden" },
   dismiss: { width: 28, height: 28, alignItems: "center", justifyContent: "center", marginRight: -SPACE.xs },
+  // The refused card's Upgrade: brand words 8 under its line, in a box 44 tall to the finger that takes no more room.
+  upgrade: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center", marginTop: -8, marginBottom: -12 },
+  upgradeWords: { fontFamily: FONTS.semibold, fontSize: 15, lineHeight: 20 },
 });

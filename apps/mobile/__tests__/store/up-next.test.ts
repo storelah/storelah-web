@@ -1,26 +1,24 @@
-// What Later and Done hide (store/up-next.ts): each item until its time, kept in kv so a restart keeps it hidden, what
-// has run out dropped; Undo shows it again. And the apps "Show items from" leaves out.
+// What Done hides (store/up-next.ts): each item until the day is over, kept in kv so a restart keeps it hidden, what has
+// run out dropped; Undo shows it again. And the apps "Show items from" leaves out.
 import { kv } from "@/lib/kv";
 import { endOfDay, useUpNextHidden } from "@/store/up-next";
 
 beforeEach(() => useUpNextHidden.setState({ hidden: {}, off: {} }));
 
-test("hides an item for its minutes from now, and keeps it in kv", () => {
-  const now = Date.parse("2026-11-15T09:41:00+08:00");
-  useUpNextHidden.getState().hide("todo:call", 10, now);
-  expect(useUpNextHidden.getState().hidden).toEqual({ "todo:call": now + 10 * 60_000 });
-  expect(kv.get("storelah:upNextHidden")).toEqual({ "todo:call": now + 10 * 60_000 });
+test("keeps what Done hid in kv", () => {
+  const now = new Date(2026, 10, 15, 9, 41).getTime();
+  useUpNextHidden.getState().clearToday("todo:call", now);
+  expect(kv.get("storelah:upNextHidden")).toEqual({ "todo:call": new Date(2026, 10, 16).getTime() });
 });
 
 test("drops what has run out as another is hidden", () => {
-  const now = Date.parse("2026-11-15T09:41:00+08:00");
-  useUpNextHidden.getState().hide("a", 10, now);
-  useUpNextHidden.getState().hide("b", 60, now + 11 * 60_000);
+  useUpNextHidden.getState().clearToday("a", new Date(2026, 10, 15, 9, 41).getTime());
+  useUpNextHidden.getState().clearToday("b", new Date(2026, 10, 16, 9, 41).getTime());
   expect(Object.keys(useUpNextHidden.getState().hidden)).toEqual(["b"]);
 });
 
 test("Undo shows it again", () => {
-  useUpNextHidden.getState().hide("todo:call", 30);
+  useUpNextHidden.getState().clearToday("todo:call");
   useUpNextHidden.getState().unhide("todo:call");
   expect(useUpNextHidden.getState().hidden).toEqual({});
   expect(kv.get("storelah:upNextHidden")).toEqual({});
@@ -40,7 +38,7 @@ test("keeps the apps Show items from leaves out, in kv", () => {
 });
 
 test("sign-out's clear hides and leaves out nothing, here or in kv", () => {
-  useUpNextHidden.getState().hide("todo:call", 30);
+  useUpNextHidden.getState().clearToday("todo:call");
   useUpNextHidden.getState().setOff({ todo: true });
   useUpNextHidden.getState().clear();
   expect(useUpNextHidden.getState()).toMatchObject({ hidden: {}, off: {} });

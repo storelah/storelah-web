@@ -375,16 +375,6 @@ export function nextReturn(hidden: HiddenUntil, nowMs: number): number | null {
   return ahead.length ? Math.min(...ahead) : null;
 }
 
-/** "Remind me"'s choices, in minutes, as its menu says them. */
-export const REMIND_CHOICES = [
-  { label: "10 minutes", minutes: 10 },
-  { label: "30 minutes", minutes: 30 },
-  { label: "1 hour", minutes: 60 },
-] as const;
-
-/** What the toast says once an item is hidden: "Reminder in 30 minutes". */
-export const remindWords = (label: string) => `Reminder in ${label}`;
-
 // ---- To-do's card: the nearest day's to-dos -----------------------------------------------------------------------------
 
 /** A to-do as a list's rows give it. */

@@ -356,7 +356,7 @@ function Details({ item, date, line, testID }: { item: DayItem; date: string; li
 
 /** What's on a day, in its sheet. */
 function SheetDay({ node, day, scope, leave }: BlockProps & { day: Day; scope: BindScope; leave: Leave }) {
-  const { col, run, addRow } = useTree();
+  const { col, run } = useTree();
   const ink = useCalendarInk();
   const [shownState] = useStateValue(node.hiddenUnless as string | undefined);
   const shown = !!shownState || !node.hiddenUnless;
@@ -368,11 +368,6 @@ function SheetDay({ node, day, scope, leave }: BlockProps & { day: Day; scope: B
   const bought = spent ? rowsOn(resolve(spent.rows, scope), day.date) : [];
   const hasCome = day.limit !== null;
   const toggle = (key: string) => setOpen(open === key ? null : key);
-  const dateField = col.fields.find((f) => f.type === "date")?.key;
-  const addSpend =
-    typeof node.add === "string" && addRow && dateField
-      ? () => leave(() => addRow(col.key, { [dateField]: day.date }))
-      : undefined;
   const itemRows = (list: typeof keyed, amount: (item: DayItem) => ReactNode, said: (item: DayItem) => string) =>
     list.map(({ item, key }, i) => (
       <View key={key}>
@@ -440,7 +435,7 @@ function SheetDay({ node, day, scope, leave }: BlockProps & { day: Day; scope: B
       ) : null}
       {!hasCome ? (
         keyed.length ? null : (
-          <EmptyState title={String(node.nothing ?? "")} place="sheet" testID="day-nothing" />
+          <EmptyState title={String(node.nothing ?? "")} testID="day-nothing" />
         )
       ) : day.spent > 0 ? (
         <SheetCard testID="day-spent">
@@ -472,13 +467,9 @@ function SheetDay({ node, day, scope, leave }: BlockProps & { day: Day; scope: B
       ) : keyed.length ? (
         <SheetQuiet text={day.when === "today" ? `${empty} yet` : empty} testID="day-nothing" />
       ) : (
-        // Board round 75b (calDayBody): a day with nothing on it at all is the empty state; today's adds a spend on it.
-        <EmptyState
-          title={day.when === "today" ? `${empty} yet` : empty}
-          action={day.when === "today" && addSpend ? { label: String(node.add), onPress: addSpend } : undefined}
-          place="sheet"
-          testID="day-nothing"
-        />
+        // Board round 75b (calDayBody): a day with nothing on it at all is the empty state. Its `add` words are an older
+        // build's button, no longer offered (round 88: the mic adds).
+        <EmptyState title={day.when === "today" ? `${empty} yet` : empty} testID="day-nothing" />
       )}
     </>
   );

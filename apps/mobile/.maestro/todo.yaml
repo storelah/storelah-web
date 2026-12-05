@@ -2,8 +2,8 @@
 # the app as it is and lands on To-do's app page (`poc.html` td-use: Home's Shelf under it, no app Home page): the week
 # with today picked: revision 9's one-row strip with its list open under it ("You're free today" while it has none), or
 # revision 8's tiles folded under a head whose chevron opens it ("Nothing planned" under its picture). A to-do added from Data
-# with a time and no day is today's: Saved to Work, then it is on today's checklist on the Overview. Its tick says Done
-# with Undo, and Undo opens it again. A tap on it opens its preview (poc.html tdView, round 45): its due badge, "Due
+# with a time and no day is today's: Saved to Work, then it is on today's checklist on the Overview. Its tick offers the
+# undo ring ("Undo Done"), which opens it again. A tap on it opens its preview (poc.html tdView, round 45): its due badge, "Due
 # today, 9 am", then Edit swaps in its form and the form's ✕ comes back. The page's back comes to the Shelf, where it
 # tops Recently added, "Due today, 9 am". Run last before Sign out: it adds To-do to the account.
 appId: com.storelah.app
@@ -129,9 +129,9 @@ tags: [todo]
     timeout: 10000
 - tapOn: "Mark done: Book flights"
 - assertVisible: "Mark not done: Book flights"
-- assertVisible: "Done"
+- assertVisible: "Undo Done"
 - tapOn:
-    id: "flow-toast-undo"
+    id: "undo-ring"
 - extendedWaitUntil:
     visible: "Mark done: Book flights"
     timeout: 10000

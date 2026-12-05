@@ -97,9 +97,8 @@ Expenses' rules hold here too ([its README](../expenses-template/README.md)); th
     `#ff9505` and `#ffa716`. On it the Dark name pill ("To-do", `#3d1a00` with `#fff`, round 67), the 36 px "+" disc that opens the
     New to-do drawer in one tap, and "5" / "this week" (how many are still to do this week).
   - **In Notifications,** To-do's cards carry its badge (`#ffb627` with `#3d1a00`, round 63): its reminders on their
-    day (at their time, else 8 am) and an overdue one once a day at 9 am. Swipe left for Later and Done, with Undo
-    (decided 30 Nov, not drawn on the board); Done also ticks the to-do off in To-do: "Done, and ticked off in To-do ·
-    Undo", and Undo puts both back.
+    day (at their time, else 8 am) and an overdue one once a day at 9 am. A card swipes left to one Done (round 88),
+    which also ticks the to-do off in To-do; the undo ring puts both back.
   - **In Home's Recently added,** a to-do's row is its title with when it's due on the right ("Due today, 8 pm", "Due
     20 Nov, 5 pm", "Overdue" alone in red; none when undated; "Done" once done), over "To-do · 10 minutes ago".
 - **The floating bar** fades into the page's white.
@@ -151,7 +150,7 @@ phone, on the page with no card of its own.
   Personal headings. A done one is faded and struck through. A to-do with High priority shows a "High" badge (round
   51). A tap on the ring ticks it, with Undo; a tap on the row opens its preview.
 - **An empty day** (round 54): "You're free today" (or "You're free tomorrow", "You're free"; a past day "Nothing was
-  due"), with "Add a to-do", which opens a new to-do on that date.
+  due"), with no button (round 88: the mic adds).
 
 **2. The month** (`tdMonthCard`), on the app page only, on the one calendar spec it shares with Expenses (round 61).
 
@@ -210,7 +209,7 @@ the to-do) and **Priority** (Low, Normal, High; Normal by default).
 - **Notes:** "Notes", "Add details", a multi-line field of 1 to 4 lines, growing, right under What.
 
 Save says "Saved to Work" for a new one, "Saved" for an edit; an empty What says "Say what it is." under it. Edit has
-Delete, with "Deleted" and Undo. A tick says "Done" with Undo.
+Delete, with the undo ring ("Undo Deleted"). A tick offers the undo ring too ("Undo Done"); no toast says either.
 
 ## Visual values
 
@@ -231,10 +230,11 @@ Delete, with "Deleted" and Undo. A tick says "Done" with Undo.
 | "You're all caught up this week." `--c-left` | `#1baf7a` | `#22b582` |
 | Time badge | 7% `--ink` over `--surface`, `--ink-2` text | same |
 
-- **The summary**: 22/30 semibold; its words and buttons wrap as one row, 8 px apart across and down, so a wrapped button
-  starts at the text's left edge; 4 px above and below it, 20 px above the week card. A button 30 high, radius 9,
-  padding 0 9; the upcoming tint 26% when picked. Nothing to show: 20/26 semibold, "Speak into the app" 16/22 `--ink-3`
-  4 px under it, the 28 px wave in `--ink-3i` 12 px under that.
+- **The summary**: the design system's Heading, 17/24 (round 89: the founder found 22 "way too large and bolded"), its
+  words 400 and its counts 600; its words and buttons wrap as one row, 6 px apart across and down, so a wrapped button
+  starts at the text's left edge; 4 px above and below it, 20 px above the week card. A button 26 high, radius 8,
+  padding 0 7; Overdue's count in `--c-over-ink`; the picked one underlined. Nothing to show: 20/26 semibold, "Speak
+  into the app" 16/22 `--ink-3` 4 px under it, the 28 px wave in `--ink-3i` 12 px under that.
 - **The week strip, the rows and the month** follow the type, weight, grey and shape rules of
   `docs/design/design-system.md`, "Templates on the phone (board rounds 47 to 67)": row titles 400 16/22, times and
   notes 14/20, the "High" badge a 20 px pill (500 12/16, padding 2/8), the ring 20 px, day-sheet cards radius 12, the

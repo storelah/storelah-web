@@ -2,7 +2,7 @@
  * Notifications as reminders (the Templates board's v88 `notifications()`, rounds 54 to 63 and 65 to 67): two tabs of
  * cards on one timeline, each card under its date's node. Pure, so the phone and the tests run the same code.
  *
- *  - Today is Home's reminders (./up-next.ts `upNextItems`, less what Later and Done hid) item for item, so its count is
+ *  - Today is Home's reminders (./up-next.ts `upNextItems`, less what Done hid) item for item, so its count is
  *    always Home's line's. A to-do found among its list's open rows takes that row's own date, time and note: an
  *    overdue one stands under its own date, before today's (and tomorrow's, which Home shows when today holds none,
  *    after it). Anything else (a money app's figures, a commitment leaving
@@ -26,7 +26,7 @@ export type ReminderTab = "today" | "up";
 
 /** One card of the timeline. */
 export type ReminderCard = {
-  /** The same from read to read; a Today card's is its Up next item's, which Later and Done hide it by. */
+  /** The same from read to read; a Today card's is its Up next item's, which Done hides it by. */
   key: string;
   appSlug: string;
   appName: string;
@@ -69,14 +69,10 @@ export type TimelineApp = { slug: string; name: string; templateSlug?: string | 
 /** How far Coming up runs: two weeks after today. */
 export const COMING_UP_DAYS = 14;
 
-/**
- * What each tab says with nothing on it (board v103 `esBox`, rounds 75b and 77), and the action Coming up and a picked
- * day with nothing on it offer while the person has an app that keeps lists of to-dos.
- */
+/** What each tab says with nothing on it (board v103 `esBox`, rounds 75b and 77), with nothing to add (round 88). */
 export const TIMELINE_EMPTY = {
   today: "No reminders today",
   up: "Nothing coming up",
-  add: "Add a to-do",
 } as const;
 
 /** A picked day with nothing on it: "Nothing on Tue 2 Dec" (board `esDay`: its weekday, day and short month, always). */

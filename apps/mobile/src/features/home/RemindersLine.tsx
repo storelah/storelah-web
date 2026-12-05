@@ -4,7 +4,7 @@
 // Notifications on Today, from its top, with no day picked. With none left it says "All caught up" in the quieter grey.
 // While the items are read, two bars stand on its line.
 //
-// The count is ./up-next.ts useUpNext's: what Later and Done hid, and the apps "Show items from" leaves out, aren't in it.
+// The count is ./up-next.ts useUpNext's: what Done hid, and the apps "Show items from" leaves out, aren't in it.
 import { useRouter } from "expo-router";
 import { StyleSheet, View } from "react-native";
 

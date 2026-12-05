@@ -73,6 +73,8 @@ const me = (over: Partial<MeResponse> & { role?: "admin" | "user" } = {}): MeRes
   ...over,
 });
 
+/** A week's reset still to come, so the phone counts what me says (features/capture/quota.ts usedNow). */
+const RESETS = new Date(Date.now() + 3 * 86_400_000).toISOString();
 const METRICS = { frame: { x: 0, y: 0, width: 393, height: 852 }, insets: { top: 59, left: 0, right: 0, bottom: 34 } };
 
 const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -150,7 +152,7 @@ describe("Settings", () => {
   });
 
   it("draws the Entries bar, and no Build bar though the server still sends that quota", () => {
-    const resetsAt = "2026-10-18T16:00:00.000Z";
+    const resetsAt = RESETS;
     show(
       me({
         usage: [
@@ -167,27 +169,33 @@ describe("Settings", () => {
   });
 
   it("draws no section when the only quota left is Build", () => {
-    show(
-      me({ usage: [{ quota: "build", label: "Build", used: 3, limit: 200, resetsAt: "2026-10-18T16:00:00.000Z" }] }),
-    );
+    show(me({ usage: [{ quota: "build", label: "Build", used: 3, limit: 200, resetsAt: RESETS }] }));
     expect(screen.queryByText("This Week")).toBeNull();
   });
 
   it("skips a quota with no limit", () => {
-    show(
-      me({ usage: [{ quota: "ingest", label: "Entries", used: 0, limit: 0, resetsAt: "2026-10-18T16:00:00.000Z" }] }),
-    );
+    show(me({ usage: [{ quota: "ingest", label: "Entries", used: 0, limit: 0, resetsAt: RESETS }] }));
     expect(screen.queryByTestId("quota-ingest")).toBeNull();
   });
 
   it("says a full quota is used up", () => {
     show(
       me({
-        usage: [{ quota: "ingest", label: "Entries", used: 120, limit: 100, resetsAt: "2026-10-18T16:00:00.000Z" }],
+        usage: [{ quota: "ingest", label: "Entries", used: 120, limit: 100, resetsAt: RESETS }],
       }),
     );
     expect(screen.getByTestId("quota-ingest-fill")).toHaveStyle({ width: "100%" });
     expect(screen.getByText(/^Used up\. It resets Monday/)).toBeOnTheScreen();
+  });
+
+  it("counts nothing used once the week has reset, until me is read again (round 88)", () => {
+    show(
+      me({
+        usage: [{ quota: "ingest", label: "Entries", used: 200, limit: 200, resetsAt: "2026-10-18T16:00:00.000Z" }],
+      }),
+    );
+    expect(screen.getByText("0 of 200")).toBeOnTheScreen();
+    expect(screen.getByTestId("quota-ingest-fill")).toHaveStyle({ width: "0%" });
   });
 
   it("opens Connected AIs from its row", () => {
@@ -456,7 +464,7 @@ describe("Sign out", () => {
     kv.set("storelah:onboarded", true);
     useLogsVisit.setState({ lastVisit: "2026-10-01T00:00:00.000Z" });
     kv.set("storelah:buildModel", "qwen3.8-flash");
-    useUpNextHidden.getState().hide("todo:call", 30);
+    useUpNextHidden.getState().clearToday("todo:call");
 
     await act(async () => {
       await expect(signOut(client)).resolves.toBe(true);

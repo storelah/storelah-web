@@ -15,6 +15,7 @@ import { TO_DO_SPEC, WEEK_CARD as WEEK_R9 } from "@storelah/shared/templates/tod
 import { limSample, TO_DO_TODAY } from "@storelah/shared/templates/todo-sample";
 
 import { useFlowToast } from "@/features/numbers/FlowToast";
+import { useUndo } from "@/features/shell/UndoRing";
 import { qk } from "@/lib/api/queries/keys";
 import { resetPeriods, treeStore } from "@/renderer/tree/store";
 import type { Collection } from "@/renderer/views";
@@ -103,6 +104,7 @@ beforeEach(() => {
   mockApiFetch.mockClear();
   mockCounts = { work: 16, personal: 11 };
   useFlowToast.getState().clear();
+  useUndo.setState({ offer: null, told: false });
 });
 
 describe("the summary", () => {
@@ -114,6 +116,16 @@ describe("the summary", () => {
     expect(screen.getByTestId("summary-overdue").props.accessibilityState).toEqual({ selected: false });
     expect(sentence.getByText("1 overdue item")).toBeTruthy();
     expect(sentence.getByText("4 due today")).toBeTruthy();
+    // Each count wraps with "You have" or "and" before it as one unit, never alone on a line (board v114).
+    const phrases = screen.getAllByTestId("summary-phrase");
+    expect(phrases.map((p) => p.props.children.length)).toEqual([2, 2]);
+    expect(phrases[0]).toHaveTextContent("You have1 overdue item");
+    expect(phrases[1]).toHaveTextContent("and4 due today");
+    for (const p of phrases) {
+      expect(p).toHaveStyle({ flexDirection: "row", gap: 6 });
+      expect(StyleSheet.flatten(p.props.style).flexWrap).toBeUndefined();
+    }
+    expect(screen.getByTestId("summary")).toHaveStyle({ flexWrap: "wrap" });
     expect(sentence.queryByText(".")).toBeNull();
     expect(sentence.queryByText(/upcoming/)).toBeNull();
     expect(sentence.queryByText(/caught up/)).toBeNull();
@@ -192,7 +204,7 @@ describe("the summary", () => {
     fireEvent.press(screen.getByLabelText("Mark done: Fix the login bug on Android"));
     await waitFor(() => expect(patches()).toHaveLength(1));
     expect(patches()[0].path).toBe(`/api/records/${idOf("Fix the login bug on Android")}`);
-    expect(useFlowToast.getState().message).toBe("Done");
+    expect(useUndo.getState().offer?.what).toBe("Done");
     // The cached read shows it done at once (patchBlockRows)...
     const ticked = blocks(WEEK_CARD.config) as { reads: Record<string, { rows: { data: object }[] }> };
     const late = ticked.reads.overWork.rows[0];
@@ -219,7 +231,7 @@ describe("the summary", () => {
     expect(screen.getByText("4 due today")).toBeTruthy();
   });
 
-  test("the toast's Undo opens a row the set keeps at once, as a tick there does", async () => {
+  test("the ring's Undo opens a row the set keeps at once, as a tick there does", async () => {
     const { redraw } = draw(WEEK_CARD);
     fireEvent.press(screen.getByTestId("summary-overdue"));
     fireEvent.press(screen.getByLabelText("Mark done: Fix the login bug on Android"));
@@ -229,9 +241,8 @@ describe("the summary", () => {
     read.reads.overWork = { kind: "rows", rows: [], count: 0 };
     redraw([{ config: WEEK_CARD.config as Record<string, unknown>, data: read, table: WORK }]);
     expect(screen.getByLabelText("Mark not done: Fix the login bug on Android")).toBeTruthy();
-    const undo = useFlowToast.getState().undo;
-    expect(undo).not.toBeNull();
-    act(() => undo?.());
+    expect(useUndo.getState().offer).not.toBeNull();
+    act(() => useUndo.getState().take());
     expect(screen.getByLabelText("Mark done: Fix the login bug on Android")).toBeTruthy();
     expect(screen.getByText("1 overdue item")).toBeTruthy();
     await waitFor(() => expect(patches()).toHaveLength(2));
@@ -459,15 +470,17 @@ describe("the week", () => {
     expect(screen.getByText("and 28 more in Data")).toBeTruthy();
   });
 
-  test("a tick marks it done, says Done with Undo, and Undo opens it again", async () => {
+  test("a tick marks it done, offers the undo ring, and its Undo opens it again", async () => {
     draw(WEEK_CARD);
     fireEvent.press(screen.getByTestId("day-head"));
     const id = idOf("Plan the week");
     fireEvent.press(screen.getByLabelText("Mark done: Plan the week"));
     await waitFor(() => expect(patches()).toHaveLength(1));
     expect(patches()[0]).toEqual({ path: `/api/records/${id}`, body: { data: { done: true }, intent: "tick" } });
-    expect(useFlowToast.getState().message).toBe("Done");
-    await act(async () => useFlowToast.getState().undo?.());
+    // No toast: the ring, "Undo Done".
+    expect(useFlowToast.getState().message).toBeNull();
+    expect(useUndo.getState().offer?.what).toBe("Done");
+    await act(async () => useUndo.getState().take());
     await waitFor(() => expect(patches()).toHaveLength(2));
     expect(patches()[1].body).toEqual({ data: { done: false }, intent: "tick" });
   });
@@ -479,6 +492,7 @@ describe("the week", () => {
     await waitFor(() => expect(patches()).toHaveLength(1));
     expect(patches()[0].body).toEqual({ data: { done: false }, intent: "tick" });
     expect(useFlowToast.getState().message).toBeNull();
+    expect(useUndo.getState().offer).toBeNull();
   });
 
   // poc.html v58: a sideways swipe on the week belongs to Home's pager, which moves to the next app.
@@ -728,6 +742,16 @@ describe("in light and dark (Settings › Appearance)", () => {
     });
   });
 
+  // Round 58: "Overdue" in words is one red everywhere (`--c-over-ink`): the set's heading as the summary's count.
+  test.each(["light", "dark"] as const)("Overdue's heading in the late red in %s", (scheme) => {
+    act(() => setAppearance(scheme));
+    draw(WEEK_CARD);
+    fireEvent.press(screen.getByTestId("summary-overdue"));
+    expect(within(screen.getByTestId("day-set-head")).getByText("Overdue")).toHaveStyle({
+      color: SHELF[scheme].lateInk,
+    });
+  });
+
   test.each(["light", "dark"] as const)("revision 8's tiles, checklist and summary in %s", (scheme) => {
     act(() => setAppearance(scheme));
     const t = THEME[scheme];
@@ -737,6 +761,20 @@ describe("in light and dark (Settings › Appearance)", () => {
     expect(screen.getByTestId("tile-2026-11-14")).toHaveStyle({ backgroundColor: t.ink.bg });
     expect(screen.getByTestId("summary-overdue")).toHaveStyle({ backgroundColor: t.ink.surface });
     expect(within(screen.getByTestId("summary")).getByText("You have")).toHaveStyle({ color: t.ink.ink });
+    // The board's size and weight (`.tdsum`, round 89: the design system's Heading): 17/24, the words Regular, the counts
+    // SemiBold; Overdue's count in the late red (`--c-over-ink`, round 58: #b22020 light, #f87171 dark), a count to come in
+    // the app's ink.
+    const type = { fontSize: 17, lineHeight: 24, letterSpacing: -0.1 };
+    expect(within(screen.getByTestId("summary")).getByText("You have")).toHaveStyle({
+      ...type,
+      fontFamily: FONTS.regular,
+    });
+    expect(screen.getByText("1 overdue item")).toHaveStyle({
+      ...type,
+      fontFamily: FONTS.semibold,
+      color: SHELF[scheme].lateInk,
+    });
+    expect(screen.getByText("4 due today")).toHaveStyle({ ...type, fontFamily: FONTS.semibold, color: look.accentInk });
     fireEvent.press(screen.getByTestId("tile-2026-11-13"));
     const retro = idOf("Sprint retro");
     expect(screen.getByTestId(`todo-${retro}-tick`)).toHaveStyle({ backgroundColor: look.accent });

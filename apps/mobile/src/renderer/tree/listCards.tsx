@@ -8,8 +8,8 @@
 // first, untimed after them in their list's order (oneList); each a TodoRow's `sheet` line (todo.tsx, `.tl-row`). A
 // row opens its preview and coming back shows the sheet again. With none, the empty state (board round 75b): "You're
 // free today", "You're free tomorrow", "You're free", or for a day gone "Nothing was due", and "No to-dos yet" on any day
-// while there are none at all; from today on, "Add a to-do" opens the add form on that date. Under the week's strip a
-// later or a past day is said by name (board v103 tdFree, rounds 75b and 77): "Nothing on Tue 2 Dec", "Nothing was due on
+// while there are none at all, with nothing to add (round 88: the mic adds). Under the week's strip a later or a past
+// day is said by name (board v103 tdFree, rounds 75b and 77): "Nothing on Tue 2 Dec", "Nothing was due on
 // Mon 24 Nov".
 import { useContext, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -105,14 +105,13 @@ function ListsInSheet({ node }: BlockProps) {
 }
 
 /**
- * A day with no to-dos (`poc.html` v88 tdFree, rounds 54 and 75b): the empty state, "You're free today" (or tomorrow's,
- * a later day's, "Nothing was due" for a day gone; `empty` with no `free`), or `free.none` ("No to-dos yet") on any day
- * while the lists hold none at all; and from today on "Add a to-do", the add form with that date set. The day sheet's
- * (`sheet`, 12 above), and the day under the week's strip (`dayList` bare).
+ * A day with no to-dos (`poc.html` v88 tdFree, rounds 54, 75b and 88): the empty state, "You're free today" (or
+ * tomorrow's, a later day's, "Nothing was due" for a day gone; `empty` with no `free`), or `free.none` ("No to-dos yet")
+ * on any day while the lists hold none at all. The day sheet's (`sheet`), and the day under the week's strip (`dayList`
+ * bare). Its `add` words are an older build's button, no longer offered (round 88).
  */
-export function FreeDay({ node, day, leave, sheet }: { node: TreeNode; day: string; leave: Leave; sheet?: boolean }) {
-  const { today, addRow } = useTree();
-  const colOf = useReadCol();
+export function FreeDay({ node, day, sheet }: { node: TreeNode; day: string; sheet?: boolean }) {
+  const { today } = useTree();
   const lists = listsIn(node);
   const any = useAnyRows(lists.map((l) => l.days));
   const free = node.free as Free | undefined;
@@ -121,21 +120,7 @@ export function FreeDay({ node, day, leave, sheet }: { node: TreeNode; day: stri
       ? free.none
       : freeWords(day, today, free, !!sheet)
     : String(node.empty ?? "");
-  const table = lists[0] ? colOf(lists[0].days) : undefined;
-  const dateField = table?.fields.find((f) => f.type === "date")?.key;
-  const canAdd = typeof node.add === "string" && day >= today && !!addRow && !!table && !!dateField;
-  return (
-    <EmptyState
-      title={words}
-      action={
-        canAdd
-          ? { label: String(node.add), onPress: () => leave(() => addRow?.(table.key, { [dateField]: day })) }
-          : undefined
-      }
-      place={sheet ? "sheet" : "page"}
-      testID="todo-day-free"
-    />
-  );
+  return <EmptyState title={words} testID="todo-day-free" />;
 }
 
 function SheetLists({ node, day, scope, leave }: BlockProps & { day: string; scope: BindScope; leave: Leave }) {
@@ -147,7 +132,7 @@ function SheetLists({ node, day, scope, leave }: BlockProps & { day: string; sco
   const rows = oneList(days, timeField);
   const more = moreOf(days);
   const themed = useThemedStyles(makeThemed);
-  if (!rows.length) return <FreeDay node={node} day={day} leave={leave} sheet />;
+  if (!rows.length) return <FreeDay node={node} day={day} sheet />;
   return (
     <View testID="todo-day-list">
       {rows.map(({ row, list }, i) => (

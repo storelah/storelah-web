@@ -5,10 +5,12 @@
 import { act, renderRouter, screen } from "expo-router/testing-library";
 import { router, Stack, useFocusEffect } from "expo-router";
 import { useCallback } from "react";
-import { Text } from "react-native";
+import { StyleSheet, Text } from "react-native";
 
 import TabsLayout from "../../app/(tabs)/_layout";
+import { useFlowToast } from "@/features/numbers/FlowToast";
 import { useHomeShown } from "@/features/shell/home-shown";
+import { useUndo } from "@/features/shell/UndoRing";
 import { useDockStore } from "@/store/dock";
 import { useHomeStore } from "@/store/home";
 
@@ -143,5 +145,60 @@ describe("the status bar over Notifications", () => {
     act(() => useDockStore.setState({ phase: "recording" }));
     expect(screen.queryByText(/^status:/)).toBeNull();
     act(() => useDockStore.setState({ phase: "idle" }));
+  });
+});
+
+// Round 88's phone check: a ring drawn by the screen sat under the bar's fades and Notifications' TabBarEdge, faint. It
+// is drawn once, in the dock's layer, after the bar and its fades, and stacked over them.
+describe("the undo ring", () => {
+  /** Everything drawn, in drawing order: each text and each testID. */
+  const order = (): string[] => {
+    const out: string[] = [];
+    const walk = (n: unknown) => {
+      if (typeof n === "string") return void out.push(n);
+      if (!n || typeof n !== "object") return;
+      if (Array.isArray(n)) return void n.forEach(walk);
+      const node = n as { props?: { testID?: string }; children?: unknown };
+      if (node.props?.testID) out.push(node.props.testID);
+      walk(node.children);
+    };
+    walk(screen.toJSON());
+    return out;
+  };
+  const place = () => StyleSheet.flatten(screen.getByTestId("undo-ring-place").props.style);
+  afterEach(() => {
+    act(() => useUndo.setState({ offer: null, told: false }));
+    act(() => useFlowToast.setState({ covered: 0 }));
+  });
+
+  it("is drawn after the bar and the page, over their fades, on Notifications, Home and an app's page", () => {
+    renderRouter(routes, { initialUrl: "/notifications" });
+    act(() => useUndo.getState().offerUndo("Done", jest.fn()));
+    const drawn = order();
+    expect(drawn.indexOf("undo-ring-place")).toBeGreaterThan(drawn.indexOf("bar:same"));
+    expect(drawn.indexOf("undo-ring-place")).toBeGreaterThan(drawn.indexOf("notifications"));
+    expect(place()).toMatchObject({ position: "absolute", left: 16, zIndex: 1 });
+    act(() => router.push("/apps"));
+    expect(screen.getAllByTestId("undo-ring")).toHaveLength(1);
+    act(() => router.push("/apps/expenses"));
+    expect(order().indexOf("undo-ring-place")).toBeGreaterThan(order().indexOf("app page"));
+  });
+
+  it("stands over Data's own bar where the dock is off", () => {
+    renderRouter(routes, { initialUrl: "/apps/expenses?view=data" });
+    act(() => useUndo.getState().offerUndo("Deleted", jest.fn()));
+    // Data's bar: 64 and the phone's foot (34 at least), then 16 above it.
+    expect(place().bottom).toBe(64 + 34 + 16);
+  });
+
+  it("steps aside under a preview card's dim, which draws its own, and while recording", () => {
+    renderRouter(routes, { initialUrl: "/notifications" });
+    act(() => useUndo.getState().offerUndo("Done", jest.fn()));
+    act(() => useFlowToast.setState({ covered: 1 }));
+    expect(screen.queryByTestId("undo-ring")).toBeNull();
+    act(() => useFlowToast.setState({ covered: 0 }));
+    expect(screen.getByTestId("undo-ring")).toBeOnTheScreen();
+    act(() => useDockStore.setState({ phase: "recording" }));
+    expect(screen.queryByTestId("undo-ring")).toBeNull();
   });
 });

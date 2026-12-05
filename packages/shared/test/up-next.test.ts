@@ -26,8 +26,6 @@ import {
   moneyItems,
   nearestDay,
   nextReturn,
-  remindWords,
-  REMIND_CHOICES,
   shownItems,
   upNextItems,
   type UpNextLine,
@@ -261,18 +259,6 @@ describe("Remind me", () => {
     assert.deepEqual(liveHidden(hidden, now), { b: now + 10 * 60_000, c: now + 60 * 60_000 });
     assert.equal(nextReturn(hidden, now), now + 10 * 60_000);
     assert.equal(nextReturn({}, now), null);
-  });
-
-  test("offers 10 minutes, 30 minutes and 1 hour, and says which", () => {
-    assert.deepEqual(
-      REMIND_CHOICES.map((c) => [c.label, c.minutes]),
-      [
-        ["10 minutes", 10],
-        ["30 minutes", 30],
-        ["1 hour", 60],
-      ],
-    );
-    assert.equal(remindWords("30 minutes"), "Reminder in 30 minutes");
   });
 });
 

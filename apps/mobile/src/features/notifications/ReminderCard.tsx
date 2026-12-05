@@ -25,7 +25,7 @@ export const ReminderCard = memo(function ReminderCard({
   card: Card;
   today: string;
   onPress: (card: Card) => void;
-  /** Later and Done, for VoiceOver's actions rotor. */
+  /** Done, for VoiceOver's actions rotor. */
   actions?: readonly PressAction[];
 }) {
   const ink = useShelfInk();

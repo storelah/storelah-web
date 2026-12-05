@@ -3,8 +3,8 @@
 // over the daily plan or dotted in Activity, its key, the date marks, and a tap on a day opening its sheet (money in
 // over "Total salary", the commitments, every thing bought over "Total spent"), which steps aside for an entry's
 // preview and comes back; To-do's month as "November", shaded by what's left with its key, and its day sheet in time
-// order with its empty words and "Add a to-do", a tick there saying Done (or why not) over the sheet; the week's name
-// alone.
+// order with its empty words (nothing to add from them, round 88), a tick there saying Done (or why not) over the sheet;
+// the week's name alone.
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 import { StyleSheet, type ViewStyle } from "react-native";
 
@@ -18,6 +18,7 @@ import { MONTH_CARD, TO_DO_SPEC, WEEK_CARD } from "@storelah/shared/templates/to
 import { limSample, TO_DO_TODAY } from "@storelah/shared/templates/todo-sample";
 
 import { useFlowToast } from "@/features/numbers/FlowToast";
+import { useUndo } from "@/features/shell/UndoRing";
 import { qk } from "@/lib/api/queries/keys";
 import { freeWords } from "@/renderer/tree/listCards";
 import { shadeWords } from "@/renderer/tree/monthGrid";
@@ -211,6 +212,9 @@ describe("Expenses' calendar", () => {
     expect(
       screen.getByLabelText("Thursday 5 November: minus RM 300 To Mum, spent RM 42, 105% of the daily plan"),
     ).toBeTruthy();
+    // The salary said until the eye hides it (round 87).
+    expect(screen.getByLabelText("Sunday 25 October: plus RM 3,300 Salary")).toBeTruthy();
+    act(() => treeStore(SLUG).getState().setValue("shared:showIncome", false));
     expect(screen.getByLabelText("Sunday 25 October: Salary, amount hidden")).toBeTruthy();
     expect(day("2026-11-15").props.accessibilityLabel).toBe("Sunday 15 November, today");
     expect(day("2026-11-20").props.accessibilityRole).toBe("button");
@@ -259,18 +263,21 @@ describe("Expenses' calendar", () => {
     expect(screen.getByTestId("exp-day-sheet")).toBeTruthy();
   });
 
-  test("money in: Total salary when every row is the salary, else Total money in; behind the eye unless shown", () => {
+  // Round 87: shown until the eye hides it.
+  test("money in: Total salary when every row is the salary, else Total money in; shown until the eye hides it", () => {
     draw();
     fireEvent.press(day("2026-10-25"));
-    expect(screen.getByTestId("day-money-in-total")).toHaveTextContent(/^Total salaryRM/);
-    expect(screen.getByTestId("day-item-Salary")).not.toHaveTextContent(/3,300/);
-    expect(screen.getAllByLabelText("Amount hidden").length).toBeGreaterThan(0);
+    expect(screen.getByTestId("day-money-in-total")).toHaveTextContent("Total salaryRM 3,300");
+    expect(screen.getByTestId("day-item-Salary")).toHaveTextContent("SalaryRM 3,300");
+    expect(screen.queryAllByLabelText("Amount hidden")).toHaveLength(0);
     fireEvent.press(screen.getByTestId("exp-day-sheet-close"));
     fireEvent.press(day("2026-10-30"));
-    expect(screen.getByTestId("day-money-in-total")).toHaveTextContent(/^Total money inRM/);
-    act(() => treeStore(SLUG).getState().setValue("shared:showIncome", true));
     expect(screen.getByTestId("day-money-in-total")).toHaveTextContent("Total money inRM 3,600");
-    expect(screen.getByTestId("day-item-Salary")).toHaveTextContent("SalaryRM 3,300");
+    act(() => treeStore(SLUG).getState().setValue("shared:showIncome", false));
+    expect(screen.getByTestId("day-money-in-total")).toHaveTextContent(/^Total money inRM/);
+    expect(screen.getByTestId("day-money-in-total")).not.toHaveTextContent(/3,600/);
+    expect(screen.getByTestId("day-item-Salary")).not.toHaveTextContent(/3,300/);
+    expect(screen.getAllByLabelText("Amount hidden").length).toBeGreaterThan(0);
   });
 
   test("an app in Singapore dollars: each day's words, the sheet's totals and its covered money in (round 64)", () => {
@@ -287,15 +294,15 @@ describe("Expenses' calendar", () => {
     expect(screen.getByTestId("day-spent-total")).toHaveTextContent("Total spentS$42");
     fireEvent.press(screen.getByTestId("exp-day-sheet-close"));
     fireEvent.press(day("2026-10-25"));
-    // Covered, the prefix is the app's too.
-    expect(screen.getByTestId("day-money-in-total")).toHaveTextContent(/^Total salaryS\$/);
-    expect(screen.getByTestId("day-money-in")).not.toHaveTextContent(/RM/);
-    act(() => treeStore(SLUG).getState().setValue("shared:showIncome", true));
     expect(screen.getByTestId("day-money-in-total")).toHaveTextContent("Total salaryS$3,300");
     expect(screen.getByTestId("day-item-Salary")).toHaveTextContent("SalaryS$3,300");
+    // Covered, the prefix is the app's too.
+    act(() => treeStore(SLUG).getState().setValue("shared:showIncome", false));
+    expect(screen.getByTestId("day-money-in-total")).toHaveTextContent(/^Total salaryS\$/);
+    expect(screen.getByTestId("day-money-in")).not.toHaveTextContent(/RM|3,300/);
   });
 
-  test("an empty day is the empty state (round 75b): nothing spent, today's yet with Add a spend; a day to come has only what's on it", async () => {
+  test("an empty day is the empty state (round 75b): nothing spent, today's yet, nothing to add (round 88); a day to come has only what's on it", () => {
     // Spending as the app holds it, with its date, which the add drawer sets.
     const spending = {
       ...previewCollection(EXPENSES_V2.collections.find((c) => c.key === "expenses")!),
@@ -310,13 +317,10 @@ describe("Expenses' calendar", () => {
     fireEvent.press(day("2026-11-15"));
     expect(within(screen.getByTestId("exp-day-sheet")).getByText("Today")).toBeTruthy();
     expect(screen.getByTestId("day-nothing-title")).toHaveTextContent("Nothing spent yet");
-    expect(screen.getByTestId("day-nothing-action")).toHaveTextContent("Add a spend");
-    fireEvent.press(screen.getByTestId("day-nothing-action"));
-    act(() => jest.runOnlyPendingTimers());
-    await waitFor(() =>
-      expect(screen.getByTestId("entry-drawer-stub")).toHaveTextContent('expenses add {"date":"2026-11-15"}'),
-    );
-    fireEvent.press(screen.getByTestId("entry-drawer-stub"));
+    expect(screen.queryByTestId("day-nothing-action")).toBeNull();
+    // 24 above and below, as in any card or list (round 87).
+    expect(StyleSheet.flatten(screen.getByTestId("day-nothing").props.style)).toMatchObject({ paddingVertical: 24 });
+    expect(StyleSheet.flatten(screen.getByTestId("day-nothing").props.style).paddingTop).toBeUndefined();
     fireEvent.press(screen.getByTestId("exp-day-sheet-close"));
     fireEvent.press(day("2026-11-20"));
     expect(screen.queryByTestId("day-nothing")).toBeNull();
@@ -463,6 +467,7 @@ describe("To-do's month", () => {
   beforeEach(() => {
     mockApiFetch.mockClear();
     useFlowToast.getState().clear();
+    useUndo.setState({ offer: null, told: false });
   });
 
   test("its name on one row with ‹ ›, no key in the head, and no badges", () => {
@@ -506,7 +511,7 @@ describe("To-do's month", () => {
     expect(screen.getByTestId("date-2026-11-15-today")).toBeTruthy();
   });
 
-  test("a tick in the sheet says Done over it, and its Undo there opens the to-do again", async () => {
+  test("a tick in the sheet offers the undo ring over it, which opens the to-do again", async () => {
     drawTodo(MONTH_CARD);
     fireEvent.press(date("2026-11-16"));
     const sheet = () => within(screen.getByTestId("todo-day-sheet"));
@@ -516,13 +521,16 @@ describe("To-do's month", () => {
     expect(sheet().getByText(what)).toHaveStyle({ fontSize: 16, lineHeight: 22 });
     expect(tick).toHaveStyle({ width: 44, height: 44 });
     fireEvent.press(tick);
-    expect(sheet().getByTestId("flow-toast")).toHaveTextContent("DoneUndo");
+    // Over the sheet, 16 above the safe area: no dock stands there.
+    const ring = sheet().getByRole("button", { name: "Undo Done" });
+    expect(sheet().queryByTestId("flow-toast")).toBeNull();
+    expect(StyleSheet.flatten(sheet().getByTestId("undo-ring-place").props.style)).toMatchObject({ left: 16 });
     await waitFor(() => expect(patches()).toHaveLength(1));
     expect(patches()[0].body).toEqual({ data: { done: true }, intent: "tick" });
-    fireEvent.press(sheet().getByTestId("flow-toast-undo"));
+    fireEvent.press(ring);
     await waitFor(() => expect(patches()).toHaveLength(2));
     expect(patches()[1].body).toEqual({ data: { done: false }, intent: "tick" });
-    expect(screen.queryByTestId("flow-toast")).toBeNull();
+    expect(screen.queryByTestId("undo-ring")).toBeNull();
   });
 
   test("a tick's whole 44 pt target is inside the sheet's scroll, its ring at the rows' edge as the board has it", () => {
@@ -552,7 +560,7 @@ describe("To-do's month", () => {
     await waitFor(() =>
       expect(sheet().getByTestId("flow-toast")).toHaveTextContent("Check your connection, then try again."),
     );
-    expect(sheet().queryByTestId("flow-toast-undo")).toBeNull();
+    expect(sheet().queryByTestId("undo-ring")).toBeNull();
   });
 
   test("a to-do done in the sheet: its ring in To-do's orange, its title struck through", () => {
@@ -567,19 +575,12 @@ describe("To-do's month", () => {
     });
   });
 
-  test("a free day says so: today, a day ahead with Add a to-do on that date, a past day with nothing more", async () => {
+  test("a free day says so, a day ahead and a past day alike, with nothing to add (round 88)", () => {
     const { client } = drawTodo(MONTH_CARD);
     act(() => client.setQueryData(qk.app(SLUG), { collections: [{ ...WORK, recordCount: 4 }, wire("personal")] }));
     fireEvent.press(date("2026-11-25"));
     expect(within(screen.getByTestId("todo-day-sheet")).getByText("You're free")).toBeTruthy();
-    fireEvent.press(screen.getByTestId("todo-day-free-action"));
-    act(() => jest.runOnlyPendingTimers());
-    await waitFor(() =>
-      expect(screen.getByTestId("entry-drawer-stub")).toHaveTextContent('work add {"date":"2026-11-25"}'),
-    );
-    expect(screen.queryByTestId("todo-day-sheet")).toBeNull();
-    fireEvent.press(screen.getByTestId("entry-drawer-stub"));
-    expect(screen.getByTestId("todo-day-sheet")).toBeTruthy();
+    expect(screen.queryByTestId("todo-day-free-action")).toBeNull();
     fireEvent.press(screen.getByTestId("todo-day-sheet-close"));
     fireEvent.press(date("2026-11-02"));
     expect(within(screen.getByTestId("todo-day-sheet")).getByText("Nothing was due")).toBeTruthy();
@@ -588,7 +589,7 @@ describe("To-do's month", () => {
 });
 
 describe("To-do with no to-dos at all", () => {
-  test("every day says No to-dos yet (round 75b), with Add a to-do from today on", () => {
+  test("every day says No to-dos yet (round 75b), with nothing to add (round 88)", () => {
     const { client } = drawTodo(MONTH_CARD);
     act(() =>
       client.setQueryData(qk.app(SLUG), {
@@ -600,7 +601,7 @@ describe("To-do with no to-dos at all", () => {
     );
     fireEvent.press(date("2026-11-25"));
     expect(screen.getByTestId("todo-day-free-title")).toHaveTextContent("No to-dos yet");
-    expect(screen.getByTestId("todo-day-free-action")).toHaveTextContent("Add a to-do");
+    expect(screen.queryByTestId("todo-day-free-action")).toBeNull();
     fireEvent.press(screen.getByTestId("todo-day-sheet-close"));
     fireEvent.press(date("2026-11-02"));
     expect(screen.getByTestId("todo-day-free-title")).toHaveTextContent("No to-dos yet");
@@ -610,11 +611,11 @@ describe("To-do with no to-dos at all", () => {
 
 // Round 80's four steps (the founder: "Maybe have 3 shades of blue before hitting red"), in round 85's colours (board
 // v110 `--hm1` to `--hm4`): the template's blues, deeper as more is spent, then the over-plan red, each number at 4.5:1
-// or more on its fill.
-describe("the Heatmap's four steps (round 85), in light and dark", () => {
+// or more on its fill. Round 87: light's deepest is Spending breakdown's navy.
+describe("the Heatmap's four steps (rounds 85 and 87), in light and dark", () => {
   afterEach(() => act(() => setAppearance("system")));
   const BOARD = {
-    light: ["#caf0f8", "#90e0ef", "#0077b6", "#dc2626"],
+    light: ["#caf0f8", "#90e0ef", "#03045e", "#dc2626"],
     dark: ["#90e0ef", "#00b4d8", "#0077b6", "#dc2626"],
   } as const;
   const INKS = {

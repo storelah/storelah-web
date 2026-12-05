@@ -238,8 +238,6 @@ export const SECONDARY_TEXT = "#6b6b73";
 export const PREVIEW_FRAME = "#1c1c1f";
 /** What dims the page behind a sheet (`poc.html` `--scrim`). */
 export const SCRIM = "rgba(10, 10, 12, 0.34)";
-/** The toast's Undo (`poc.html` --toast-accent). */
-export const TOAST_ACCENT = "#8fb0ff";
 /** All is well: Claude's connected dot, To-do's "You're all caught up this week." (`poc.html` --c-left). */
 export const OK_DOT = "#1baf7a";
 /** Claude's own mark (`poc.html` I.claude). */
@@ -1033,13 +1031,25 @@ export function useDateMark(): DateMark {
 /**
  * Notifications' date rail (board v110, rounds 81 and 83): which of the page's line tokens it takes. The 1 pt line down
  * the rail's middle is the line (dark: the strong line, as the board's dark rail is), and the 5 pt dot it ends on the
- * strong line. The day in focus sits on a tile of the ink with its words in the page's colour (SHELF's `ink` and
- * `page`), so it has no colour of its own.
+ * strong line.
  */
 export const TIMELINE_RAIL: Schemed<{ line: InkToken; end: InkToken }> = {
   light: { line: "line", end: "lineStrong" },
   dark: { line: "lineStrong", end: "lineStrong" },
 };
+
+/**
+ * The rail's day in focus (board v112 round 87 `.n-node:is(.now, .on)`, after Apple Calendar's icon; founder: "white bg,
+ * red text above"): a white tile on round 70's soft shadow, white in dark mode too, with its number in the light page's
+ * ink; today's weekday red (#dc2626, 4.83:1 on the white) and Semibold, a picked later day's the light page's grey.
+ */
+export const TIMELINE_FOCUS = {
+  tile: "#ffffff",
+  shadow: "0 1px 2px rgba(17, 17, 26, 0.08), 0 2px 8px rgba(17, 17, 26, 0.1)",
+  num: SHELF_LIGHT.ink,
+  weekday: SHELF_LIGHT.ink3,
+  today: COLORS.bad,
+} as const;
 
 /** A spent day's number and a day's dot on Notifications' Pick a day (`--ink-3i`, the board's v88 `.n-cal`). */
 export const DAY_FAINT: Schemed<string> = { light: "#8b8b94", dark: "#7d7d87" };
@@ -1123,14 +1133,15 @@ const TODO_SHADE_DARK = [
 /**
  * The Heatmap's four steps (< 33%, 33–66%, 66–100% and over the daily plan; board round 85, `--hm1` to `--hm4`): three
  * of the template's blues, deeper as more is spent, then the over-plan red. Light: #caf0f8 and #90e0ef with the ink
- * (16.3 and 13.3:1), then the deep blue #0077b6 with white (4.87:1, the founder on a 95% day: "darker shade of blue white
- * text"). Dark, the same way, light to deep: #90e0ef and #00b4d8 with the dark page's colour (12.56 and 7.59:1), then
- * #0077b6 with white. Over plan #dc2626 with white (4.83:1) in both.
+ * (16.3 and 13.3:1), then the navy #03045e with white (17.75:1; round 87, founder: "prefer to the above spending
+ * breakdown colour chart": Spending breakdown's own first colour, where it was #0077b6). Dark, the same way, light to
+ * deep: #90e0ef and #00b4d8 with the dark page's colour (12.56 and 7.59:1), then #0077b6 with white, the dark chart's
+ * own first colour. Over plan #dc2626 with white (4.83:1) in both.
  */
 const HEAT_LIGHT = [
   step("#caf0f8", "#0a0a0a"),
   step("#90e0ef", "#0a0a0a"),
-  step("#0077b6", "#ffffff"),
+  step("#03045e", "#ffffff"),
   step("#dc2626", "#ffffff"),
 ] as const;
 const HEAT_DARK = [
@@ -1423,13 +1434,16 @@ export const YELLOW_9 = "#ffe629";
 /** White on the brand blue (board `--on-brand`), in both themes: the brand marks. */
 export const ON_BRAND = "#ffffff";
 
+/** Apple's systemGray3 (HIG Color, iOS), light and dark: lighter than any words' grey, for a picture that says nothing. */
+export const SYSTEM_GRAY_3: Schemed<string> = { light: "#c7c7cc", dark: "#48484a" };
+
 /**
- * The one empty state (ui/EmptyState.tsx, board v103 `.es`): the art in the ink grey (`--ink-3i`, the same grey as
- * DAY_FAINT), the title in the page's ink.
+ * The one empty state (ui/EmptyState.tsx, board v112 `.es`): the art in systemGray3 (round 87 `--es-art`, founder:
+ * "lighter grey consistently for all the empty placeholders"), the title in the page's ink.
  */
 export const EMPTY_STATE: Schemed<{ art: string; title: string }> = {
-  light: { art: DAY_FAINT.light, title: SHELF_LIGHT.ink },
-  dark: { art: DAY_FAINT.dark, title: SHELF_DARK.ink },
+  light: { art: SYSTEM_GRAY_3.light, title: SHELF_LIGHT.ink },
+  dark: { art: SYSTEM_GRAY_3.dark, title: SHELF_DARK.ink },
 };
 
 /**
@@ -1448,23 +1462,19 @@ export const SWITCH_ON: Schemed<{ fill: string | undefined; shadow: string | und
  * [data-styled='true']`: `background: var(--normal-bg)`, `border: 1px solid var(--normal-border)`, `box-shadow: 0px
  * 4px 12px rgba(0, 0, 0, 0.1)`; `[data-button]`: `color: var(--normal-bg)`, `background: var(--normal-text)`): a card
  * on the page's raised surface, white in light (Sonner's light `--normal-bg: #fff`) and the board's `--surface-2` in
- * dark, ringed in the hairline that shows on it (`--line`; `--line-strong` in dark), its words in ink, and its action
- * a filled pill in the ink with the card's own page colour for words. No blue and no icons.
+ * dark, ringed in the hairline that shows on it (`--line`; `--line-strong` in dark), its words in ink. No blue and no
+ * icons. A toast carries no action: an Undo is the undo ring (UNDO_RING, round 88).
  */
 export const TOAST: Schemed<{
   fill: string;
   line: string;
   ink: string;
-  action: string;
-  actionInk: string;
   shadow: string;
 }> = {
   light: {
     fill: SHELF_LIGHT.page,
     line: SHELF_LIGHT.line,
     ink: SHELF_LIGHT.ink,
-    action: SHELF_LIGHT.ink,
-    actionInk: SHELF_LIGHT.page,
     shadow: "0px 4px 12px rgba(0, 0, 0, 0.1)",
   },
   dark: {
@@ -1472,11 +1482,20 @@ export const TOAST: Schemed<{
     // `--line-strong` (PAGE_DARK_INK.lineStrong): `--line` is the fill's own grey in dark.
     line: "#3d3d43",
     ink: SHELF_DARK.ink,
-    action: SHELF_DARK.ink,
-    actionInk: SHELF_DARK.page,
     shadow: "0px 4px 12px rgba(0, 0, 0, 0.1)",
   },
 };
+
+// v113 port: u
+
+/**
+ * The undo ring (board v113, round 88, `.undo-ring`; the founder: "a bottom left undo circle that fully loads up that
+ * is minimalistic. apply this design for all of the undo"): a 44 round button 16 from the screen's left, its middle
+ * level with the dock's (16 above the safe area's foot where there is no dock), on the dock's glass (DockGlass), with
+ * Lucide's undo-2 (20, a 1.75 line) in the dock's ink and a 2.5 ink ring on its rim that fills clockwise from 12 over
+ * the undo window, then fades out over 200 ms.
+ */
+export const UNDO_RING = { size: 44, left: 16, lift: 16, glyph: 20, stroke: 1.75, ring: 2.5, fadeMs: 200 } as const;
 
 // v102 port: b2
 
@@ -1602,8 +1621,6 @@ export type ThemeLook = {
   /** A glass button's fill and pressed fill (`--glass-fill`, `--glass-on`). */
   glassFill: string;
   glassOn: string;
-  /** The toast's Undo (`--toast-accent`): TOAST_ACCENT in light. */
-  toastAccent: string;
   /** The page faded in behind the dock (PAGE_DOCK_FADE) and a list's foot under it (PAGE_EDGE). */
   dockFade: string;
   pageEdge: string;
@@ -1635,7 +1652,6 @@ export const THEME: Schemed<ThemeLook> = {
     tickRing: TICK_RING,
     glassFill: "rgba(118, 118, 128, 0.12)",
     glassOn: "rgba(118, 118, 128, 0.24)",
-    toastAccent: TOAST_ACCENT,
     dockFade: PAGE_DOCK_FADE,
     pageEdge: PAGE_EDGE,
     statusBar: "dark",
@@ -1660,7 +1676,6 @@ export const THEME: Schemed<ThemeLook> = {
     tickRing: "#5a5a63",
     glassFill: "rgba(118, 118, 128, 0.24)",
     glassOn: "rgba(118, 118, 128, 0.36)",
-    toastAccent: COLORS.brand,
     dockFade: "linear-gradient(to bottom, rgba(18, 18, 20, 0) 0%, #121214 100%)",
     pageEdge: edgeTo("18, 18, 20", "#121214"),
     statusBar: "light",
@@ -1696,12 +1711,12 @@ export function ThemeInkProvider({ children }: { children: ReactNode }) {
 /**
  * Salary breakdown's bar and tree (renderer/tree/breakdown.tsx, board v103 `--cal-commit` and `--cal-kept` under round
  * 57's look "C"): commitments in slate, savings in the palest cyan; spending takes the chart's colour. What is already
- * spent of To spend (board round 82 `--bk-used`): the template's deep blue in light, beside To spend's cyan and To save's
- * pale cyan; in dark, where To save takes the deep blue, the pale #90e0ef.
+ * spent of To spend (board round 82 `--bk-used`): in light the chart's navy #03045e (round 87, as the heatmap's deepest
+ * blue), beside To spend's cyan and To save's pale cyan; in dark, where To save takes the deep blue, the pale #90e0ef.
  */
 export type BreakdownInk = { commit: string; kept: string; used: string };
 export const BREAKDOWN: Schemed<BreakdownInk> = {
-  light: { commit: "#5b6472", kept: "#90e0ef", used: "#0077b6" },
+  light: { commit: "#5b6472", kept: "#90e0ef", used: "#03045e" },
   dark: { commit: "#a1a1aa", kept: "#0077b6", used: "#90e0ef" },
 };
 

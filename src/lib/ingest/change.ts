@@ -23,6 +23,7 @@ import { changeSystemPrompt } from "@/prompts/PROMPTS-INGEST-DATA/CHANGE/system"
 import { changeUserPrompt } from "@/prompts/PROMPTS-INGEST-DATA/CHANGE/user";
 import { PICK_SYSTEM_PROMPT } from "@/prompts/PROMPTS-INGEST-DATA/PICK/system";
 import { pickUserPrompt, type PickCandidate } from "@/prompts/PROMPTS-INGEST-DATA/PICK/user";
+import { digitRuns } from "./parse";
 import { ENTRY_TZ } from "./record";
 import type { ParsedValues } from "./types";
 
@@ -161,9 +162,10 @@ const sameNumber = (a: number, b: number) => Math.abs(Math.abs(a) - Math.abs(b))
 
 /**
  * Whether `n` is a number the words said as a new value: a parsed amount (said with its currency, "RM15") always; any
- * other parsed number or quantity, or its digits as written, only outside the words that point at the entry (a date, a
- * day: withoutDays) and only when it is none of the numbers the entry holds already (`identifying`, for a change found
- * by its words). Never a rewrite: a number that is not said holds the change.
+ * other parsed number or quantity, a run of single digits ("three four eight" = 348, never "five six": digitRuns), or
+ * its digits as written, only outside the words that point at the entry (a date, a day: withoutDays) and only when it
+ * is none of the numbers the entry holds already (`identifying`, for a change found by its words). Never a rewrite: a
+ * number that is not said holds the change.
  */
 export function saidNumber(n: number, transcript: string, parsed: Pick<ParsedValues, "candidates">, identifying: readonly number[] = []): boolean {
   if (!Number.isFinite(n)) return false;
@@ -171,7 +173,7 @@ export function saidNumber(n: number, transcript: string, parsed: Pick<ParsedVal
   if (identifying.some((x) => sameNumber(x, n))) return false;
   const words = withoutDays(transcript, parsed);
   const read = parsed.candidates.some((c) => (c.role === "number" || c.role === "quantity") && typeof c.value === "number" && sameNumber(c.value, n) && words.slice(c.span[0], c.span[1]).trim() !== "");
-  if (read) return true;
+  if (read || digitRuns(words, parsed).some((r) => sameNumber(r.value, n))) return true;
   const digits = String(Math.abs(n));
   return new RegExp(`(^|[^\\d.])${digits.replace(".", "\\.")}(?![\\d])`).test(words.replace(/,(?=\d{3}\b)/g, ""));
 }

@@ -13,6 +13,7 @@ import { TO_DO_SPEC } from "@storelah/shared/templates/todo";
 import { dataEmpty, noMatchesFor } from "@/features/app/data-empty";
 import { DATA_SEARCH, hasTemplateData, TemplateData } from "@/features/app/TemplateData";
 import { FlowToast, useFlowToast } from "@/features/numbers/FlowToast";
+import { UndoRing, useUndo } from "@/features/shell/UndoRing";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { TickGlyph } from "@/renderer/tree/icons";
 import { useRowTinted } from "@/store/tinted";
@@ -117,6 +118,8 @@ function Page({ table, add }: { table?: string; add?: boolean }) {
         onSettings={mockSettings}
       />
       <FlowToast />
+      {/* The dock's layer's ring (app/(tabs)/_layout.tsx), over Data's bar. */}
+      <UndoRing above={98} />
     </>
   );
 }
@@ -167,6 +170,7 @@ beforeEach(() => {
   emptied = new Set();
   money = async () => ({ facts });
   useFlowToast.getState().clear();
+  useUndo.setState({ offer: null, told: false });
 });
 
 describe("Data", () => {
@@ -301,22 +305,32 @@ describe("Data", () => {
     expect(screen.UNSAFE_queryAllByType(ActivityIndicator)).toHaveLength(0);
   });
 
-  it("says a table is empty in its role's words, its pill opening the add drawer; a locked one has no pill", async () => {
+  // Round 88 (founder: "we want to encourage mic use not manual fill in"): no button; round 87: in the middle of the room
+  // between the table's head and the bar, the list's foot no more than the bar.
+  it("says a table is empty in its role's words, with nothing to add from it, in the middle of the room to the bar", async () => {
     emptied = new Set(["col-expenses", "col-income", "col-commitments"]);
     draw(<Page />);
     expect(await screen.findByText("Nothing in Spending yet")).toBeTruthy();
-    const add = screen.getByTestId("table-expenses-empty-action");
-    expect(add.props.accessibilityLabel).toBe("Add a spend");
-    fireEvent.press(add);
-    expect(await screen.findByTestId("row-drawer")).toBeTruthy();
-    expect(mockSettings).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("table-expenses-empty-action")).toBeNull();
+    expect(screen.queryByText("Add a spend")).toBeNull();
+    expect(StyleSheet.flatten(screen.getByTestId("table-expenses-empty").props.style)).toMatchObject({
+      flexGrow: 1,
+      justifyContent: "center",
+    });
+    const grid = screen.getAllByTestId("table-expenses").find((n) => n.props.accessibilityLabel === "Table");
+    expect(StyleSheet.flatten(grid?.props.style)).toMatchObject({ flexGrow: 1 });
+    // The bar: its 64 over the phone's 34 foot.
+    expect(StyleSheet.flatten(screen.getByTestId("app-scroll").props.contentContainerStyle)).toMatchObject({
+      flexGrow: 1,
+      paddingBottom: 64 + 34,
+    });
   });
 
-  it("Money in's empty state offers Add money in; Commitments' says only that it's empty", async () => {
+  it("Money in's and Commitments' empty states say only that they're empty", async () => {
     emptied = new Set(["col-income", "col-commitments"]);
     const first = draw(<Page table="income" />);
     expect(await screen.findByText("Nothing in Money in yet")).toBeTruthy();
-    expect(screen.getByTestId("table-income-empty-action").props.accessibilityLabel).toBe("Add money in");
+    expect(screen.queryByTestId("table-income-empty-action")).toBeNull();
     first.unmount();
     draw(<Page table="commitments" />);
     expect(await screen.findByText("Nothing in Commitments yet")).toBeTruthy();
@@ -418,10 +432,10 @@ describe("Drawers", () => {
     expect(screen.getByText(/^Deleting it recounts Kept in /)).toBeTruthy();
     await act(async () => fireEvent.press(screen.getByTestId("row-delete")));
     expect(post("/numbers").command.kind).toBe("deleteRow");
-    expect(useFlowToast.getState().message).toBe("Deleted");
+    expect(useFlowToast.getState().message).toBeNull();
     mockApiFetch.mockClear();
     mockApiFetch.mockResolvedValue({ ok: true, changed: true, rows: [] });
-    await act(async () => fireEvent.press(await screen.findByTestId("flow-toast-undo")));
+    await act(async () => fireEvent.press(await screen.findByRole("button", { name: "Undo Deleted" })));
     expect(post("/numbers").command.kind).toBe("restoreRow");
   });
 
@@ -461,14 +475,14 @@ describe("Drawers", () => {
     expect(mockSettings).toHaveBeenCalledWith("plan");
   });
 
-  it("deleting a typed row says so, with an Undo", async () => {
+  it("deleting a typed row offers the undo ring", async () => {
     draw(<Page />);
     fireEvent.press(await screen.findByTestId("table-expenses-row-1"));
     fireEvent.press(await screen.findByTestId("row-preview-edit"));
     expect(await screen.findByLabelText(/^Edit spend/)).toBeTruthy();
     await act(async () => fireEvent.press(screen.getByTestId("row-delete")));
     expect(post("/records/delete")).toEqual({ ids: ["s1"] });
-    await waitFor(() => expect(useFlowToast.getState().message).toBe("Deleted"));
+    await waitFor(() => expect(useUndo.getState().offer?.what).toBe("Deleted"));
   });
 });
 
@@ -540,7 +554,7 @@ describe("To-do's Data", () => {
     expect(screen.UNSAFE_getAllByType(TickGlyph)).toHaveLength(1);
   });
 
-  test("an empty list says No Work to-dos yet, with Add a to-do", async () => {
+  test("an empty list says No Work to-dos yet, with nothing to add from it", async () => {
     mockApiFetch.mockImplementation(async () => ({ rows: [], nextCursor: null }));
     render(
       <SafeAreaProvider
@@ -555,34 +569,20 @@ describe("To-do's Data", () => {
       </SafeAreaProvider>,
     );
     expect(await screen.findByText("No Work to-dos yet")).toBeTruthy();
-    expect(screen.getByTestId("table-work-empty-action").props.accessibilityLabel).toBe("Add a to-do");
+    expect(screen.queryByTestId("table-work-empty-action")).toBeNull();
   });
 });
 
 // Board v103: an empty table's words come from the role it plays in its app, never from the app's name.
 describe("Data's empty words", () => {
-  const open = { writePolicy: "open" };
-  const form = { add: { title: "Add a reading", editTitle: "Edit", fields: [] } } as never;
-  it("names a list's to-dos, a money engine's tables by role, and any other table's own add", () => {
+  it("names a list's to-dos, and any other table by its name", () => {
     const config = { layout: { lists: ["work"] }, engine: { tables: { spending: "out", moneyIn: "in" } } };
-    expect(dataEmpty(config, { key: "work", label: "Work", ...open }, form)).toEqual({
-      title: "No Work to-dos yet",
-      action: "Add a to-do",
-    });
-    expect(dataEmpty(config, { key: "out", label: "Spending", ...open }, form)).toEqual({
-      title: "Nothing in Spending yet",
-      action: "Add a spend",
-    });
-    expect(dataEmpty(config, { key: "in", label: "Money in", ...open }, form).action).toBe("Add money in");
-    expect(dataEmpty({}, { key: "bp", label: "Readings", ...open }, form).action).toBe("Add a reading");
+    expect(dataEmpty(config, { key: "work", label: "Work" })).toBe("No Work to-dos yet");
+    expect(dataEmpty(config, { key: "out", label: "Spending" })).toBe("Nothing in Spending yet");
+    expect(dataEmpty({}, { key: "plan", label: "Plan" })).toBe("Nothing in Plan yet");
   });
 
-  it("offers nothing on a locked table or one with no add form, and says what a search found nothing for", () => {
-    expect(dataEmpty({}, { key: "plan", label: "Plan", writePolicy: "locked" }, {} as never)).toEqual({
-      title: "Nothing in Plan yet",
-      action: null,
-    });
-    expect(dataEmpty({}, { key: "x", label: "Things", writePolicy: "open" }, {} as never).action).toBeNull();
+  it("says what a search found nothing for", () => {
     expect(noMatchesFor(" kopi ")).toBe("No matches for “kopi”");
   });
 });
