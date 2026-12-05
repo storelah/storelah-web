@@ -3610,7 +3610,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       <button type="button" class="fl" data-flow="home" aria-pressed="false"><b>Home</b><small>Tap a poster to open its app, or the reminders line</small></button>
       <button type="button" class="fl" data-flow="h-search" aria-pressed="false"><b>Search Recently added</b><small>Tap the search in Recently added and type “rice”</small></button>
       <button type="button" class="fl" data-flow="h-row" aria-pressed="false"><b>A row&#x27;s preview</b><small>Read it, open View info, then expand to edit</small></button>
-      <button type="button" class="fl" data-flow="h-exp" aria-pressed="false"><b>Expand a preview</b><small>Tap a row, then expand: it opens in its app, editing</small></button>
+      <button type="button" class="fl" data-flow="h-exp" aria-pressed="false"><b>Expand a preview</b><small>Tap a row, then expand: its app&#x27;s Data, editing</small></button>
       <button type="button" class="fl" data-flow="h-ptr" aria-pressed="false"><b>Pull to refresh</b><small>Drag the page down past the spinner, let go</small></button>
       <button type="button" class="fl" data-flow="h-skel" aria-pressed="false"><b>Opening an app</b><small>Tap a poster, or swipe between app pages</small></button>
       <button type="button" class="fl" data-flow="h-tpls" aria-pressed="false"><b>Templates</b><small>Tap Templates under the posters, open one</small></button>
@@ -3647,6 +3647,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       <button type="button" class="fl" data-flow="t-tpl" aria-pressed="false"><b>Template page</b><small>Read it, then start it</small></button>
       <button type="button" class="fl" data-flow="td-app" aria-pressed="false"><b>Overview</b><small>Tick a to-do, then Undo; flip weeks and months</small></button>
       <button type="button" class="fl" data-flow="td-data" aria-pressed="false"><b>Data</b><small>Switch Work and Personal, tap a row</small></button>
+      <button type="button" class="fl" data-flow="td-data-done" aria-pressed="false"><b>Done from Data</b><small>Swipe a row left to Done, tap the ring to undo</small></button>
       <button type="button" class="fl" data-flow="td-empty" aria-pressed="false"><b>Empty</b><small>Nothing yet; add the first with +</small></button>
       <button type="button" class="fl" data-flow="t-view" aria-pressed="false"><b>A to-do&#x27;s preview</b><small>Tap Edit to say a change; expand to edit by hand</small></button>
       <button type="button" class="fl" data-flow="t-day" aria-pressed="false"><b>Pick a day</b><small>Another day opens the month; pick one, Done, then Undo</small></button>
@@ -4130,7 +4131,6 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
 #display .sv81 .sv-exp:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
 
 /* 10. Low priority on a row reads as a quiet grey badge; High keeps the To-do colour. */
-#display .pri-b.low { color: var(--ink-2); }
 </style>
 <style>
 /* ROUND 93, second pass */
@@ -4158,6 +4158,12 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
 #view .n-tl2 .n61l .n-sw.open:active { background: none; }
 /* while it slides, the card goes under its own left edge, as a list row does, instead of over the day beside it */
 #view .n-tl2 .n61l .n-sw:is(.drag, .open) { overflow: clip; border-radius: 16px; }
+</style>
+<style>
+/* pass 3: To-do's Data rows swipe to Done in Notifications' Done look (ink, the page's colour for the word); Expenses'
+   rows keep their red Delete */
+#display .ltable .xdel.xdone { background: var(--ink); color: var(--bg); }
+.ltab.at-end tbody tr[data-sw] td { touch-action: pan-y; }
 </style>
 <script>
 (() => {
@@ -5155,8 +5161,11 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   // figure and label, its one-tap add), "Add an app" as the last poster, the shelf's dots, then Recently added.
   // Round 47 ("Tapping the card should open it. remove open"): a full-cover button under the poster's words opens the
   // app, named "Open Expenses, RM 12 spent today"; the add button stays its own button on top, full width.
+  // round 93: the shelf's posters in order: the apps there, and Expenses' place while there is none (its Set up poster)
+  const shelfRow = () => TEMPLATES.filter((t) => t.homeCard && (!S.gone.has(t.id) || t.id === "expenses"));
+  const setsUp = (t) => t.id === "expenses" && S.gone.has(t.id);
   function appsGrid(preview) {
-    const ti = preview ? 'tabindex="-1"' : "", live = TEMPLATES.filter((t) => t.homeCard && !S.gone.has(t.id));
+    const ti = preview ? 'tabindex="-1"' : "", live = shelfRow();
     const poster = (t) => {
       const c = t.card(ti), p = t.poster || POSTER0;
       return `<div class="poster" data-app="${t.id}" role="group" aria-label="${esc(t.name)}" style="--pb:${p.bg};--pi:${p.ink};--pc:${p.chip};--pci:${p.chipInk};--pbtn:${p.btn};--r1:${p.rings[0]};--r2:${p.rings[1]};--r3:${p.rings[2]};--r4:${p.rings[3]}"><button type="button" class="po-hit" data-act="shelf-open" data-app="${t.id}" aria-label="${esc(`Open ${t.name}, ${c.fig} ${c.sub}`)}" ${ti}></button><span class="po-nm" aria-hidden="true">${esc(t.name)}</span><div class="po-big ${c.fig.length > 6 ? "long" : ""}" aria-hidden="true">${c.fig}</div><div class="po-lbl" aria-hidden="true">${c.sub}</div><div class="po-acts">${c.act}</div></div>`;
@@ -5164,9 +5173,14 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     // round 62: the Templates page's tile. Round 63 (founder: "too much infroamtion"): its name, one line, and a quiet disc
     // with a chevron that says it opens a page; the whole tile is the one button
     const add = `<button type="button" class="poster add tpl-tile" data-act="tpl-browse" aria-label="Templates, ready-made apps" ${ti}><span class="tt-h"><span class="tt-nm">Templates</span><span class="tt-sub">Ready-made apps</span></span><span class="tt-go" aria-hidden="true">${I.chevR(20)}</span></button>`;
-    const names = [...live.map((t) => t.name), "Templates"];
+    // round 93: Expenses before its setup: its own colours, its name, "Set up", no add; the whole poster opens the setup
+    const setup = (t) => {
+      const p = t.poster || POSTER0;
+      return `<div class="poster setup" data-app="${t.id}" role="group" aria-label="${esc(t.name)}" style="--pb:${p.bg};--pi:${p.ink};--pc:${p.chip};--pci:${p.chipInk};--pbtn:${p.btn};--r1:${p.rings[0]};--r2:${p.rings[1]};--r3:${p.rings[2]};--r4:${p.rings[3]}"><button type="button" class="po-hit" data-act="es-setup" aria-label="${esc(`Set up ${t.name}`)}" ${ti}></button><span class="po-nm" aria-hidden="true">${esc(t.name)}</span><div class="po-big" aria-hidden="true">Set up</div></div>`;
+    };
+    const names = [...live.map((t) => (setsUp(t) ? `Set up ${t.name}` : t.name)), "Templates"];
     const dots = names.length < 2 ? "" : `<div class="shf-dots" role="group" aria-label="Apps">${names.map((nm, i) => `<button type="button" data-act="shelf-dot" data-i="${i}" aria-label="${esc(nm)}" aria-current="${i === 0}" ${ti}><i></i></button>`).join("")}</div>`;
-    return `<div class="hp-panel">${doFirst(preview)}</div><div class="shelf" id="${preview ? "" : "shelf"}">${live.map(poster).join("")}${add}</div>${dots}${recentHome()}`;
+    return `<div class="hp-panel">${doFirst(preview)}</div><div class="shelf" id="${preview ? "" : "shelf"}">${live.map((t) => (setsUp(t) ? setup(t) : poster(t))).join("")}${add}</div>${dots}${recentHome()}`;
   }
   // Recently added: every template's rows in one list, newest first
   const recentAll = () => TEMPLATES.filter((t) => !S.gone.has(t.id) && t.recent).flatMap((t) => t.recent().map((r) => ({ ...r, app: t }))).sort((x, y) => y.added - x.added || y.ord - x.ord);
@@ -5323,7 +5337,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   // bare: the week's list, which shows only what to do (founder, 16 Nov: no "Work · Task" under each); its tree shows
   // the lists and types as headings instead, and a day only where a set spans days.
   function tdRow(x, withList, listCap, dayCap, bare) {
-    const type = !bare && tdPri(x) !== "normal" ? `${tdPriWord(x)} priority` : "", dayW = dayCap && x.date ? (tdSame(x.date, TODAY) ? "Today" : tdSame(x.date, addDays(TODAY, 1)) ? "Tomorrow" : `${WD[x.date.getDay()]} ${x.date.getDate()} ${MON[x.date.getMonth()]}`) : "";
+    const type = !bare && tdPri(x) === "high" ? "High priority" : "", dayW = dayCap && x.date ? (tdSame(x.date, TODAY) ? "Today" : tdSame(x.date, addDays(TODAY, 1)) ? "Tomorrow" : `${WD[x.date.getDay()]} ${x.date.getDate()} ${MON[x.date.getMonth()]}`) : "";
     const cap = listCap && !bare ? `${TD_LISTS[x.list]}${type ? ` · ${type}` : ""}` : [dayW, type].filter(Boolean).join(" · ");
     const tags = `${withList ? `<i class="tag ${x.list}">${TD_LISTS[x.list]}</i>` : ""}${cap ? `<span class="cap">${cap}</span>` : ""}`;
     return `<div class="trow ${x.done ? "done" : ""}" role="button" tabindex="0" data-act="td-edit" data-id="${x.id}">
@@ -5336,7 +5350,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   // of row by row view"; "This separator doesnt feel seamless"): the small ring, the title on one line, the time on the
   // right. One list in time order, those with no time last, no headings between them. The day's sheet, the week's day
   // and the week's sets all use it.
-  const tdLine = (x) => `<div class="tl-row ${x.done ? "done" : ""}" role="button" tabindex="0" data-act="td-edit" data-id="${x.id}"><button type="button" class="w-tick ${x.done ? "on" : ""}" data-act="td-tick" data-id="${x.id}" aria-pressed="${x.done}" aria-label="${x.done ? "Mark not done" : "Mark done"}: ${esc(x.what)}"><i aria-hidden="true">${I.tick}</i></button><span class="tt">${esc(x.what)}</span>${tdPri(x) !== "normal" || x.time ? `<span class="tl-end">${tdPri(x) !== "normal" ? `<i class="pri-b ${tdPri(x)}">${tdPriWord(x)} priority</i>` : ""}${x.time ? `<span class="w-r">${tdTime(x.time)}</span>` : ""}</span>` : ""}</div>`;
+  const tdLine = (x) => `<div class="tl-row ${x.done ? "done" : ""}" role="button" tabindex="0" data-act="td-edit" data-id="${x.id}"><button type="button" class="w-tick ${x.done ? "on" : ""}" data-act="td-tick" data-id="${x.id}" aria-pressed="${x.done}" aria-label="${x.done ? "Mark not done" : "Mark done"}: ${esc(x.what)}"><i aria-hidden="true">${I.tick}</i></button><span class="tt">${esc(x.what)}</span>${tdPri(x) === "high" || x.time ? `<span class="tl-end">${tdPri(x) === "high" ? `<i class="pri-b">High priority</i>` : ""}${x.time ? `<span class="w-r">${tdTime(x.time)}</span>` : ""}</span>` : ""}</div>`;
   const tdLines = (xs) => `<div class="tl-list">${xs.slice().sort(tdByWhen).map(tdLine).join("")}</div>`;
   // Card 1: the week as a table, four a row, Monday first (today reads "Today"), each day with how many Work and
   // Personal to-dos are still to do, "Free", or a tick when all are done. Under it the day picked, today by default, folding
@@ -5579,7 +5593,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     const when = (x) => (x.date ? `${x.date.getDate()} ${MON[x.date.getMonth()]}${x.time ? `, ${tdTime(x.time)}` : ""}` : "");
     const cells = (x) => [x.what, tdPri(x) === "normal" ? "" : tdPriWord(x), when(x)]; // round 93: Normal, an empty cell
     return `<div class="utabs" role="tablist">${Object.entries(TD_LISTS).map(([k, v]) => `<button type="button" role="tab" data-act="td-dtab" data-l="${k}" aria-selected="${list === k}">${v}<span class="tcount">${S.td.items.filter((x) => x.list === k).length}</span></button>`).join("")}</div>
-      <div class="ltab" id="td-ltab"><div class="lwrap"><table class="ltable tdt" style="width:${widths.reduce((a, b) => a + b, 0)}px"><colgroup>${widths.map((w) => `<col style="width:${w}px">`).join("")}</colgroup><thead><tr>${cols.map((c, j) => `<th class="${j === 0 ? "pin" : ""}">${c}</th>`).join("")}</tr></thead><tbody>${dataSlice(dataRows = xs.map((x) => `<tr data-act="td-edit" data-id="${x.id}" tabindex="0">${cells(x).map((c, j) => `<td class="${j === 0 ? "pin" : ""}">${esc(c)}</td>`).join("")}<td class="dn">${x.done ? I.tick : ""}</td></tr>`), `td-${list}`, q)}</tbody></table>${xs.length ? "" : q ? esBox({ title: `No matches for “${esc(S.td.q.trim())}”`, act: 'data-act="es-tdq"', label: "Clear search", icon: false }) : esBox({ title: `Nothing in ${TD_LISTS[list]} yet`, act: 'data-act="td-add-day"', label: "Add a to-do" })}</div>${dataMoreHtml(`td-${list}`, q)}</div>`;
+      <div class="ltab" id="td-ltab"><div class="lwrap"><table class="ltable tdt" style="width:${widths.reduce((a, b) => a + b, 0)}px"><colgroup>${widths.map((w) => `<col style="width:${w}px">`).join("")}<col style="width:0"></colgroup><thead><tr>${cols.map((c, j) => `<th class="${j === 0 ? "pin" : ""}">${c}</th>`).join("")}<th class="act"></th></tr></thead><tbody>${dataSlice(dataRows = xs.map((x) => `<tr data-act="td-edit" data-id="${x.id}"${x.done ? "" : " data-sw"} tabindex="0">${cells(x).map((c, j) => `<td class="${j === 0 ? "pin" : ""}">${esc(c)}</td>`).join("")}<td class="dn">${x.done ? I.tick : ""}</td><td class="act">${x.done ? "" : `<button type="button" class="xdel xdone" data-act="td-sw-done" data-id="${x.id}" tabindex="-1" aria-hidden="true">Done</button>`}</td></tr>`), `td-${list}`, q)}</tbody></table>${xs.length ? "" : q ? esBox({ title: `No matches for “${esc(S.td.q.trim())}”`, act: 'data-act="es-tdq"', label: "Clear search", icon: false }) : esBox({ title: `Nothing in ${TD_LISTS[list]} yet`, act: 'data-act="td-add-day"', label: "Add a to-do" })}</div>${dataMoreHtml(`td-${list}`, q)}</div>`;
   }
   // To-do's settings, behind its gear, in the same grouped rows as Expenses' settings, each group under its title as
   // About is (round 38): Lists, its two lists by name (founder, 18 Nov: no counts), each opening Data on that list;
@@ -8225,12 +8239,27 @@ ${tdWhenPanel(x)}</div>`;
     const later = (ok, sh, day) => setTimeout(() => { if (S.sheet || !ok()) return; if (day) S.calDayBack = day; S.sheet = sh; render(); }, pgSkLeft() + (reduce ? 0 : 120));
     // pass 2: a Notifications status card's Expand goes where Home's message goes (its app's page, at the spot)
     if (k === "feed") { const x = wFeed().find((y) => y.key === a.dataset.key); S.sheet = null; if (x && x.open) x.open(); else render(); return; }
+    // pass 3 (as the app ships): away from the item's own page, Expand lands on its app's Data, on the item's table, the
+    // row brought into view, with its editor open; on its own page it just opens the editor
+    const toData = (stack, set, ok, row, ed) => {
+      S.backTo = S.nav === "notifications" ? { nav: "notifications", top: view.scrollTop } : null;
+      S.sheet = null; S.nav = "apps"; S.nDay = null; S.search = { open: false, q: "" }; S.calDayBack = null; S.td.dayBack = null;
+      S.stack = stack; set();
+      render("fwd");
+      view.scrollTop = 0;
+      setTimeout(() => {
+        if (S.sheet || !ok()) return;
+        const el = view.querySelector(row);
+        if (el) el.scrollIntoView({ block: "center" });
+        S.sheet = ed; render();
+      }, pgSkLeft() + (reduce ? 0 : 120));
+    };
     if (k === "td") {
-      if (!S.td.items.some((y) => y.id === id)) return;
+      const x = S.td.items.find((y) => y.id === id);
+      if (!x) return;
       const ed = { type: "td-item", seq: id, from: "view", more };
       if (S.nav !== "notifications" && r === "todo") { S.sheet = ed; render(); return; }
-      showIn({ app: "todo", id });
-      later(() => routeNow() === "todo", ed);
+      toData(["home", "todo"], () => { S.td.tab = "data"; S.td.dtab = x.list; S.td.q = ""; S.td.hubFrom = false; }, () => routeNow() === "todo", `[data-act="td-edit"][data-id="${id}"]`, ed);
       return;
     }
     if (k === "commit") {
@@ -8245,9 +8274,7 @@ ${tdWhenPanel(x)}</div>`;
     if (!x) return;
     const ed = { type: money ? "add-money" : "add-spend", seq: id, from: "view", more };
     if (S.nav !== "notifications" && r === "app") { S.sheet = ed; render(); return; }
-    const day = isoOf(money ? x.date : entryDate(x));
-    showIn({ app: "expenses", day, name: x.what, edit: true });
-    later(() => routeNow() === "app", ed, day);
+    toData(["home", "app"], () => { S.tab = "data"; S.dtab = money ? 1 : 0; S.hubFrom = null; }, () => routeNow() === "app", `[data-act="row-open"][data-kind="${money ? "money" : "spend"}"][data-seq="${id}"]`, ed);
   }
 
   // ---- ROUND 93, second pass (item 6: one behaviour for one job) ------------------------------------------------------
@@ -8391,6 +8418,70 @@ ${tdWhenPanel(x)}</div>`;
   document.addEventListener("pointerup", shDrop);
   document.addEventListener("pointercancel", shDrop);
   overlay.addEventListener("click", (e) => { if (shSwiped) { shSwiped = false; e.stopPropagation(); e.preventDefault(); } }, true);
+
+  // pass 3 (AUDIT #4: Done where an item can be done, Delete where it can't): a To-do Data row swipes left as a
+  // Notifications card does. Past 50 px it rests open on Done; past 40% of the table's width it is done at once. Done
+  // ticks the to-do off and raises the undo ring ("Done", the same Undo as a tick on To-do's Overview). On touch, a table
+  // that can still scroll sideways takes the drag first, as Expenses' rows do.
+  {
+    let sw = null, open = null, swDragged = false;
+    const W = (tr) => (tr.closest(".ltab") || view).clientWidth;
+    const set = (tr, x) => tr.style.setProperty("--dx", `${x}px`);
+    const glide = (tr) => { tr.classList.add("settle"); setTimeout(() => tr.classList.remove("settle"), 240); };
+    const shutRow = (tr) => { if (!tr) return; glide(tr); tr.style.removeProperty("--dx"); const b = tr.querySelector(".xdone"); if (b) b.tabIndex = -1; };
+    const doneRow = (tr) => {
+      const x = tr && S.td.items.find((y) => y.id === Number(tr.dataset.id));
+      if (!x || x.done) return;
+      open = null;
+      const go = () => { x.done = true; S.td.undo = x.id; render(); undoRing("Done", "td-undo"); };
+      if (reduce) return go();
+      glide(tr); set(tr, -W(tr));
+      setTimeout(go, 200);
+    };
+    view.addEventListener("pointerdown", (e) => {
+      const t = e.target, tr = t && t.closest && t.closest("#td-ltab tbody tr[data-sw]");
+      if (open && tr !== open) { shutRow(open); open = null; }
+      sw = tr && !e.button && !(e.pointerType === "touch" && !tr.closest(".ltab").classList.contains("at-end")) ? { tr, x0: e.clientX, y0: e.clientY, base: tr === open ? -84 : 0, on: false, x: 0, id: e.pointerId } : null;
+    });
+    view.addEventListener("pointermove", (e) => {
+      const d = sw;
+      if (!d) return;
+      const dx = e.clientX - d.x0, dy = e.clientY - d.y0;
+      if (!d.on) {
+        if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { sw = null; return; }
+        if (Math.abs(dx) <= 8) return;
+        d.on = true;
+        d.tr.classList.add("drag");
+        try { d.tr.setPointerCapture(d.id); } catch (err) { /* a synthetic pointer */ }
+      }
+      d.x = Math.min(0, d.base + dx);
+      set(d.tr, d.x);
+    });
+    const end = () => {
+      const d = sw;
+      sw = null;
+      if (!d || !d.on) return;
+      swDragged = true;
+      setTimeout(() => { swDragged = false; }, 350);
+      d.tr.classList.remove("drag");
+      if (d.x < -W(d.tr) * 0.4) return doneRow(d.tr);
+      if (d.x < -50) {
+        if (open && open !== d.tr) shutRow(open);
+        glide(d.tr); set(d.tr, -84);
+        d.tr.querySelector(".xdone").tabIndex = 0;
+        open = d.tr;
+      } else { shutRow(d.tr); if (open === d.tr) open = null; }
+    };
+    document.addEventListener("pointerup", end);
+    document.addEventListener("pointercancel", end);
+    view.addEventListener("click", (e) => {
+      const t = e.target;
+      if (!t || !t.closest) return;
+      const b = t.closest('[data-act="td-sw-done"]');
+      if (b) { e.stopPropagation(); e.preventDefault(); doneRow(b.closest("tr")); return; }
+      if (swDragged && t.closest("#td-ltab tbody tr")) { swDragged = false; e.stopPropagation(); e.preventDefault(); }
+    }, true);
+  }
 
   function render(dir) {
     if (MIC.phase !== "idle" && !MIC.nav) micCancel();
@@ -8895,7 +8986,7 @@ ${tdWhenPanel(x)}</div>`;
     const t = pageApps()[i];
     if (!t) return;
     const tab = pageTab() === "data" ? "data" : "overview";
-    S.shelfIdx = TEMPLATES.filter((x) => x.homeCard && !S.gone.has(x.id)).indexOf(t);
+    S.shelfIdx = shelfRow().indexOf(t);
     t.openPage(tab, dir);
   }
   const pageDots = () => {
@@ -9336,7 +9427,7 @@ ${tdWhenPanel(x)}</div>`;
   // glides to that app's poster. Saved, what was said lifts off the card as a chip and flies up into the poster on an
   // arc, shrinking as it goes in; the poster takes it with a small bounce, its figure moves on, and the new row leads
   // Recently added with the wash a new row gets. Reduced motion: no flight or bounce; the card goes and the row is washed.
-  const micPosterIdx = () => TEMPLATES.filter((t) => t.homeCard && !S.gone.has(t.id)).findIndex((t) => t.id === (MIC.to || "todo"));
+  const micPosterIdx = () => shelfRow().findIndex((t) => t.id === (MIC.to || "todo"));
   function micGlide() {
     MIC.phase = "move";
     let wait = 0;
@@ -9624,6 +9715,7 @@ ${tdWhenPanel(x)}</div>`;
     else if (act === "back") goBack();
     else if (act === "page-dot") { const i = Number(a.dataset.i), k = pageIdx(); if (i !== k) { pageGo(i, i > k ? "next" : "prev"); const d = view.querySelector(`.abar-dots [data-i="${i}"]`); if (e.detail === 0 && d) d.focus({ preventScroll: true }); } }
     else if (act === "setup") openFlow("setup");
+    else if (act === "es-setup") { S.stack = ["home"]; openFlow("setup"); }
     // Data's locked tables change through the same step as their Settings card (one flow, two doors to one step).
     else if (act === "edit") pickChange(S.dtab === 2 ? "commits" : "save");
     else if (act === "change-pick") pickChange(a.dataset.pick);
@@ -10030,6 +10122,7 @@ ${tdWhenPanel(x)}</div>`;
     "t-tpl": () => jump("td-template"),
     "td-app": () => jump("td-app"),
     "td-data": () => jump("td-data"),
+    "td-data-done": () => jump("td-data"),
     "td-empty": () => jump("td-empty"),
     "t-view": () => { jump("td-app"); flTap('[data-act="td-edit"]'); },
     "t-day": () => { jump("td-app"); const x = S.td.items.find((y) => !y.done); if (!x) return; S.sheet = { type: "td-item", seq: x.id, from: "view" }; render(); flTap('.sv-bdg[data-act="td-when"]'); },
@@ -10142,11 +10235,12 @@ ${tdWhenPanel(x)}</div>`;
   // the panel's "First open"), and again from Start over. Reduce Motion: fades only.
   const ONB_STEPS = [
     { t: "Just say it", l: "Tap the mic, or hold it, and talk." },
-    { t: "To-do and Expenses are ready", l: "" },
+    { t: "To-do and Expenses are here", l: "" },
     { t: "Not right? Say the fix", l: "Tap the row, then Edit. Or fix it by hand." },
     { t: "Tap an app to see everything", l: "Swipe sideways for the next app." },
     { t: "Connect your AI", l: "Ask it about anything you saved.", last: true },
   ];
+  const STEP_OPEN = 3;
   // what the mic "hears" on the first and second go (digits, as live speech-to-text writes them), and where each lands
   const ONB_SAY = [
     { heard: "Lunch 12", what: "Lunch", to: "expenses", amount: 12, cat: "Food" },
@@ -10168,7 +10262,8 @@ ${tdWhenPanel(x)}</div>`;
   onbL.style.setProperty("--onb-ease", ONB_EASE);
   // a moment just after the last one, so each example row leads Recently added in the order it came
   const onbNow = () => new Date(tdNow().getTime() + ++onb.n * 1000);
-  const onbHas = (i) => (ONB_SAY[i].to === "expenses" ? S.entries.some((e) => e.onb) : S.tdM.items.some((x) => x.onb && x.what === ONB_SAY[i].what));
+  // a line for an app that isn't there (Expenses before its setup) is never said: it counts as done
+  const onbHas = (i) => S.gone.has(ONB_SAY[i].to) || (ONB_SAY[i].to === "expenses" ? S.entries.some((e) => e.onb) : S.tdM.items.some((x) => x.onb && x.what === ONB_SAY[i].what));
   // adds example row i; says which Recently added row it is
   function onbPut(i) {
     const s = ONB_SAY[i];
@@ -10202,7 +10297,7 @@ ${tdWhenPanel(x)}</div>`;
     dots.setAttribute("aria-label", `Step ${k + 1} of ${ONB_STEPS.length}`);
     dots.innerHTML = ONB_STEPS.map((_, i) => `<i class="${i === k ? "on" : ""}"></i>`).join("");
     onbCard.querySelector(".onb-skip").hidden = !!st.last;
-    inn.innerHTML = `<div class="onb-w"><h2 class="onb-t" id="onb-t">${esc(st.t)}</h2>${st.l ? `<p class="onb-l">${esc(st.l)}</p>` : ""}</div>`;
+    inn.innerHTML = `<div class="onb-w"><h2 class="onb-t" id="onb-t">${esc(st.t)}</h2>${st.l && !(k === STEP_OPEN && pageApps().length < 2) ? `<p class="onb-l">${esc(st.l)}</p>` : ""}</div>`;
     foot.innerHTML = st.last ? `<button type="button" class="btn ac-btn onb-go" data-onb="connect">Connect</button><button type="button" class="onb-txt" data-onb="later">Later</button>` : `<button type="button" class="btn ac-btn onb-go" data-onb="next">Continue</button>`;
     onbCard.classList.toggle("top", top1);
     const w = inn.querySelector(".onb-w");
@@ -10230,7 +10325,8 @@ ${tdWhenPanel(x)}</div>`;
     const k = onb.step, home = routeNow() === "home" && !S.sheet;
     if (!home) return null;
     if (k === 0) { const o = dock.hidden ? null : dock.querySelector(".orb"); return o ? { key: "mic", els: [o], round: true } : null; }
-    if (k === 1 || k === 3) { const els = [...view.querySelectorAll('.poster[data-app="expenses"], .poster[data-app="todo"]')]; return els.length ? { key: "apps", els } : null; }
+    // beat 2 shows both, a Set up poster too; beat 4 opens an app, so only the real ones
+    if (k === 1 || k === 3) { const els = [...view.querySelectorAll(k === 1 ? '.poster[data-app="expenses"], .poster[data-app="todo"]' : '.poster[data-app="expenses"]:not(.setup), .poster[data-app="todo"]')]; return els.length ? { key: k === 1 ? "apps" : "open", els } : null; }
     if (k === 2) { const r = view.querySelector(`#recent-home .rr[data-act="td-edit"][data-id="${onb.fixId}"]`); return r ? { key: "row", els: [r] } : null; }
     const p = $("profile-btn");
     return p ? { key: "ai", els: [p], round: true } : null;
@@ -10332,7 +10428,7 @@ ${tdWhenPanel(x)}</div>`;
         setTimeout(() => spotIn(() => (row.isConnected ? row : null)), reduce ? 0 : 260);
       }
     }
-    if (k === 3) { undoGone(); onbHome(); onbTop(); shelfTo(0); }
+    if (k === 3) { undoGone(); onbHome(); onbTop(); shelfTo(Math.max(0, shelfRow().findIndex((t) => !setsUp(t)))); }
     if (k === 4) { onbHome(); onbTop(); }
     onbPaint(k, false);
   }
@@ -10413,6 +10509,9 @@ ${tdWhenPanel(x)}</div>`;
   display.addEventListener("click", (e) => {
     if (!onb.armed || !(e.target instanceof Element) || !e.target.closest('[data-act="au-agree"]')) return;
     onb.armed = false;
+    S.gone.add("expenses"); S.gone.add("todoE");
+    S.tdM.items = []; S.tdM.undo = null;
+    render();
     onbStart(260);
   });
   $("restart").addEventListener("click", () => onbStart(260));
@@ -10421,9 +10520,13 @@ ${tdWhenPanel(x)}</div>`;
     if (onb.on && e.target instanceof Element && e.target.closest(".flows [data-flow], .jump [data-jump], .capdemo button, #pickp button, #restart")) onbEnd("quiet");
   }, true);
   FLOWS.first = () => { onb.armed = true; jump("signin"); };
+  // a tap on Set up waits until the tour is over (it would leave Home mid-step)
+  window.addEventListener("click", (e) => {
+    if (onb.on && e.target instanceof Element && e.target.closest('[data-act="es-setup"]')) { e.stopPropagation(); e.preventDefault(); }
+  }, true);
   {
     const si = document.querySelector('.flows [data-flow="signin"]');
-    if (si) si.insertAdjacentHTML("afterend", `<button type="button" class="fl" data-flow="first" aria-pressed="false"><b>First open</b><small>Sign in, then follow the tour</small></button>`);
+    if (si) si.insertAdjacentHTML("afterend", `<button type="button" class="fl" data-flow="first" aria-pressed="false"><b>First open</b><small>A new account: sign in, the tour, then Expenses' Set up</small></button>`);
   }
   window.POC.onb = { start: onbStart, end: onbEnd, next: onbNext, get on() { return onb.on; }, get step() { return onb.step; }, get away() { return onb.away; }, get dim() { return onb.dim; }, get fixId() { return onb.fixId; } };
 })();
