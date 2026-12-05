@@ -1,8 +1,9 @@
 // A table on an app whose template gives it a `data` config (`poc.html` gridHtml), built beside DataGrid and fed by
 // templates/data-view.ts: a grey header strip that stays under the bar and follows the table sideways, 48 pt rows parted by
 // hairlines, the first column pinned with a soft shadow only once scrolled sideways, and a just-saved row tinted. A row
-// a person typed swipes left to show Delete. A table that can still scroll sideways takes the drag first; at its right
-// end, the row does. A tap opens the row. Rows aren't virtualised: fine at a few pages, as DataGrid.
+// a person typed swipes left to show its one action (round 93, one meaning per gesture: Done where the row can be done,
+// a to-do; else Delete). A table that can still scroll sideways takes the drag first; at its right end, the row does. A
+// tap opens the row. Rows aren't virtualised: fine at a few pages, as DataGrid.
 //
 // Board v103 (round 60's type, rounds 75b and 77): cells 400 16/22, the head 500 14/20; while rows are read, and while
 // more are on their way, three skeleton rows (`.lt-sk`), never a spinner; with none, what the page gives (`empty`, the
@@ -40,6 +41,17 @@ const SLIDE = { duration: 200, easing: EASE_PAGER };
 
 /** The type (board v103 `.ltable`, round 60): cells 400 16/22, the head 500 14/20. */
 export const GRID_TYPE = { cell: { size: 16, line: 22 }, head: { size: 14, line: 20 } };
+
+/**
+ * What a row's left swipe shows (round 93, AUDIT #4): "Done" on a to-do that can still be done, in the ink as
+ * Notifications' Done; "Delete" on any other typed row, in the late red. Never both for one kind of row.
+ */
+export type GridSwipe = {
+  word: "Done" | "Delete";
+  /** Whether this row swipes (a row the app added never does). */
+  can: (row: TableRowModel) => boolean;
+  onPress: (row: TableRowModel) => void;
+};
 
 /** A cell's width in Geist, close enough without a canvas: 16 pt in a row, 14 in the head. */
 export function measureCell(text: string, header: boolean): number {
@@ -151,12 +163,11 @@ export function TemplateGrid({
   widths,
   scrollY,
   topInset,
-  swipes,
+  swipe: action,
   loading,
   more = false,
   empty,
   onRowPress,
-  onDelete,
   testID,
 }: {
   columns: readonly TableColumn[];
@@ -165,8 +176,8 @@ export function TemplateGrid({
   /** The page's scroll, so the header strip stays under its bar. */
   scrollY: SharedValue<number>;
   topInset: number;
-  /** Rows a person typed swipe left to delete. */
-  swipes: boolean;
+  /** What a row's left swipe shows, or null for none. */
+  swipe: GridSwipe | null;
   /** The first rows are being read: bones in their place. */
   loading: boolean;
   /** More rows are on their way: bones after the rows. */
@@ -174,7 +185,6 @@ export function TemplateGrid({
   /** What stands in for no rows (the empty state). */
   empty: ReactNode;
   onRowPress: (row: TableRowModel) => void;
-  onDelete: (row: TableRowModel) => void;
   testID: string;
 }) {
   const { width: screen } = useWindowDimensions();
@@ -214,10 +224,11 @@ export function TemplateGrid({
   const opened = useSharedValue(-1);
   const moving = useSharedValue(-1);
   const start = useSharedValue({ x: 0, y: 0, row: -1 });
-  const deletable = useSharedValue<boolean[]>([]);
+  const swipeable = useSharedValue<boolean[]>([]);
   useEffect(() => {
-    deletable.set(rows.map((r) => !r.app));
-  }, [rows, deletable]);
+    swipeable.set(rows.map((r) => !!action?.can(r)));
+  }, [rows, action, swipeable]);
+  const swipes = !!action;
   const close = useCallback(() => {
     opened.set(-1);
     dx.set(
@@ -256,7 +267,7 @@ export function TemplateGrid({
         if (Math.abs(my) > 10 && Math.abs(my) > Math.abs(mx)) return state.fail();
         if (Math.abs(mx) <= 8) return;
         const at = start.get().row;
-        const free = mx < 0 && atEnd.get() && opened.get() < 0 && deletable.get()[at] === true;
+        const free = mx < 0 && atEnd.get() && opened.get() < 0 && swipeable.get()[at] === true;
         if (opened.get() === at || free) state.activate();
         else state.fail();
       })
@@ -282,7 +293,7 @@ export function TemplateGrid({
         }
       });
     return page ? pan.blocksExternalGesture(page) : pan;
-  }, [swipes, start, atEnd, opened, deletable, moving, base, dx, page]);
+  }, [swipes, start, atEnd, opened, swipeable, moving, base, dx, page]);
   // The sideways scroll waits to see whether the row wants the drag.
   const sideways = useMemo(() => {
     const native = Gesture.Native().requireExternalGestureToFail(swipe);
@@ -394,18 +405,23 @@ export function TemplateGrid({
               />
             ))}
           </Animated.View>
-          {active >= 0 && rows[active] ? (
-            <Animated.View style={[styles.delete, themed.delete, { top: active * ROW }, reveal]}>
+          {action && active >= 0 && rows[active] ? (
+            <Animated.View
+              style={[styles.delete, action.word === "Done" ? themed.done : themed.delete, { top: active * ROW }, reveal]}
+            >
               <PressableScale
-                onPress={() => onDelete(rows[active])}
+                onPress={() => action.onPress(rows[active])}
                 feedback="opacity"
                 accessibilityRole="button"
-                accessibilityLabel="Delete"
+                accessibilityLabel={action.word}
                 style={styles.deleteButton}
-                testID={`${testID}-delete`}
+                testID={`${testID}-${action.word.toLowerCase()}`}
               >
-                <Text style={[styles.deleteWords, themed.deleteWords]} numberOfLines={1}>
-                  Delete
+                <Text
+                  style={[styles.deleteWords, action.word === "Done" ? themed.doneWords : themed.deleteWords]}
+                  numberOfLines={1}
+                >
+                  {action.word}
                 </Text>
               </PressableScale>
             </Animated.View>
@@ -492,7 +508,8 @@ const styles = StyleSheet.create({
 
 // Colour only, one set per scheme (useThemedStyles), the board's `.ltable` in each: the head's grey (`--surface`) and its
 // words (`--ink-3`), the rows on the page (`--bg`), a just-saved row's wash (`--new`), the hairlines (`--line`), the
-// cells in ink-2 and the pinned one in ink, and Delete in the late red with its words readable on it.
+// cells in ink-2 and the pinned one in ink, Delete in the late red with its words readable on it, and Done in the ink
+// with the page's colour for its words (Notifications' `.n-done`, round 93).
 const makeThemed = (t: ThemeLook) =>
   StyleSheet.create({
     head: { backgroundColor: t.ink.surface },
@@ -504,4 +521,6 @@ const makeThemed = (t: ThemeLook) =>
     ink2: { color: t.ink.ink2 },
     delete: { backgroundColor: t.over },
     deleteWords: { color: readableOn(t.over).ink },
+    done: { backgroundColor: t.ink.ink },
+    doneWords: { color: t.ink.bg },
   });

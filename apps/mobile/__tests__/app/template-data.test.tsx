@@ -15,6 +15,7 @@ import { DATA_SEARCH, hasTemplateData, TemplateData } from "@/features/app/Templ
 import { FlowToast, useFlowToast } from "@/features/numbers/FlowToast";
 import { UndoRing, useUndo } from "@/features/shell/UndoRing";
 import type { AppBundle } from "@/lib/api/queries/apps";
+import { TemplateGrid, type GridSwipe } from "@/renderer/blocks/TemplateGrid";
 import { TickGlyph } from "@/renderer/tree/icons";
 import { useRowTinted } from "@/store/tinted";
 import { setAppearance } from "@/ui/appearance";
@@ -188,6 +189,14 @@ describe("Data", () => {
     );
     expect(await screen.findByText("Roti", HIDDEN)).toBeTruthy();
     expect(screen.UNSAFE_getByType(RefreshControl).props.tintColor).toBeUndefined();
+  });
+
+  it("a spend swipes left to Delete, never Done (round 93: one meaning per gesture)", async () => {
+    draw(<Page />);
+    expect(await screen.findByText("Roti", HIDDEN)).toBeTruthy();
+    const swipe = screen.UNSAFE_getByType(TemplateGrid).props.swipe as GridSwipe;
+    expect(swipe.word).toBe("Delete");
+    expect(swipe.can({ id: "s1", seq: 1, cells: [], said: "", app: false })).toBe(true);
   });
 
   it("lists all four tables, a lock on the ones only the engine writes", async () => {
@@ -552,6 +561,39 @@ describe("To-do's Data", () => {
     expect(screen.getByText("Priority", HIDDEN)).toBeTruthy();
     expect(screen.queryByText("Yes", HIDDEN)).toBeNull();
     expect(screen.UNSAFE_getAllByType(TickGlyph)).toHaveLength(1);
+  });
+
+  test("a to-do swipes left to Done with the undo ring, a done one not at all; a spend swipes to Delete (round 93)", async () => {
+    mockApiFetch.mockImplementation(async (path: string) =>
+      path.includes("collections/col-work/rows")
+        ? { rows: WORK, nextCursor: null }
+        : path.includes("/api/records/")
+          ? { ok: true }
+          : { rows: [], nextCursor: null },
+    );
+    render(
+      <SafeAreaProvider
+        initialMetrics={{
+          frame: { x: 0, y: 0, width: 402, height: 874 },
+          insets: { top: 62, bottom: 34, left: 0, right: 0 },
+        }}
+      >
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <TodoPage />
+        </QueryClientProvider>
+      </SafeAreaProvider>,
+    );
+    expect(await screen.findByText("Plan the week")).toBeTruthy();
+    const swipe = screen.UNSAFE_getByType(TemplateGrid).props.swipe as GridSwipe;
+    expect(swipe.word).toBe("Done");
+    const model = (id: string) => ({ id, seq: 0, cells: [], said: "", app: false });
+    expect(swipe.can(model("w2"))).toBe(true);
+    expect(swipe.can(model("w1"))).toBe(false);
+    expect(swipe.can({ ...model("w9"), app: true })).toBe(false);
+    await act(async () => swipe.onPress(model("w2")));
+    const patch = mockApiFetch.mock.calls.find(([path]) => String(path).endsWith("/api/records/w2"));
+    expect(JSON.parse(patch?.[1].body)).toMatchObject({ data: { done: true }, intent: "tick" });
+    expect(useUndo.getState().offer?.what).toBe("Done");
   });
 
   test("an empty list says No Work to-dos yet, with nothing to add from it", async () => {

@@ -8,6 +8,9 @@
 // corners, a 24 pt mark at 1.5). A table with no rows is the one empty state in its role's words (./data-empty.ts), with
 // nothing to add from it (round 88), in the middle of the room between the table's head and the bar (round 87); a search
 // that finds nothing says so with Clear search. While rows are read, three skeleton rows, never a spinner.
+//
+// Round 93 (AUDIT #4, one meaning per gesture): a to-do's row swipes left to Done, as on Notifications, with the undo
+// ring; any other typed row swipes left to Delete. A done to-do doesn't swipe.
 import { BlurView } from "expo-blur";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { RefreshControl, ScrollView, StyleSheet, TextInput, View } from "react-native";
@@ -18,6 +21,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path, Rect } from "react-native-svg";
 import { scheduleOnRN } from "react-native-worklets";
 
+import { isYes } from "@storelah/shared/records/filters";
 import {
   columnWidths,
   listsOf,
@@ -29,11 +33,12 @@ import {
 } from "@storelah/shared/templates/data-view";
 import type { TableData } from "@storelah/shared/templates/spec";
 
+import { useTickDue } from "@/features/home/up-next";
 import { RowDrawer, useRemoveRow, type DrawerTarget } from "@/features/record/RowDrawer";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { useMoneyFacts } from "@/lib/api/queries/money";
 import { flattenRows, useCollectionRows } from "@/lib/api/queries/rows";
-import { measureCell, TemplateGrid } from "@/renderer/blocks/TemplateGrid";
+import { measureCell, TemplateGrid, type GridSwipe } from "@/renderer/blocks/TemplateGrid";
 import type { Collection } from "@/renderer/views";
 import { Banner } from "@/ui/Banner";
 import { EmptyState } from "@/ui/EmptyState";
@@ -288,10 +293,28 @@ function Table({
     if (e.contentOffset.y + e.layoutMeasurement.height > e.contentSize.height - NEAR_END) scheduleOnRN(loadMore);
   });
   const press = useCallback((row: TableRowModel) => setDrawer({ kind: "row", id: row.id }), []);
-  const swipeDelete = useCallback((row: TableRowModel) => void remove(row.id), [remove]);
   const ink = useInk();
   const barHeight = useDataBarHeight();
   const hasForm = !!data.add;
+  // A to-do (its preview ticks it: `data.view.tick`) swipes to Done unless it is done; any other typed row to Delete.
+  const tick = data.view?.tick;
+  const tickDue = useTickDue();
+  const done = useMemo(() => {
+    if (!tick) return null;
+    const rows = [...flattenRows(base.data), ...flattenRows(found.data)];
+    return new Set(rows.filter((r) => isYes(r.data[tick])).map((r) => r.id));
+  }, [tick, base.data, found.data]);
+  const swipe = useMemo<GridSwipe | null>(() => {
+    if (!canEdit || locked) return null;
+    if (tick && done) {
+      return {
+        word: "Done",
+        can: (r) => !r.app && !done.has(r.id),
+        onPress: (r) => void tickDue({ recordId: r.id, collectionId: col.id, field: tick }),
+      };
+    }
+    return hasForm ? { word: "Delete", can: (r) => !r.app, onPress: (r) => void remove(r.id) } : null;
+  }, [canEdit, locked, tick, done, tickDue, col.id, hasForm, remove]);
   const failed = !!base.error && !base.data;
   // The empty state alone under the table's head: the list grows to the bar, and it stands in the middle of that room.
   const alone = !failed && !reader.isPending && shown.length === 0;
@@ -348,12 +371,11 @@ function Table({
             widths={widths}
             scrollY={scrollY}
             topInset={topInset}
-            swipes={canEdit && !locked && hasForm}
+            swipe={swipe}
             loading={reader.isPending}
             more={reader.isFetchingNextPage}
             empty={empty}
             onRowPress={press}
-            onDelete={swipeDelete}
             testID={`table-${col.key}`}
           />
         )}

@@ -29,11 +29,10 @@ const draw = () =>
           widths={[160, 56]}
           scrollY={makeMutable(0)}
           topInset={0}
-          swipes={false}
+          swipe={null}
           loading={false}
           empty={null}
           onRowPress={jest.fn()}
-          onDelete={jest.fn()}
           testID="table"
         />
       </LookProvider>
