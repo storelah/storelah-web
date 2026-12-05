@@ -16,7 +16,8 @@ import {
   quotaAnswer,
   quotaFull,
   usedNow,
-  usedUpWords,
+  countWords,
+  LIMIT_REACHED,
   type Usage,
 } from "@/features/capture/quota";
 import { apiFetch } from "@/lib/api/client";
@@ -67,8 +68,8 @@ describe("what the phone knows of the week", () => {
   });
 
   it("words the limit and when more come in the app's day words", () => {
-    expect(usedUpWords(entries(200))).toBe("You've used this week's 200 entries");
-    expect(usedUpWords(entries(0, 1000))).toBe("You've used this week's 1,000 entries");
+    expect(LIMIT_REACHED).toBe("Weekly limit reached");
+    expect(countWords(1000)).toBe("1,000");
     expect(moreWhen(RESETS, SATURDAY)).toBe("on Monday");
     expect(moreWhen(RESETS, SUNDAY_NIGHT)).toBe("tomorrow");
   });

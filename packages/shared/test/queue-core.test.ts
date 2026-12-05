@@ -208,6 +208,33 @@ test("queue: over the rate limit waits out Retry-After even when online", async 
   assert.equal(t.card().state, "thinking");
 });
 
+test("queue: refused for the week's quota, the card says so (quota), and loses it once accepted", async () => {
+  const t = setup();
+  uploads(t, { status: 429, json: { error: "Weekly limit.", quota: true }, retryAfter: "30" });
+  await t.q.submit({ kind: "text", text: "x" });
+  await t.advance(0);
+  assert.equal(t.card().waiting, "limited");
+  assert.equal(t.card().quota, true);
+  uploads(t, accepted);
+  await t.advance(30_000);
+  assert.equal(t.card().state, "thinking");
+  assert.equal(t.card().quota, undefined);
+  assert.equal(t.card().late, undefined);
+});
+
+test("queue: one held back on an earlier visit is sent quietly once its time comes, then reported late", async () => {
+  const t = setup();
+  const held: OutboxItem = { ...newItem({ kind: "text", text: "lim" }, "k-lim", T0), limitedUntil: T0 + 10_000, error: "Weekly limit." };
+  t.items.set(held.key, held);
+  await t.q.resume();
+  await t.advance(9_000);
+  assert.equal(t.q.snapshot().length, 0);
+  uploads(t, accepted);
+  await t.advance(1_000);
+  assert.equal(t.card().state, "thinking");
+  assert.equal(t.card().late, true);
+});
+
 test("queue: signed out keeps the entry and stops; rejected fails and drops it", async () => {
   const t = setup();
   uploads(t, { status: 401, json: { error: "Sign in." } });
@@ -474,7 +501,9 @@ test("queue: resume reports what the outbox holds: sent but unfinished, rejected
   assert.equal(by("k-bad")?.state, "failed");
   assert.equal(by("k-bad")?.error, "Too long.");
   assert.equal(by("k-new")?.state, "thinking");
-  assert.equal(by("k-lim")?.waiting, "limited");
+  // Held back by the server: kept, and quiet on a later visit (no card until it is sent).
+  assert.equal(by("k-lim"), undefined);
+  assert.ok(t.items.has("k-lim"));
   assert.equal(by("k-old"), undefined);
   assert.ok(!t.items.has("k-old") && !t.items.has("k-bad"));
   assert.equal(t.counts().sent, 1);

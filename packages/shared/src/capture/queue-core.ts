@@ -36,6 +36,11 @@ export type CaptureCard = {
   stageDetail?: StageDetail | null;
   /** Why a "sending" card is waiting: no connection, over the rate limit (`error` says how long), or signed out. */
   waiting?: "offline" | "limited" | "signed-out";
+  /**
+   * Waiting because the week's Entries quota is used up (the server's 429 said `quota`), not the minute's burst: the
+   * phone draws these as one "Weekly limit reached" card, and only as they are refused (founder, 5 Dec).
+   */
+  quota?: true;
   result?: CaptureResponse;
   error?: string;
   /** The pipeline was not sure where it goes (needs_confirmation): not saved yet; settled in the held drawer. */
@@ -74,7 +79,7 @@ export const STREAM_SILENCE_MS = 3_000;
 export const MAX_STREAMS = 3;
 
 /** An answer from the server: `status` 0 when there was none (no connection). */
-export type UploadReply = { status: number; json: { captureId?: unknown; error?: unknown } | null; retryAfter?: string | null };
+export type UploadReply = { status: number; json: { captureId?: unknown; error?: unknown; quota?: unknown } | null; retryAfter?: string | null };
 export type CaptureLook = { status: number; view: CaptureResponse | null };
 
 export type CaptureQueueDeps = {
@@ -167,6 +172,8 @@ export function createCaptureQueue(deps: CaptureQueueDeps) {
     changed();
   }
   const announce = (final = false) => deps.emit({ final });
+  /** A capture with no card yet (one held back on an earlier visit: resume draws none for it) comes in as reported late. */
+  const unseen = (key: string): { late?: true } => (cards.some((c) => c.key === key) ? {} : { late: true });
   const waitFor = (ms: number, online = false) => (online ? Promise.race([clock.sleep(Math.max(0, ms)), clock.online()]) : clock.sleep(Math.max(0, ms)));
 
   /**
@@ -226,7 +233,7 @@ export function createCaptureQueue(deps: CaptureQueueDeps) {
         const leased = await store.update(item.key, (cur) => (cur.state === "pending" ? { ...cur, leaseUntil: clock.now() + LEASE_MS } : null));
         if (leased && leased.state !== "pending") {
           if (leased.state === "uploaded" && leased.captureId) {
-            setCard(item.key, { kind: item.kind, createdAt: item.createdAt, state: "thinking", waiting: undefined, captureId: leased.captureId });
+            setCard(item.key, { kind: item.kind, createdAt: item.createdAt, state: "thinking", waiting: undefined, quota: undefined, captureId: leased.captureId, ...unseen(item.key) });
             void follow(item.key, leased.captureId, item.kind, item.createdAt);
           }
           return;
@@ -239,7 +246,7 @@ export function createCaptureQueue(deps: CaptureQueueDeps) {
         if (outcome.kind === "accepted") {
           // The audio is on the server now; only the capture id is kept, to follow it.
           await store.update(item.key, (cur) => (cur.state === "pending" ? next : null));
-          setCard(item.key, { kind: item.kind, createdAt: item.createdAt, state: "thinking", waiting: undefined, captureId: outcome.captureId });
+          setCard(item.key, { kind: item.kind, createdAt: item.createdAt, state: "thinking", waiting: undefined, quota: undefined, captureId: outcome.captureId, ...unseen(item.key) });
           announce();
           void follow(item.key, outcome.captureId, item.kind, item.createdAt);
           return;
@@ -254,7 +261,7 @@ export function createCaptureQueue(deps: CaptureQueueDeps) {
           setCard(item.key, { kind: item.kind, createdAt: item.createdAt, state: "sending", waiting: "signed-out", error: outcome.reason });
           return; // kept; sent on the next open once signed in
         }
-        setCard(item.key, { kind: item.kind, createdAt: item.createdAt, state: "sending", waiting: outcome.limited ? "limited" : "offline", error: outcome.reason });
+        setCard(item.key, { kind: item.kind, createdAt: item.createdAt, state: "sending", waiting: outcome.limited ? "limited" : "offline", quota: outcome.quota, error: outcome.reason });
         deps.wake?.();
         await waitFor(next.nextAttemptAt - clock.now(), true);
         item = next;
@@ -446,9 +453,11 @@ export function createCaptureQueue(deps: CaptureQueueDeps) {
         if (!cards.some((c) => c.key === item.key)) setCard(item.key, { kind: item.kind, createdAt: item.createdAt, heard: item.text ?? "", state: "sending", late: true, ...aimedAt(item) });
         void upload(item);
       }
+      // Those inside the server's Retry-After (a used-up week, or the minute's burst) wait it out quietly: their card said
+      // so as they were refused, and a later visit doesn't say it again (founder, 5 Dec: "it should only show when tapping
+      // at that moment"). Sent once the time comes; a card comes then, as the entry is saved (`unseen`).
       for (const item of heldBack(items, now)) {
         if (expired(item, now) || uploading.has(item.key)) continue;
-        if (!cards.some((c) => c.key === item.key)) setCard(item.key, { kind: item.kind, createdAt: item.createdAt, heard: item.text ?? "", state: "sending", waiting: "limited", error: item.error, late: true, ...aimedAt(item) });
         void upload(item);
       }
     },

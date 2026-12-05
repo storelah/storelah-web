@@ -179,7 +179,7 @@ export function ChangeByVoiceLayer({ recordId }: { recordId: string }) {
         {recording ? (
           <VoiceFloat meter={dock.meter} />
         ) : (
-          <JobCardStack cards={cards} onDismiss={dismiss} full={dock.full ? dock.quota : null} onUpgrade={upgrade} />
+          <JobCardStack cards={cards} onDismiss={dismiss} onUpgrade={upgrade} />
         )}
       </View>
       {recording && orb ? (

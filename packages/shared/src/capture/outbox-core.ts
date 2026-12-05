@@ -126,7 +126,7 @@ export function retryDelay(attempts: number): number {
 
 export type UploadOutcome =
   | { kind: "accepted"; captureId: string }
-  | { kind: "retry"; reason: string; /** 429: over the rate limit, not a connection problem. */ limited?: boolean; /** The server's Retry-After, in ms. */ retryAfterMs?: number }
+  | { kind: "retry"; reason: string; /** 429: over the rate limit, not a connection problem. */ limited?: boolean; /** 429 for the week's Entries quota (the body says `quota`), not the minute's burst. */ quota?: true; /** The server's Retry-After, in ms. */ retryAfterMs?: number }
   | { kind: "rejected"; reason: string }
   | { kind: "signed-out"; reason: string };
 
@@ -134,14 +134,15 @@ export type UploadOutcome =
  * What an upload's answer means for the item. `status` 0 is a network error (no answer at all). `retryAfter` is the
  * answer's Retry-After header (seconds), honoured on a 429 or 503.
  */
-export function classify(status: number, body: { captureId?: unknown; error?: unknown } | null, retryAfter?: string | null): UploadOutcome {
+export function classify(status: number, body: { captureId?: unknown; error?: unknown; quota?: unknown } | null, retryAfter?: string | null): UploadOutcome {
   const reason = typeof body?.error === "string" ? body.error : status === 0 ? "No connection." : `The server answered ${status}.`;
   if ((status === 200 || status === 202) && typeof body?.captureId === "string") return { kind: "accepted", captureId: body.captureId };
   if (status === 401 || status === 403) return { kind: "signed-out", reason };
   if (status === 429 || status === 503) {
     const seconds = Number(retryAfter);
     const retryAfterMs = Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds, MAX_RETRY_AFTER_S) * 1000 : undefined;
-    return { kind: "retry", reason, ...(status === 429 ? { limited: true } : {}), ...(retryAfterMs ? { retryAfterMs } : {}) };
+    const quota = status === 429 && body?.quota === true ? { quota: true as const } : {};
+    return { kind: "retry", reason, ...(status === 429 ? { limited: true } : {}), ...quota, ...(retryAfterMs ? { retryAfterMs } : {}) };
   }
   if (status === 0 || status === 408 || status >= 500 || status === 200 || status === 202) return { kind: "retry", reason };
   return { kind: "rejected", reason };

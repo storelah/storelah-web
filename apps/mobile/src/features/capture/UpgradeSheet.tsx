@@ -19,7 +19,7 @@ import { Button } from "@/ui/Button";
 import { Text } from "@/ui/Text";
 import { FONTS, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
-import { countWords, moreWhen, usedUpWords, type Usage } from "./quota";
+import { LIMIT_REACHED, countWords, moreWhen, type Usage } from "./quota";
 
 /** Whether the sheet is open, and the entry whose preview stepped aside for it (null when it was opened from the page). */
 export const useUpgradeSheet = create<{ open: boolean; aside: string | null }>()(() => ({ open: false, aside: null }));
@@ -70,7 +70,7 @@ export function UpgradeSheet({ quota, onClose }: { quota: Usage; onClose: () => 
   const say = useFlowToast((s) => s.say);
   const list = plans(quota.limit);
   return (
-    <Drawer title={usedUpWords(quota)} read small onClose={onClose} testID="upgrade-sheet">
+    <Drawer title={LIMIT_REACHED} read small onClose={onClose} testID="upgrade-sheet">
       <View style={styles.stack}>
         <Text style={styles.line} tone="ink2">{`More ${moreWhen(quota.resetsAt)}, or upgrade for more.`}</Text>
         <View style={[styles.plans, themed.surface]} testID="upgrade-plans">
