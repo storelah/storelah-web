@@ -111,21 +111,21 @@ export function ExpensesOffer({ userId, onOpenSetup }: ExpensesOfferProps) {
   const setUpLater = () => {
     if (working) return;
     setError("");
-    // The apps and Home are read again before it closes (useTemplateSetup), so the tour after it finds Expenses.
-    later.mutate(
-      { answers: EXPENSES_LATER, clientKey },
-      {
-        onSuccess: () => {
-          haptic.success();
-          markSeen("expensesOffer", userId);
-        },
-        onError: async (e) => {
-          // Expenses was set up meanwhile (another device): that one is theirs, and the offer is answered.
-          const yours = e instanceof ApiFailure && e.status === 409 ? await yoursNow(client, EXPENSES_TEMPLATE) : null;
-          if (!yours) return failed(e);
-          await client.invalidateQueries({ queryKey: qk.apps });
-          markSeen("expensesOffer", userId);
-        },
+    // The apps and Home are read again before it closes (useTemplateSetup), so the tour after it finds Expenses. With
+    // Expenses among the apps this popup unmounts, often before the setup's own callbacks have run, and TanStack skips a
+    // `mutate` callback once its component is gone (the simulator: Expenses made, the answer never noted): so the
+    // answer is noted on `mutateAsync`'s promise, which settles either way.
+    later.mutateAsync({ answers: EXPENSES_LATER, clientKey }).then(
+      () => {
+        haptic.success();
+        markSeen("expensesOffer", userId);
+      },
+      async (e: unknown) => {
+        // Expenses was set up meanwhile (another device): that one is theirs, and the offer is answered.
+        const yours = e instanceof ApiFailure && e.status === 409 ? await yoursNow(client, EXPENSES_TEMPLATE) : null;
+        if (!yours) return failed(e);
+        await client.invalidateQueries({ queryKey: qk.apps });
+        markSeen("expensesOffer", userId);
       },
     );
   };

@@ -732,6 +732,25 @@ describe("the Set up Expenses popup", () => {
     expect(useTour.getState().lines).toEqual(BOTH);
   });
 
+  test("Later notes the answer even when the popup is gone before the setup's reply (Expenses already on Home)", async () => {
+    // On the phone the apps can come back with Expenses, and the popup unmount, before the setup's callbacks run.
+    let reply: (r: Response) => void = () => {};
+    fetchSpy.mockImplementation((url: string) =>
+      url.endsWith("/api/templates/personal-finance/setup")
+        ? new Promise<Response>((done) => {
+            reply = done;
+          })
+        : serve(url),
+    );
+    const { unmount } = renderNew();
+    await settle();
+    await act(async () => fireEvent.press(screen.getByTestId("expenses-offer-later")));
+    unmount();
+    await act(async () => reply(json(201, { slug: "expenses", name: "Expenses" })));
+    await settle();
+    expect(seenHere("expensesOffer", "user-a")).not.toBeNull();
+  });
+
   test("Later that fails says why, stays up and unanswered, and tries again with the same key", async () => {
     setupStatus = 500;
     renderNew();
