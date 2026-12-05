@@ -288,6 +288,20 @@ describe("the tour over Home", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
+  test("not before Home has both To-do and Expenses (a new account still setting up), then once it does", () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    const Wrapper = wrapper(client);
+    act(() => client.setQueryData(qk.apps, { apps: [APPS.apps[0]] }));
+    render(<TourHost />, { wrapper: Wrapper });
+    expect(screen.queryByTestId("tour")).toBeNull();
+    // The query tells its observers on the next tick.
+    act(() => {
+      client.setQueryData(qk.apps, APPS);
+      jest.advanceTimersByTime(0);
+    });
+    expect(screen.getByTestId("tour-title")).toHaveTextContent("Just say it");
+  });
+
   test("not while Home is out of sight or the session is read-only", () => {
     useHomeStore.setState({ focused: false });
     renderHost().unmount();

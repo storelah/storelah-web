@@ -26,6 +26,13 @@ export const stepLabel = (step: number): string => `Step ${step + 1} of ${TOUR_S
 /** The template an example row goes to, and the table of it. */
 export type ExampleTemplate = "expenses" | "todo";
 
+/** The two apps the tour shows: it waits until the account has both on Home ("To-do and Expenses are ready"). */
+export const TOUR_APPS: readonly string[] = ["todo", "expenses"] satisfies ExampleTemplate[];
+
+/** Whether Home has both of the tour's apps. */
+export const hasTourApps = (apps: readonly { templateSlug?: string | null }[]): boolean =>
+  TOUR_APPS.every((t) => apps.some((a) => a.templateSlug === t));
+
 /** What the mic "hears" on the first and second go (digits, as live speech-to-text writes them), and where it lands. */
 export type SaidLine = {
   heard: string;

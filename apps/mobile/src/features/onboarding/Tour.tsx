@@ -55,7 +55,16 @@ import { Text } from "@/ui/Text";
 import { FONTS, useShelfInk, useTheme } from "@/ui/tokens";
 import type { WindowRect } from "@/ui/Menu";
 
-import { nextLine, STEP, stepLabel, TOUR_FIX, TOUR_STEPS, type ExampleTemplate } from "./script";
+import {
+  hasTourApps,
+  nextLine,
+  STEP,
+  stepLabel,
+  TOUR_APPS,
+  TOUR_FIX,
+  TOUR_STEPS,
+  type ExampleTemplate,
+} from "./script";
 import { markTourSeen, sendTourSeen, tourUnsent, useTourDue } from "./seen";
 import { measureSpots } from "./spots";
 import { endTour, fixRowId, nextBeat, startTour, undoFix, useTour } from "./store";
@@ -82,8 +91,6 @@ export const TOUR_MS = { in: 300, out: 90, firstIn: 220, polled: 100 } as const;
 /** After the mic lands a line (or a sheet closes), how long until the card comes back. */
 export const TOUR_BACK_MS = { said: 1100, other: 900 } as const;
 const OUT_EXP = Easing.out(Easing.exp);
-/** The two apps the tour shows. */
-const TOURED: readonly string[] = ["todo", "expenses"] satisfies ExampleTemplate[];
 
 type Target = { names: string[]; round: boolean; radius: number };
 /** The cut-out as last placed, for the target named `key`. */
@@ -125,10 +132,12 @@ export function TourHost() {
   const focused = useHomeStore((s) => s.focused);
   const apps = useApps({ enabled: state === "ready" }).data?.apps;
 
-  // Once Home is in front with its apps read, the tour starts over it (it never interrupts anything else).
+  // Once Home is in front with To-do and Expenses on it, the tour starts over it (it never interrupts anything else). An
+  // account still without both (a new one setting up its templates) is shown it once it has them.
+  const ready = !!apps && hasTourApps(apps);
   useEffect(() => {
-    if (due && !on && focused && apps) startTour();
-  }, [due, on, focused, apps]);
+    if (due && !on && focused && ready) startTour();
+  }, [due, on, focused, ready]);
 
   // Seen on this device but not yet on the account (ended offline): sent until it lands, as consent is.
   const userId = me?.user.id;
@@ -204,7 +213,7 @@ function TourLayer({ userId }: { userId: string }) {
   // onbTop, shelfTo(0)).
   const posterOf = useCallback(
     (template?: ExampleTemplate) =>
-      apps?.find((a) => (template ? a.templateSlug === template : TOURED.includes(a.templateSlug ?? "")))?.slug,
+      apps?.find((a) => (template ? a.templateSlug === template : TOUR_APPS.includes(a.templateSlug ?? "")))?.slug,
     [apps],
   );
   const next = useCallback(() => {
@@ -261,7 +270,7 @@ function TourLayer({ userId }: { userId: string }) {
     if (step === STEP.mic) return { names: ["mic"], round: true, radius: 0 };
     if (step === STEP.ai) return { names: ["ai"], round: true, radius: 0 };
     if (step === STEP.fix) return fixId ? { names: [`row:${fixId}`], round: false, radius: 0 } : null;
-    const posters = (apps ?? []).filter((a) => TOURED.includes(a.templateSlug ?? "")).map((a) => `poster:${a.slug}`);
+    const posters = (apps ?? []).filter((a) => TOUR_APPS.includes(a.templateSlug ?? "")).map((a) => `poster:${a.slug}`);
     return posters.length ? { names: posters, round: false, radius: SHELF.radius } : null;
   }, [focused, step, fixId, apps]);
 
