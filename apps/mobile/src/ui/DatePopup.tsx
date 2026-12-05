@@ -132,7 +132,14 @@ export function DatePopup({
   const hi = last ? monthKey(last) : Infinity;
   const [month, setMonth] = useState(() => Math.max(lo, Math.min(hi, monthKey(value ?? today))));
   const [from, to] = monthSpan(month);
-  const cells = useMemo(() => monthCells(from, to), [from, to]);
+  // Whole weeks of 7 in rows of their own, as CalendarGrid lays them (round 93): cells of a seventh of the width in one
+  // wrapping row added up past it, so every 7th day wrapped and each week drew 6 under the wrong weekdays.
+  const weeks = useMemo(() => {
+    const cells = monthCells(from, to);
+    const rows: (Ymd | null)[][] = [];
+    for (let i = 0; i < cells.length; i += 7) rows.push(cells.slice(i, i + 7));
+    return rows;
+  }, [from, to]);
 
   const shown = useSharedValue(reduced ? 1 : 0);
   useEffect(() => {
@@ -209,64 +216,73 @@ export function DatePopup({
                 </PressableScale>
               </View>
             </View>
-            <View style={styles.week} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <View style={styles.weekdays} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
               {WEEKDAY_HEAD.map((w) => (
                 <Text key={w} style={[styles.weekday, { color: theme.secondaryText }]}>
                   {w}
                 </Text>
               ))}
             </View>
-            <View style={styles.grid}>
-              {cells.map((day, i) => {
-                if (!day) return <View key={`out-${i}`} style={styles.cell} />;
-                const now = day === today;
-                const on = day === value;
-                const off = (!!min && day < min) || (!!max && day > max);
-                const dot = marked.has(day);
-                const number = (
-                  <Text
-                    tabular
-                    style={[
-                      styles.n,
-                      { color: off ? faint : ink.ink, fontFamily: now ? FONTS.semibold : FONTS.regular },
-                    ]}
-                  >
-                    {String(Number(day.slice(8)))}
-                  </Text>
-                );
-                return (
-                  <PressableScale
-                    key={day}
-                    onPress={() => {
-                      if (!off) onPick(day);
-                    }}
-                    disabled={off}
-                    feedback="opacity"
-                    accessibilityRole="button"
-                    accessibilityLabel={dayCellLabel(day, { today: now, dot: dot ? dotSays : undefined })}
-                    accessibilityState={{ selected: on, disabled: off }}
-                    testID={`${testID}-${day}`}
-                    style={styles.cell}
-                  >
-                    <View
-                      style={[styles.circle, on ? { backgroundColor: raised } : null]}
-                      testID={on ? `${testID}-picked` : undefined}
-                    >
-                      {now ? (
-                        <Underline {...NUMBER} {...TODAY_LINE} color={off ? faint : ink.ink} testID={`${testID}-today`}>
-                          {number}
-                        </Underline>
-                      ) : (
-                        number
-                      )}
-                    </View>
-                    <View
-                      style={[styles.dot, dot ? { backgroundColor: faint } : null]}
-                      testID={dot ? `${testID}-dot-${day}` : undefined}
-                    />
-                  </PressableScale>
-                );
-              })}
+            <View>
+              {weeks.map((week, w) => (
+                <View key={w} style={styles.week} testID={`${testID}-week-${w}`}>
+                  {week.map((day, i) => {
+                    if (!day) return <View key={`out-${i}`} style={styles.cell} />;
+                    const now = day === today;
+                    const on = day === value;
+                    const off = (!!min && day < min) || (!!max && day > max);
+                    const dot = marked.has(day);
+                    const number = (
+                      <Text
+                        tabular
+                        style={[
+                          styles.n,
+                          { color: off ? faint : ink.ink, fontFamily: now ? FONTS.semibold : FONTS.regular },
+                        ]}
+                      >
+                        {String(Number(day.slice(8)))}
+                      </Text>
+                    );
+                    return (
+                      <PressableScale
+                        key={day}
+                        onPress={() => {
+                          if (!off) onPick(day);
+                        }}
+                        disabled={off}
+                        feedback="opacity"
+                        accessibilityRole="button"
+                        accessibilityLabel={dayCellLabel(day, { today: now, dot: dot ? dotSays : undefined })}
+                        accessibilityState={{ selected: on, disabled: off }}
+                        testID={`${testID}-${day}`}
+                        style={styles.cell}
+                      >
+                        <View
+                          style={[styles.circle, on ? { backgroundColor: raised } : null]}
+                          testID={on ? `${testID}-picked` : undefined}
+                        >
+                          {now ? (
+                            <Underline
+                              {...NUMBER}
+                              {...TODAY_LINE}
+                              color={off ? faint : ink.ink}
+                              testID={`${testID}-today`}
+                            >
+                              {number}
+                            </Underline>
+                          ) : (
+                            number
+                          )}
+                        </View>
+                        <View
+                          style={[styles.dot, dot ? { backgroundColor: faint } : null]}
+                          testID={dot ? `${testID}-dot-${day}` : undefined}
+                        />
+                      </PressableScale>
+                    );
+                  })}
+                </View>
+              ))}
             </View>
           </CapTextScale>
         </Animated.View>
@@ -305,10 +321,11 @@ const styles = StyleSheet.create({
   },
   // `.wk-sw button[disabled]`: no fill, at .45.
   off: { opacity: 0.45 },
-  week: { flexDirection: "row", marginTop: 12 },
+  weekdays: { flexDirection: "row", marginTop: 12 },
   weekday: { flex: 1, textAlign: "center", ...TEXT.caption },
-  grid: { flexDirection: "row", flexWrap: "wrap" },
-  cell: { width: `${100 / 7}%`, height: DATE_POPUP.cell, paddingTop: 4, alignItems: "center", gap: 2 },
+  // A week: seven equal cells under the seven weekdays.
+  week: { flexDirection: "row" },
+  cell: { flex: 1, height: DATE_POPUP.cell, paddingTop: 4, alignItems: "center", gap: 2 },
   circle: {
     width: DATE_POPUP.circle,
     height: DATE_POPUP.circle,

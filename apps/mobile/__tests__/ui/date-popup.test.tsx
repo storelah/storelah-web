@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen, within } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 
 import { DATE_POPUP, DatePopup, dayCellLabel } from "@/ui/DatePopup";
@@ -12,6 +12,30 @@ describe("DatePopup (board v120 round 93, one Pick a day)", () => {
     expect(style("date-popup")).toMatchObject({ width: DATE_POPUP.width, borderRadius: 28 });
     expect(screen.getByText("November 2026")).toHaveStyle({ fontSize: 17, lineHeight: 22 });
     expect(screen.getByRole("header", { name: "November 2026" })).toBeOnTheScreen();
+  });
+
+  it("lays a month out in weeks of exactly 7, Monday to Sunday, never a wrapped share of the width", () => {
+    // Round 93's simulator check: cells of `${100 / 7}%` in a wrapping row added up past the row, so the 7th wrapped and
+    // every week drew 6 days with each date under the wrong weekday.
+    render(<DatePopup value={null} today="2026-12-06" onPick={() => {}} onClose={() => {}} />);
+    const weeks = screen.getAllByTestId(/^date-popup-week-\d$/);
+    // December 2026 starts on a Tuesday and ends on a Thursday: 5 whole weeks.
+    expect(weeks).toHaveLength(5);
+    for (const week of weeks) {
+      expect(week.children).toHaveLength(7);
+      expect(StyleSheet.flatten(week.props.style)).toMatchObject({ flexDirection: "row" });
+      expect(StyleSheet.flatten(week.props.style).flexWrap).toBeUndefined();
+    }
+    // Monday 30 November is a blank; Tuesday 1 to Sunday 6 December fill the rest, so Sunday is the last column, and
+    // Monday 7 starts the next week.
+    const days = (w: number) =>
+      within(weeks[w])
+        .getAllByTestId(/^date-popup-\d{4}-\d{2}-\d{2}$/)
+        .map((d) => d.props.testID);
+    expect(days(0)).toEqual(["01", "02", "03", "04", "05", "06"].map((d) => `date-popup-2026-12-${d}`));
+    expect(days(1)[0]).toBe("date-popup-2026-12-07");
+    expect(days(4)).toEqual(["28", "29", "30", "31"].map((d) => `date-popup-2026-12-${d}`));
+    expect(style("date-popup-2026-12-06").width).toBeUndefined();
   });
 
   it("underlines today's number in 600 and puts the day set on the soft grey disc, no blue", () => {
