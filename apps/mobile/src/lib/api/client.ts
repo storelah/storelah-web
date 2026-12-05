@@ -96,7 +96,7 @@ export const EXAMPLE_ONLY = "This is only an example, so it isn't saved.";
 /** `path` is a `routes.*()` path. JSON in, JSON out; a body-less success resolves to null. */
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   // Round 93: the tour's example rows live on the phone only (features/onboarding), so nothing about one leaves it.
-  if (namesExample(path)) throw new ApiFailure(422, "error", EXAMPLE_ONLY);
+  if (namesExample(path, init.body)) throw new ApiFailure(422, "error", EXAMPLE_ONLY);
   const headers = await authHeaders(init.headers);
   const cookie = headers.has("cookie");
   headers.set("accept", "application/json");

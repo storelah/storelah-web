@@ -67,8 +67,17 @@ export const TOUR_FIX = {
 /** Every example row's id starts so: a request about one is refused on the phone (lib/api/client.ts). */
 export const EXAMPLE_PREFIX = "example-";
 export const isExampleId = (id: string): boolean => id.startsWith(EXAMPLE_PREFIX);
-/** Whether an API path names an example row (`/api/records/example-…`). */
-export const namesExample = (path: string): boolean => path.includes(`/${EXAMPLE_PREFIX}`);
+/** Whether a request names an example row: in its path (`/api/records/example-…`) or its `ids` (a delete's body). */
+export function namesExample(path: string, body?: unknown): boolean {
+  if (path.includes(`/${EXAMPLE_PREFIX}`)) return true;
+  if (typeof body !== "string" || !body.includes(EXAMPLE_PREFIX)) return false;
+  try {
+    const { ids } = JSON.parse(body) as { ids?: unknown };
+    return Array.isArray(ids) && ids.some((id) => typeof id === "string" && isExampleId(id));
+  } catch {
+    return false;
+  }
+}
 
 /**
  * An example row on the phone: the template and table it shows under, the row as a table read gives it, and which of

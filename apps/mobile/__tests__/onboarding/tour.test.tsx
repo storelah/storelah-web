@@ -126,6 +126,12 @@ describe("the script", () => {
     expect(isExampleId("4c1f")).toBe(false);
     expect(namesExample(`/api/records/${EXAMPLE_PREFIX}3`)).toBe(true);
     expect(namesExample("/api/records/4c1f")).toBe(false);
+    // A delete names its rows in its body; a row whose words merely hold the prefix is not one.
+    expect(
+      namesExample("/api/collections/c1/records/delete", JSON.stringify({ ids: ["4c1f", `${EXAMPLE_PREFIX}2`] })),
+    ).toBe(true);
+    expect(namesExample("/api/records/4c1f", JSON.stringify({ data: { what: `${EXAMPLE_PREFIX}site` } }))).toBe(false);
+    expect(namesExample("/api/x", "not json example-")).toBe(false);
   });
 });
 
