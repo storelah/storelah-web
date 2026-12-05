@@ -243,9 +243,11 @@ const FIXTURES: { [K in ContractName]: { request?: RequestOf<K>; query?: QueryOf
       readOnly: false,
       usage: [{ quota: "build", label: "App builds", used: 1, limit: 20, resetsAt: at }],
       aiConsentAt: null,
+      tourSeenAt: null,
     },
   },
   meConsent: { response: { ok: true } },
+  meTour: { response: { ok: true } },
   deleteUser: { request: {}, response: { success: true } },
   apps: { response: { apps: [{ ...app, collections: [collection] }] } },
   app: {
