@@ -1,15 +1,17 @@
 // The first open (round 93, board v120 `onb.js` and `onb.css`; DIRECTION.md 1, PASS2.md C, COPY.md 1): a short guided
-// tour over the REAL Home, once per account (./seen.ts), after sign-in, invite and consent. Five beats, each a card
-// above the dock and a cut-out in the page's scrim round the one thing to try; outside the cut-out the dimmed page
-// takes no touch, inside it the real thing works:
+// tour over the REAL Home, once per account (./seen.ts), after sign-in, invite and consent. An account without Expenses
+// is first offered it, once, in the "Set up Expenses" popup (./ExpensesOffer.tsx; round 93, the founder's 6 Dec), and
+// the tour waits until that is answered and Home is in front again: never under the popup, nor over the setup it opens.
+// Five beats, each a card above the dock and a cut-out in the page's scrim round the one thing to try; outside the
+// cut-out the dimmed page takes no touch, inside it the real thing works:
 //   1 Just say it: the mic. The dock's own listening UI plays the tour's script (./recorder.ts); its example rows land
-//     in Recently added, washed in: "Lunch 12" and the dentist, or the dentist alone while Expenses is its Set up poster
-//     (round 93, 6 Dec: a new account starts with To-do). All said, it moves on.
-//   2 To-do and Expenses are here: both posters, a Set up poster included.
+//     in Recently added, washed in: "Lunch 12" and the dentist, or the dentist alone on a Home without Expenses (Set up
+//     now, then the setup left unfinished). All said, it moves on.
+//   2 To-do and Expenses are here (or "To-do is here" alone): the posters.
 //   3 Not right? Say the fix: a row that came out wrong (6 am). It opens its real preview, whose Edit says the fix and
 //     the row becomes 6 pm. The card sits under the status bar so the row has the middle.
-//   4 Tap an app to see everything: the posters again, To-do's alone beside a Set up poster; a tap opens the real app
-//     page (the card stays, nothing dimmed). A Set up poster never opens setup mid-tour (AppsPage).
+//   4 Tap an app to see everything: the posters again ("Swipe sideways for the next app." only with both); a tap opens
+//     the real app page (the card stays, nothing dimmed).
 //   5 Connect your AI: the profile button. Connect opens Settings › Connected AIs; Later ends on Home.
 // Skip on 1-4. The example rows exist only on the phone while it runs (./store.ts) and go when it ends (Skip, Later,
 // Connect, leaving the app); nothing it does reaches the server but the seen flag at its end.
@@ -42,7 +44,6 @@ import Svg, { Path } from "react-native-svg";
 
 import { CHANGED, markChange } from "@/features/capture/change-wash";
 import { SHELF } from "@/features/home/layout";
-import { needsExpensesSetUp, SET_UP_SLUG } from "@/features/home/set-up";
 import { DOCK_HEIGHT, dockBottom } from "@/features/shell/FloatingTabBar";
 import { useUndo } from "@/features/shell/UndoRing";
 import { useApps } from "@/lib/api/queries/apps";
@@ -57,7 +58,9 @@ import { Text } from "@/ui/Text";
 import { FONTS, useShelfInk, useTheme } from "@/ui/tokens";
 import type { WindowRect } from "@/ui/Menu";
 
+import { ExpensesOffer } from "./ExpensesOffer";
 import {
+  hasExpenses,
   nextLine,
   STEP,
   stepLabel,
@@ -66,9 +69,10 @@ import {
   TOUR_STEPS,
   tourCanStart,
   tourLines,
+  tourStep,
   type ExampleTemplate,
 } from "./script";
-import { markTourSeen, sendTourSeen, tourUnsent, useTourDue } from "./seen";
+import { markSeen, sendSeen, seenUnsent, useSeenDue, type Once } from "./seen";
 import { measureSpots } from "./spots";
 import { endTour, fixRowId, nextBeat, startTour, undoFix, useTour } from "./store";
 
@@ -126,18 +130,32 @@ function holePath(width: number, height: number, x: number, y: number, w: number
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 
-/** Mounted once over the tab screens and the dock (app/(tabs)/_layout.tsx): starts the tour when it is due, and draws it. */
+/**
+ * Mounted once over the tab screens and the dock (app/(tabs)/_layout.tsx): offers Expenses when that is due, then starts
+ * the tour when it is due, and draws them.
+ */
 export function TourHost() {
   const { state, me } = useSession();
   const queryClient = useQueryClient();
-  const due = useTourDue(state === "ready" ? me : undefined);
+  const readyMe = state === "ready" ? me : undefined;
+  const due = useSeenDue("tour", readyMe);
+  const offerDue = useSeenDue("expensesOffer", readyMe);
   const on = useTour((s) => s.on);
   const focused = useHomeStore((s) => s.focused);
   const apps = useApps({ enabled: state === "ready" }).data?.apps;
 
-  // Once Home is in front with To-do on it, the tour starts over it (it never interrupts anything else). Expenses is
-  // beside it then, its poster or its Set up poster (round 93, 6 Dec); an account without To-do is shown it once it has it.
-  const ready = !!apps && tourCanStart(apps);
+  // "Set up Expenses" first, once Home is in front (never while the apps are read or failed): only for an account
+  // without Expenses. Set up now holds the tour back until Home has been left for the setup, so it never starts in the
+  // moment before the setup slides in.
+  const offer = offerDue && !!apps && !hasExpenses(apps);
+  const [opening, setOpening] = useState(false);
+  useEffect(() => {
+    if (!focused) setOpening(false);
+  }, [focused]);
+
+  // Once Home is in front with To-do on it and nothing offered, the tour starts over it (it never interrupts anything
+  // else); an account without To-do is shown it once it has it.
+  const ready = !!apps && tourCanStart(apps) && !offer && !opening;
   // Left mid-way, it isn't seen (round 93, 6 Dec): it starts again from its first beat once the app is back in front,
   // never while it's away.
   const [away, setAway] = useState(AppState.currentState === "background");
@@ -149,17 +167,25 @@ export function TourHost() {
     if (due && !on && focused && ready && !away && apps) startTour({ lines: tourLines(apps) });
   }, [due, on, focused, ready, away, apps]);
 
-  // Seen on this device but not yet on the account (ended offline): sent until it lands, as consent is.
+  // Seen on this device but not yet on the account (just answered, or ended offline): sent until it lands, as consent is.
   const userId = me?.user.id;
-  const unsent = tourUnsent(me) && !on;
+  const tourUnsent = seenUnsent("tour", me) && !on;
+  const offerUnsent = seenUnsent("expensesOffer", me);
   useEffect(() => {
-    if (!unsent || !userId) return;
-    void sendTourSeen(userId).then((ok) => {
-      if (ok) void queryClient.invalidateQueries({ queryKey: qk.me });
-    });
-  }, [unsent, userId, queryClient]);
+    if (!userId) return;
+    const send = (what: Once) =>
+      void sendSeen(what, userId).then((ok) => {
+        if (ok) void queryClient.invalidateQueries({ queryKey: qk.me });
+      });
+    if (tourUnsent) send("tour");
+    if (offerUnsent) send("expensesOffer");
+  }, [tourUnsent, offerUnsent, userId, queryClient]);
 
-  return on && userId ? <TourLayer userId={userId} /> : null;
+  if (!userId) return null;
+  if (on) return <TourLayer userId={userId} />;
+  return offer && focused && !away && !opening ? (
+    <ExpensesOffer userId={userId} onOpenSetup={() => setOpening(true)} />
+  ) : null;
 }
 
 /** How the tour ended: Connect opens Connected AIs; the rest end on Home. Leaving the app ("left") isn't seeing it. */
@@ -201,8 +227,8 @@ function TourLayer({ userId }: { userId: string }) {
   const end = useCallback(
     (how: Ending) => {
       if (how !== "left") {
-        markTourSeen(userId);
-        void sendTourSeen(userId).then((ok) => {
+        markSeen("tour", userId);
+        void sendSeen("tour", userId).then((ok) => {
           if (ok) void queryClient.invalidateQueries({ queryKey: qk.me });
         });
       }
@@ -234,8 +260,8 @@ function TourLayer({ userId }: { userId: string }) {
   }, [end]);
 
   // Each beat opens on Home (from an app page on beat 4) at its top, the shelf at its first poster (the board's onbHome,
-  // onbTop, shelfTo(0)): the Set up poster, which leads the shelf while Expenses isn't set up.
-  const setUp = needsExpensesSetUp(apps);
+  // onbTop, shelfTo(0)).
+  const expenses = !!apps && hasExpenses(apps);
   const posterOf = useCallback(
     (template?: ExampleTemplate) =>
       apps?.find((a) => (template ? a.templateSlug === template : TOUR_APPS.includes(a.templateSlug ?? "")))?.slug,
@@ -244,9 +270,9 @@ function TourLayer({ userId }: { userId: string }) {
   const next = useCallback(() => {
     nextBeat();
     if (!useHomeStore.getState().focused) router.dismissTo(LINKS.home);
-    const first = setUp ? SET_UP_SLUG : posterOf();
+    const first = posterOf();
     if (first) useHomeStore.getState().landOn(first);
-  }, [router, posterOf, setUp]);
+  }, [router, posterOf]);
 
   // A line the mic says lands in its own app: Home comes to its top and the shelf glides to that app's poster, as a
   // capture's does (the board's micSetDown), and its row leads Recently added.
@@ -296,10 +322,8 @@ function TourLayer({ userId }: { userId: string }) {
     if (step === STEP.ai) return { names: ["ai"], round: true, radius: 0 };
     if (step === STEP.fix) return fixId ? { names: [`row:${fixId}`], round: false, radius: 0 } : null;
     const posters = (apps ?? []).filter((a) => TOUR_APPS.includes(a.templateSlug ?? "")).map((a) => `poster:${a.slug}`);
-    // Beat 2 shows the Set up poster beside To-do's; beat 4's tap opens an app, so it points at To-do's alone.
-    const names = setUp && step === STEP.apps ? [SET_UP_SLUG, ...posters] : posters;
-    return names.length ? { names, round: false, radius: SHELF.radius } : null;
-  }, [focused, step, fixId, apps, setUp]);
+    return posters.length ? { names: posters, round: false, radius: SHELF.radius } : null;
+  }, [focused, step, fixId, apps]);
 
   // The cut-out: measured while the beat points at something; a new target once it holds still (a page sliding in,
   // the shelf gliding), then the cut-out glides there; the same target moved (a scroll) is followed at once.
@@ -384,7 +408,7 @@ function TourLayer({ userId }: { userId: string }) {
     [away],
   );
 
-  const st = TOUR_STEPS[step];
+  const st = tourStep(step, expenses);
   const high = step === STEP.fix && focused;
   const cardPlace = high
     ? { top: insets.top + TOUR.top }

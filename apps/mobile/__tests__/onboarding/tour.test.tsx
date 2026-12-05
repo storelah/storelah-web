@@ -1,17 +1,18 @@
 // The first-open tour (round 93, features/onboarding): once per account (an existing account included), its example rows
 // on the phone only and gone when it ends (Skip, Later, Connect, leaving the app), and nothing it does reaching the
-// server but the seen flag at its end.
+// server but the seen flag at its end. Before it, once per account, the "Set up Expenses" popup for an account without
+// Expenses: Set up now opens the setup, Later makes Expenses with EXPENSES_LATER, and the tour comes after.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, renderHook, screen } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 import { AppState, BackHandler } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
+import { EXPENSES_LATER, EXPENSES_V2 } from "@storelah/shared/templates/expenses";
 import { appConfigOf } from "@storelah/shared/templates/spec";
 import { TO_DO_SPEC } from "@storelah/shared/templates/todo";
 
 import { DockOrb, DockOverlay, DockProvider } from "@/features/capture/Dock";
-import { SET_UP_SLUG } from "@/features/home/set-up";
 import { DockVeil } from "@/features/capture/Veil";
 import {
   addedAt,
@@ -25,10 +26,11 @@ import {
   TOUR_FIX,
   tourLines,
   TOUR_SAY,
+  tourStep,
   TOUR_STEPS,
   wordsAt,
 } from "@/features/onboarding/script";
-import { markTourSeen, sendTourSeen, tourDue, tourSeenHere, tourUnsent } from "@/features/onboarding/seen";
+import { markSeen, sendSeen, seenDue, seenHere, seenUnsent } from "@/features/onboarding/seen";
 import { endTour, fixRowId, heard, listen, nextBeat, startTour, useTour, WORD_MS } from "@/features/onboarding/store";
 import * as spots from "@/features/onboarding/spots";
 import { TourHost } from "@/features/onboarding/Tour";
@@ -44,11 +46,17 @@ import { useChangeWash } from "@/features/capture/change-wash";
 import { useUndo } from "@/features/shell/UndoRing";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
+// The popup's Later mints its setup's client key once (as setup/runner.test.tsx stands in for it).
+jest.mock("expo-crypto", () => {
+  let n = 0;
+  return { randomUUID: () => `offer-key-${(n += 1)}` };
+});
 type Me = {
   user: { id: string; name: string; email: string; image: null; role: "user" };
   admitted: boolean;
   readOnly: boolean;
   tourSeenAt?: string | null;
+  expensesOfferedAt?: string | null;
   usage: never[];
 };
 const user = (id: string) => ({ id, name: "Ana", email: `${id}@test.invalid`, image: null, role: "user" as const });
@@ -80,8 +88,10 @@ const APPS = {
     { slug: "todo", name: "To-do", templateSlug: "todo", collections: [] },
   ],
 };
-/** A new account's Home (round 93, 6 Dec): To-do, and Expenses only as its Set up poster. */
+/** A Home without Expenses (round 93, 6 Dec): a new account's, or after Set up now with the setup left unfinished. */
 const TODO_ONLY = { apps: [APPS.apps[1]] };
+/** The "Set up Expenses" popup was answered (POST /api/me/expenses-offer). */
+const OFFERED = "2026-12-06T00:00:00.000Z";
 /** Beat 1's lines with both apps. */
 const BOTH = tourLines(APPS.apps);
 
@@ -151,6 +161,13 @@ describe("the script", () => {
     expect(stepLabel(0)).toBe("Step 1 of 5");
   });
 
+  test("with To-do alone, beat 2 says To-do is here and beat 4 has no next app to swipe to; with both, as above", () => {
+    expect(tourStep(STEP.apps, false).title).toBe("To-do is here");
+    expect(tourStep(STEP.open, false)).toEqual({ title: "Tap an app to see everything", line: "" });
+    expect(tourStep(STEP.mic, false)).toBe(TOUR_STEPS[STEP.mic]);
+    for (let i = 0; i < TOUR_STEPS.length; i++) expect(tourStep(i, true)).toBe(TOUR_STEPS[i]);
+  });
+
   test("words in digits come one at a time; example ids are marked, and a path naming one is too", () => {
     expect(TOUR_SAY.map((s) => s.heard)).toEqual(["Lunch 12", "Call the dentist at 4 pm"]);
     expect(TOUR_FIX.heard).toBe("Make it 6 pm");
@@ -172,32 +189,42 @@ describe("seen once per account", () => {
   const me = (over: Partial<Me> = {}) => ({ ...mockMe, ...over });
 
   test("an existing account (no tourSeenAt) is due once; noted here, it isn't again; another account still is", () => {
-    expect(tourDue(me())).toBe(true);
-    markTourSeen("user-a", new Date("2026-12-06T01:00:00Z"));
-    expect(tourDue(me())).toBe(false);
-    expect(tourSeenHere("user-a")).toBe("2026-12-06T01:00:00.000Z");
+    expect(seenDue("tour", me())).toBe(true);
+    markSeen("tour", "user-a", new Date("2026-12-06T01:00:00Z"));
+    expect(seenDue("tour", me())).toBe(false);
+    expect(seenHere("tour", "user-a")).toBe("2026-12-06T01:00:00.000Z");
     // The first time is kept.
-    markTourSeen("user-a", new Date("2026-12-07T01:00:00Z"));
-    expect(tourSeenHere("user-a")).toBe("2026-12-06T01:00:00.000Z");
-    expect(tourDue(me({ user: user("user-b") }))).toBe(true);
+    markSeen("tour", "user-a", new Date("2026-12-07T01:00:00Z"));
+    expect(seenHere("tour", "user-a")).toBe("2026-12-06T01:00:00.000Z");
+    expect(seenDue("tour", me({ user: user("user-b") }))).toBe(true);
+    // The Expenses offer is its own: still due.
+    expect(seenDue("expensesOffer", me())).toBe(true);
   });
 
   test("seen on the account (another device) or a read-only session: not due", () => {
-    expect(tourDue(me({ tourSeenAt: "2026-12-05T00:00:00.000Z" }))).toBe(false);
-    expect(tourDue(me({ readOnly: true }))).toBe(false);
-    expect(tourDue(undefined)).toBe(false);
+    expect(seenDue("tour", me({ tourSeenAt: "2026-12-05T00:00:00.000Z" }))).toBe(false);
+    expect(seenDue("expensesOffer", me({ tourSeenAt: "2026-12-05T00:00:00.000Z" }))).toBe(true);
+    expect(seenDue("expensesOffer", me({ expensesOfferedAt: OFFERED }))).toBe(false);
+    expect(seenDue("tour", me({ readOnly: true }))).toBe(false);
+    expect(seenDue("expensesOffer", me({ readOnly: true }))).toBe(false);
+    expect(seenDue("tour", undefined)).toBe(false);
   });
 
-  test("seen here but not on the account is sent, once at a time, to POST /api/me/tour", async () => {
-    markTourSeen("user-a");
-    expect(tourUnsent(me())).toBe(true);
-    expect(tourUnsent(me({ tourSeenAt: "2026-12-06T01:00:00.000Z" }))).toBe(false);
-    const [a, b] = [sendTourSeen("user-a"), sendTourSeen("user-a")];
+  test("seen here but not on the account is sent, once at a time, to POST /api/me/tour or /api/me/expenses-offer", async () => {
+    markSeen("tour", "user-a");
+    expect(seenUnsent("tour", me())).toBe(true);
+    expect(seenUnsent("expensesOffer", me())).toBe(false);
+    expect(seenUnsent("tour", me({ tourSeenAt: "2026-12-06T01:00:00.000Z" }))).toBe(false);
+    const [a, b] = [sendSeen("tour", "user-a"), sendSeen("tour", "user-a")];
     expect(a).toBe(b);
     await expect(a).resolves.toBe(true);
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     expect(fetchSpy.mock.calls[0][0]).toMatch(/\/api\/me\/tour$/);
     expect(fetchSpy.mock.calls[0][1]?.method).toBe("POST");
+    markSeen("expensesOffer", "user-a");
+    expect(seenUnsent("expensesOffer", me())).toBe(true);
+    await expect(sendSeen("expensesOffer", "user-a")).resolves.toBe(true);
+    expect(fetchSpy.mock.calls[1][0]).toMatch(/\/api\/me\/expenses-offer$/);
   });
 });
 
@@ -254,7 +281,7 @@ describe("the example rows", () => {
     expect(useTour.getState().rows.find((r) => r.row.id === id)?.row.data.time).toBe("18:00");
   });
 
-  test("with Expenses still a Set up poster, the mic says only To-do's line, and Continue saves only that", () => {
+  test("on a Home without Expenses, the mic says only To-do's line, and Continue saves only that", () => {
     const lines = tourLines(TODO_ONLY.apps);
     expect(lines.map((i) => TOUR_SAY[i].heard)).toEqual(["Call the dentist at 4 pm"]);
     startTour({ lines });
@@ -376,7 +403,8 @@ describe("the tour over Home", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  test("not before Home has To-do, then once it does; Expenses as a Set up poster is enough", () => {
+  test("not before Home has To-do, then once it does; To-do alone is enough once Expenses was offered", () => {
+    mockMe = { ...mockMe, expensesOfferedAt: OFFERED };
     expect(tourCanStart(TODO_ONLY.apps)).toBe(true);
     expect(tourCanStart([APPS.apps[0]])).toBe(false);
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
@@ -415,7 +443,7 @@ describe("the tour over Home", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
     await act(async () => fireEvent.press(screen.getByTestId("tour-skip")));
     expect(useTour.getState()).toMatchObject({ on: false, rows: [] });
-    expect(tourSeenHere("user-a")).not.toBeNull();
+    expect(seenHere("tour", "user-a")).not.toBeNull();
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     expect(fetchSpy.mock.calls[0][0]).toMatch(/\/api\/me\/tour$/);
     act(() => jest.advanceTimersByTime(1000));
@@ -438,7 +466,7 @@ describe("the tour over Home", () => {
     await act(async () => fireEvent.press(screen.getByTestId("tour-connect")));
     expect(useTour.getState()).toMatchObject({ on: false, rows: [] });
     expect(mockRouter.push).toHaveBeenCalledWith("/settings/connected-ais");
-    expect(tourSeenHere("user-b")).not.toBeNull();
+    expect(seenHere("tour", "user-b")).not.toBeNull();
   });
 
   test("beat 1 through the real mic: the card steps aside while it listens, each line glides Home to its app's poster, and both said it moves on", async () => {
@@ -514,7 +542,8 @@ describe("the tour over Home", () => {
     expect(screen.getByTestId("tour-continue")).toBeTruthy();
   });
 
-  test("a new account: To-do's line alone, then the Set up poster with To-do's on beat 2 and To-do's alone on beat 4", async () => {
+  test("To-do alone (Set up now, its setup left): To-do's line, To-do is here round its poster, no swipe line on beat 4", async () => {
+    mockMe = { ...mockMe, expensesOfferedAt: OFFERED };
     const at = { x: 20, y: 200, width: 430, height: 297 };
     const measure = jest.spyOn(spots, "measureSpots").mockImplementation(async () => at);
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
@@ -524,14 +553,15 @@ describe("the tour over Home", () => {
     render(<TourHost />, { wrapper: Wrapper });
     await act(async () => fireEvent.press(screen.getByTestId("tour-continue")));
     expect(useTour.getState().rows.map((r) => r.row.data.what ?? r.row.data.item)).toEqual(["Call the dentist"]);
-    expect(screen.getByTestId("tour-title")).toHaveTextContent("To-do and Expenses are here");
-    // The beat opens at the shelf's first poster: the Set up poster.
-    expect(useHomeStore.getState().glide?.slug).toBe(SET_UP_SLUG);
+    expect(screen.getByTestId("tour-title")).toHaveTextContent("To-do is here");
+    // The beat opens at the shelf's first poster: To-do's.
+    expect(useHomeStore.getState().glide?.slug).toBe("todo");
     await act(async () => jest.advanceTimersByTime(250));
-    expect(measure).toHaveBeenLastCalledWith([SET_UP_SLUG, "poster:todo"]);
+    expect(measure).toHaveBeenLastCalledWith(["poster:todo"]);
     await act(async () => fireEvent.press(screen.getByTestId("tour-continue")));
     await act(async () => fireEvent.press(screen.getByTestId("tour-continue")));
     expect(screen.getByTestId("tour-title")).toHaveTextContent("Tap an app to see everything");
+    expect(screen.queryByTestId("tour-line")).toBeNull();
     await act(async () => jest.advanceTimersByTime(250));
     expect(measure).toHaveBeenLastCalledWith(["poster:todo"]);
     expect(fetchSpy).not.toHaveBeenCalled();
@@ -546,7 +576,7 @@ describe("the tour over Home", () => {
     // Never while it's away; nothing noted here, nothing sent.
     act(() => jest.advanceTimersByTime(1000));
     expect(screen.queryByTestId("tour-card")).toBeNull();
-    expect(tourSeenHere("user-a")).toBeNull();
+    expect(seenHere("tour", "user-a")).toBeNull();
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(mockRouter.dismissTo).not.toHaveBeenCalled();
     await act(async () => appStateHandlers.forEach((h) => h("active")));
@@ -576,7 +606,7 @@ describe("the tour over Home", () => {
       });
       expect(took).toBe(true);
       expect(useTour.getState()).toMatchObject({ on: false, rows: [] });
-      expect(tourSeenHere("user-a")).not.toBeNull();
+      expect(seenHere("tour", "user-a")).not.toBeNull();
       expect(fetchSpy).toHaveBeenCalledTimes(1);
       expect(fetchSpy.mock.calls[0][0]).toMatch(/\/api\/me\/tour$/);
       expect(backHandlers).toHaveLength(0);
@@ -601,13 +631,127 @@ describe("the tour over Home", () => {
       act(() => useDockStore.setState({ phase: "recording" }));
       expect(back()).toBe(false);
       expect(useTour.getState().on).toBe(true);
-      expect(tourSeenHere("user-a")).toBeNull();
+      expect(seenHere("tour", "user-a")).toBeNull();
       act(() => useDockStore.setState({ phase: "idle" }));
       await act(async () => {
         back();
       });
       expect(useTour.getState().on).toBe(false);
-      expect(tourSeenHere("user-a")).not.toBeNull();
+      expect(seenHere("tour", "user-a")).not.toBeNull();
     });
+  });
+});
+
+describe("the Set up Expenses popup", () => {
+  const json = (status: number, body: unknown) =>
+    new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  let setupStatus = 201;
+  /** The server as the popup meets it: Expenses' template, its setup, the apps (with Expenses once made). */
+  const serve = async (url: string) => {
+    if (url.endsWith("/api/templates/personal-finance/setup"))
+      return setupStatus === 201
+        ? json(201, { slug: "expenses", name: "Expenses" })
+        : json(setupStatus, { error: "Something went wrong." });
+    if (url.endsWith("/api/templates/personal-finance"))
+      return json(200, { template: { slug: "personal-finance", spec: EXPENSES_V2 }, warnings: [], yours: null });
+    if (url.endsWith("/api/apps")) return json(200, setupStatus === 201 ? APPS : TODO_ONLY);
+    return json(200, { ok: true });
+  };
+  const calls = (end: string) => fetchSpy.mock.calls.filter(([u]) => u.endsWith(end));
+  const settle = async () => {
+    for (let i = 0; i < 6; i++) await act(async () => jest.advanceTimersByTime(0));
+  };
+  const renderNew = () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    const Wrapper = wrapper(client);
+    act(() => client.setQueryData(qk.apps, TODO_ONLY));
+    return render(<TourHost />, { wrapper: Wrapper });
+  };
+
+  beforeEach(() => {
+    setupStatus = 201;
+    fetchSpy.mockImplementation(serve);
+  });
+  afterEach(() => {
+    fetchSpy.mockImplementation(async () => new Response(JSON.stringify({ ok: true })));
+  });
+
+  test("an account without Expenses is offered it over Home, a modal named by its title, before any tour", async () => {
+    renderNew();
+    await settle();
+    const popup = screen.getByTestId("expenses-offer");
+    expect(popup.props.accessibilityViewIsModal).toBe(true);
+    expect(popup.props.accessibilityLabel).toBe("Set up Expenses");
+    expect(screen.getByText("See what you can spend each day.")).toBeOnTheScreen();
+    expect(screen.getByTestId("expenses-offer-now")).toHaveTextContent("Set up now");
+    expect(screen.getByTestId("expenses-offer-later")).toHaveTextContent("Later");
+    expect(screen.queryByTestId("tour")).toBeNull();
+    expect(useTour.getState().on).toBe(false);
+  });
+
+  test("never for an account with Expenses, nor one already offered it (the tour comes at once)", async () => {
+    const withExpenses = render(<TourHost />, { wrapper: wrapper() });
+    expect(screen.queryByTestId("expenses-offer")).toBeNull();
+    expect(screen.getByTestId("tour-title")).toHaveTextContent("Just say it");
+    withExpenses.unmount();
+    endTour();
+    mockMe = { ...mockMe, user: user("user-b"), expensesOfferedAt: OFFERED };
+    renderNew();
+    expect(screen.queryByTestId("expenses-offer")).toBeNull();
+    expect(useTour.getState().lines).toEqual(tourLines(TODO_ONLY.apps));
+  });
+
+  test("Later makes Expenses through its setup route with EXPENSES_LATER, notes the answer, then the tour plays with both apps", async () => {
+    renderNew();
+    await settle();
+    await act(async () => fireEvent.press(screen.getByTestId("expenses-offer-later")));
+    await settle();
+    const [setup] = calls("/api/templates/personal-finance/setup");
+    expect(setup[1]?.method).toBe("POST");
+    const body = JSON.parse(String(setup[1]?.body));
+    expect(body.answers).toEqual(EXPENSES_LATER);
+    expect(body.clientKey).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
+    expect(seenHere("expensesOffer", "user-a")).not.toBeNull();
+    expect(calls("/api/me/expenses-offer")).toHaveLength(1);
+    expect(screen.queryByTestId("expenses-offer")).toBeNull();
+    expect(screen.getByTestId("tour-title")).toHaveTextContent("Just say it");
+    expect(useTour.getState().lines).toEqual(BOTH);
+  });
+
+  test("Later that fails says why, stays up and unanswered, and tries again with the same key", async () => {
+    setupStatus = 500;
+    renderNew();
+    await settle();
+    await act(async () => fireEvent.press(screen.getByTestId("expenses-offer-later")));
+    await settle();
+    expect(screen.getByTestId("expenses-offer-error")).toBeOnTheScreen();
+    expect(screen.getByTestId("expenses-offer")).toBeOnTheScreen();
+    expect(seenHere("expensesOffer", "user-a")).toBeNull();
+    expect(screen.queryByTestId("tour")).toBeNull();
+    setupStatus = 201;
+    await act(async () => fireEvent.press(screen.getByTestId("expenses-offer-later")));
+    await settle();
+    const [first, again] = calls("/api/templates/personal-finance/setup");
+    expect(JSON.parse(String(again[1]?.body)).clientKey).toBe(JSON.parse(String(first[1]?.body)).clientKey);
+    expect(seenHere("expensesOffer", "user-a")).not.toBeNull();
+  });
+
+  test("Set up now opens Expenses' setup at its first step; the tour waits for Home, then plays To-do's line alone", async () => {
+    renderNew();
+    await settle();
+    await act(async () => fireEvent.press(screen.getByTestId("expenses-offer-now")));
+    expect(mockRouter.push).toHaveBeenCalledWith("/setup/personal-finance/salary");
+    expect(seenHere("expensesOffer", "user-a")).not.toBeNull();
+    expect(calls("/api/templates/personal-finance/setup")).toHaveLength(0);
+    // Home is still in front for a moment as the setup slides in: no tour then, nor while the setup is up.
+    expect(screen.queryByTestId("expenses-offer")).toBeNull();
+    expect(useTour.getState().on).toBe(false);
+    act(() => useHomeStore.setState({ focused: false }));
+    expect(useTour.getState().on).toBe(false);
+    // Left unfinished: Home again with To-do alone, and the popup doesn't come back.
+    act(() => useHomeStore.setState({ focused: true }));
+    expect(screen.queryByTestId("expenses-offer")).toBeNull();
+    expect(useTour.getState().lines).toEqual(tourLines(TODO_ONLY.apps));
+    expect(screen.getByTestId("tour-title")).toHaveTextContent("Just say it");
   });
 });

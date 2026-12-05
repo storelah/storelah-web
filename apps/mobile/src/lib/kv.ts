@@ -20,6 +20,8 @@ type KvSchema = {
    * sign-out, so an account isn't shown it twice here while its server flag is still on its way.
    */
   "storelah:tourSeen": Record<string, string>;
+  /** Who has answered the "Set up Expenses" popup on this device, and when (ISO), by user id: kept as `tourSeen` is. */
+  "storelah:expensesOffered": Record<string, string>;
 };
 
 export type KvKey = keyof KvSchema;
