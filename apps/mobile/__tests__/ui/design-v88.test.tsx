@@ -11,9 +11,9 @@ import { APP_BADGE, AppBadge } from "@/ui/AppBadge";
 import { Icon, iconStroke } from "@/ui/Icon";
 import {
   BLUE_POSTER,
-  DATE_MARK,
   EXPENSES_POSTER,
   FONTS,
+  PICKED_DISC,
   SHELF_DARK,
   SHELF_LIGHT,
   TEXT,
@@ -135,27 +135,7 @@ describe("Home's inks and the date marks", () => {
     expect([SHELF_DARK.surface, SHELF_DARK.surface2]).toEqual(["#1f1f22", "#2c2c30"]);
   });
 
-  it("marks the day in focus on a soft brand disc, a day set aside on the grey or the page", () => {
-    expect(DATE_MARK.light).toEqual({
-      focusBg: "#e8efff",
-      focusInk: "#185aff",
-      focusFont: FONTS.semibold,
-      asideBg: "#ededef",
-      asideOnTint: "#ffffff",
-      asideInk: SHELF_LIGHT.ink,
-      // Board v92: the page's white for the day in focus on a shaded cell (round 68).
-      focusOnTint: "#ffffff",
-    });
-    expect(DATE_MARK.dark).toMatchObject({
-      focusBg: "#16234a",
-      focusInk: "#6b97ff",
-      asideBg: "#2c2c30",
-      asideOnTint: "#121214",
-      asideInk: SHELF_DARK.ink,
-    });
-    expect(contrast(DATE_MARK.light.focusInk, DATE_MARK.light.focusBg)).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(DATE_MARK.dark.focusInk, DATE_MARK.dark.focusBg)).toBeGreaterThanOrEqual(4.5);
-    // The brand's blue on the white disc: 5.3:1.
-    expect(contrast(DATE_MARK.light.focusInk, DATE_MARK.light.focusOnTint)).toBeGreaterThanOrEqual(4.5);
+  it("marks a day picked on a 30 pt grey disc, with no blue (founder, 1 Dec; round 93)", () => {
+    expect(PICKED_DISC).toBe(30);
   });
 });
