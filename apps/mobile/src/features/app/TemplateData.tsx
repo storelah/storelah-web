@@ -320,7 +320,7 @@ function Table({
   const alone = !failed && !reader.isPending && shown.length === 0;
   const empty = (
     <EmptyState
-      title={typed ? noMatchesFor(query) : dataEmpty(bundle.app.config, col)}
+      title={typed ? noMatchesFor(query) : dataEmpty(col)}
       action={typed ? { label: "Clear search", onPress: () => setQuery("") } : undefined}
       place="alone"
       testID={`table-${col.key}-empty`}

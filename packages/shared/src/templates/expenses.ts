@@ -69,7 +69,10 @@ export const PAY_MONTH = {
               b: "sentence",
               id: "say",
               parts: [
-                { text: "This pay month", if: THIS },
+                // Round 93 (founder: "This Dec pay month for example"): named by the month it ends in, as the earlier
+                // ones are; a page read before `short` was sent says it plainly.
+                { text: "This {page.short} pay month", if: { all: [THIS, "$page.short"] } },
+                { text: "This pay month", if: { all: [THIS, { not: "$page.short" }] } },
                 { text: "{page.name}'s pay month", if: PAST },
                 { text: "{page.name}'s pay month is", if: LATER },
                 { text: PM_DATES, chip: "plain", label: PM_DATES_SAID, tap: MOVE_START },
@@ -106,7 +109,8 @@ export const PAY_MONTH = {
                     { label: "Money in", note: "Expected on payday", value: "$page.moneyIn", format: "rm", hiddenUnless: "showIncome", eye: true, if: LATER },
                     { label: "Commitments", note: "Leave on their own dates", value: "$page.commitments", format: "rmShort" },
                     { label: "Spent", note: "In {page.name}", value: "$page.spent", format: "rmShort", if: PAST },
-                    { label: "Spent", note: "So far this pay month", value: "$page.spent", format: "rmShort", if: THIS },
+                    { label: "Spent", note: "So far this {page.short} pay month", value: "$page.spent", format: "rmShort", if: { all: [THIS, "$page.short"] } },
+                    { label: "Spent", note: "So far this pay month", value: "$page.spent", format: "rmShort", if: { all: [THIS, { not: "$page.short" }] } },
                     { label: "Spent", note: "Nothing yet", value: "$page.spent", format: "rmShort", if: LATER },
                     // Board SHEETS.pm (v88, round 75b): with nothing left after commitments, no share to name.
                     { label: "Planned savings", note: "{page.keepPct}% of what's left after commitments", value: "$page.keepAmount", format: "rmShort", if: HAS_SHARE },
@@ -335,7 +339,10 @@ export const CALENDAR = {
                   in: "sheet",
                   today: "Today",
                   empty: "Nothing spent",
-                  nothing: "Nothing due",
+                  // Round 93's empty words (board v120 calDayBody): a day with nothing at all, and one that can't have
+                  // spending, with no commitments on it.
+                  emptyDay: "No spending",
+                  nothing: "No commitments",
                   add: "Add a spend",
                   spentLabel: "Spent",
                   spentRows: { rows: "$read.bought", titleField: "item", subField: "category", valueField: "amount", tap: [{ do: "openRow", row: "$item.id" }] },
@@ -570,7 +577,10 @@ export const EXPENSES_V2: TemplateSpec = {
   // says what was spent today. An older build draws To spend as one row.
   // 12: board v112 (round 87): the salary and money in shown until the eye hides them (`showIncome` defaults to shown).
   // Nothing else changes; an older build reads the same default.
-  revision: 12,
+  // 13: board v120 (round 93): the pay month named by the month it ends in ("This Nov pay month", "So far this Nov pay
+  // month", from the page's `short`), and a calendar day's empty words ("No spending", `emptyDay`; "No commitments"). An
+  // older build says "Nothing spent" for `emptyDay`.
+  revision: 13,
   layout: {
     fixed: true,
     home: { entries: { table: "expenses", title: "item", value: [{ field: "amount" }], day: "date" }, card: EXPENSES_CARD },

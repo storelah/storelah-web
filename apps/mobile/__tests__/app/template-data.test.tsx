@@ -596,7 +596,7 @@ describe("To-do's Data", () => {
     expect(useUndo.getState().offer?.what).toBe("Done");
   });
 
-  test("an empty list says No Work to-dos yet, with nothing to add from it", async () => {
+  test("an empty list says Nothing in Work yet, with nothing to add from it", async () => {
     mockApiFetch.mockImplementation(async () => ({ rows: [], nextCursor: null }));
     render(
       <SafeAreaProvider
@@ -610,18 +610,16 @@ describe("To-do's Data", () => {
         </QueryClientProvider>
       </SafeAreaProvider>,
     );
-    expect(await screen.findByText("No Work to-dos yet")).toBeTruthy();
+    expect(await screen.findByText("Nothing in Work yet")).toBeTruthy();
     expect(screen.queryByTestId("table-work-empty-action")).toBeNull();
   });
 });
 
-// Board v103: an empty table's words come from the role it plays in its app, never from the app's name.
+// Board v120 (round 93): an empty table says one pattern by its own name, a list of to-dos too, never the app's name.
 describe("Data's empty words", () => {
-  it("names a list's to-dos, and any other table by its name", () => {
-    const config = { layout: { lists: ["work"] }, engine: { tables: { spending: "out", moneyIn: "in" } } };
-    expect(dataEmpty(config, { key: "work", label: "Work" })).toBe("No Work to-dos yet");
-    expect(dataEmpty(config, { key: "out", label: "Spending" })).toBe("Nothing in Spending yet");
-    expect(dataEmpty({}, { key: "plan", label: "Plan" })).toBe("Nothing in Plan yet");
+  it("names the table, a list of to-dos as any other", () => {
+    expect(dataEmpty({ label: "Work" })).toBe("Nothing in Work yet");
+    expect(dataEmpty({ label: "Spending" })).toBe("Nothing in Spending yet");
   });
 
   it("says what a search found nothing for", () => {

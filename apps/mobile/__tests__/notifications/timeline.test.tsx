@@ -406,7 +406,7 @@ describe("Today", () => {
     expect(screen.getByTestId("notifications-loading")).toBeOnTheScreen();
   });
 
-  it("says No reminders today with no apps at all, and Nothing coming up with no add, never loading for ever", async () => {
+  it("says No reminders today with no apps at all, and No reminders coming up with no add, never loading for ever", async () => {
     // No apps: Home's lines are never read, so Home's reminders never come (useUpNext stays null).
     mockItems = null;
     show({ apps: [], home: false });
@@ -416,7 +416,7 @@ describe("Today", () => {
     expect(screen.queryByTestId("notifications-loading")).toBeNull();
     expect(screen.queryByTestId("notifications-error")).toBeNull();
     await act(async () => fireEvent.press(tab("up")));
-    expect(await screen.findByText("Nothing coming up")).toBeOnTheScreen();
+    expect(await screen.findByText("No reminders coming up")).toBeOnTheScreen();
     // No app keeps lists of to-dos: nothing to add.
     expect(screen.queryByTestId("notifications-empty-action")).toBeNull();
     expect(calls.some((c) => c.url.includes("/api/home/now"))).toBe(false);
@@ -522,12 +522,12 @@ describe("Coming up", () => {
 
   // Round 88 (founder: "the CTA for the empty placeholder should go because we want to encourage mic use"): no Add a
   // to-do, even with To-do there to add to.
-  it("says Nothing coming up with nothing ahead, with nothing to add from it", async () => {
+  it("says No reminders coming up with nothing ahead, with nothing to add from it", async () => {
     workRows = [];
     mockFacts = { ...FACTS, commitments: [] };
     show();
     await act(async () => fireEvent.press(tab("up")));
-    expect(await screen.findByText("Nothing coming up")).toBeOnTheScreen();
+    expect(await screen.findByText("No reminders coming up")).toBeOnTheScreen();
     expect(screen.queryByTestId("notifications-empty-action")).toBeNull();
     expect(screen.queryByText("Add a to-do")).toBeNull();
   });
