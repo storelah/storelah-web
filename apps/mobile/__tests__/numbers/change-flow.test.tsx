@@ -1,7 +1,7 @@
 // "Change your numbers", on Aina's facts: each change opens from its Settings tile, the wheel moves the tally with no
 // network, each change sends one command, and its save goes back to Settings, or to the Data table that began it.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import type { CommandFacts } from "@storelah/shared/money/commands";
@@ -150,7 +150,7 @@ describe("Fix this row", () => {
     expect(sent()).toMatchObject({ kind: "fixCommitment", id: rent.id, amount: 5050 });
   });
 
-  it("an end date years ahead opens on its own year and stays as it was", async () => {
+  it("an end date years ahead opens the month popup on its own month and stays as it was", async () => {
     const rent = facts.commitments.find((c) => c.what === "Rent")!;
     const far = {
       ...facts,
@@ -159,7 +159,12 @@ describe("Fix this row", () => {
     useNumbersDraft.getState().open(SLUG, { moneyIn: 0, save: 25_400, commits: [] }, ["fix"], rent.id);
     draw(<ChangeScreen slug={SLUG} screen="fix" />, far);
     fireEvent.press(screen.getByTestId("fix-until"));
-    expect(screen.getByText("2035", HIDDEN)).toBeTruthy();
+    expect(screen.getByTestId("fix-until-calendar-month")).toHaveTextContent("June 2035");
+    expect(
+      within(screen.getByTestId("fix-until-calendar-2035-06-30")).getByTestId("fix-until-calendar-picked"),
+    ).toBeTruthy();
+    fireEvent.press(screen.getByTestId("fix-until-calendar-close"));
+    expect(screen.queryByTestId("fix-until-calendar")).toBeNull();
     expect(screen.getByText("30 Jun 2035")).toBeTruthy();
     await act(async () => fireEvent.press(screen.getByTestId("fix-save")));
     expect(sent()).toMatchObject({ kind: "fixCommitment", until: "2035-06-30" });

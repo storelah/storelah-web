@@ -1,7 +1,7 @@
-// What a form's When says and the compact calendar it opens draws (R44 §5, Apple Reminders' Date and Time): "No date",
-// "Tue, 24 Nov" or "Tue, 24 Nov, 8:00 pm", and a month as weeks from Monday. Pure, so it is tested alone.
+// What a form's When says (R44 §5, Apple Reminders' Date and Time): "No date", "Tue, 24 Nov" or "Tue, 24 Nov, 8:00 pm".
+// Its month is the date popup's (ui/DatePopup.tsx, round 93). Pure, so it is tested alone.
 import { WEEKDAYS } from "@storelah/shared/format";
-import { addDays, monthShort, yearOf, type Ymd } from "@storelah/shared/money/ymd";
+import { monthShort, yearOf, type Ymd } from "@storelah/shared/money/ymd";
 
 /** A wall-clock "HH:MM" as "8:00 pm". */
 export function whenTime(time: string): string {
@@ -22,24 +22,4 @@ export function whenWords(date: Ymd | null, time: string | null, today: Ymd): st
   if (!date && !time) return "No date";
   const day = whenDay(date ?? today, today);
   return time ? `${day}, ${whenTime(time)}` : day;
-}
-
-/** The first of `date`'s month. */
-export const monthOf = (date: Ymd): Ymd => `${date.slice(0, 8)}01`;
-
-/** The first of the month `by` months on from `month`'s (back when negative). */
-export function shiftMonth(month: Ymd, by: number): Ymd {
-  const [y, m] = month.split("-").map(Number);
-  const at = new Date(Date.UTC(y, m - 1 + by, 1));
-  return `${at.getUTCFullYear()}-${String(at.getUTCMonth() + 1).padStart(2, "0")}-01`;
-}
-
-/** The weeks of `month`'s month, Monday first: each a row of seven days, null outside the month. */
-export function monthWeeks(month: Ymd): (Ymd | null)[][] {
-  const first = monthOf(month);
-  const lead = (new Date(`${first}T00:00:00Z`).getUTCDay() + 6) % 7;
-  const days: (Ymd | null)[] = Array.from({ length: lead }, () => null);
-  for (let d = first; d.slice(0, 7) === first.slice(0, 7); d = addDays(d, 1)) days.push(d);
-  while (days.length % 7) days.push(null);
-  return Array.from({ length: days.length / 7 }, (_, i) => days.slice(i * 7, i * 7 + 7));
 }

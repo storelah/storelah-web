@@ -1,6 +1,6 @@
 // What a form's When says (R44 §5): "No date", "Tue, 24 Nov" or "Tue, 24 Nov, 8:00 pm", and the month its compact
 // calendar draws, Monday first.
-import { monthOf, monthWeeks, shiftMonth, whenDay, whenTime, whenWords } from "@/features/setup/when";
+import { whenDay, whenTime, whenWords } from "@/features/setup/when";
 
 const TODAY = "2026-11-24";
 
@@ -22,17 +22,4 @@ test("times read on a 12-hour clock", () => {
   expect(whenTime("00:00")).toBe("12:00 am");
   expect(whenTime("12:00")).toBe("12:00 pm");
   expect(whenTime("23:55")).toBe("11:55 pm");
-});
-
-test("the calendar's month: weeks from Monday, empty outside it, and its neighbours", () => {
-  expect(monthOf("2026-11-24")).toBe("2026-11-01");
-  expect(shiftMonth("2026-11-01", 1)).toBe("2026-12-01");
-  expect(shiftMonth("2026-12-01", 1)).toBe("2027-01-01");
-  expect(shiftMonth("2026-01-01", -1)).toBe("2025-12-01");
-  const weeks = monthWeeks("2026-11-24");
-  // 1 November 2026 is a Sunday: six empty days before it, and 30 November a Monday with six after it.
-  expect(weeks).toHaveLength(6);
-  expect(weeks[0]).toEqual([null, null, null, null, null, null, "2026-11-01"]);
-  expect(weeks[5]).toEqual(["2026-11-30", null, null, null, null, null, null]);
-  expect(weeks.flat().filter(Boolean)).toHaveLength(30);
 });

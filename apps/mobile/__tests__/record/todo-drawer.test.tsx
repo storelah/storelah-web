@@ -149,7 +149,7 @@ test("List is one row: its pull-down ticks the list it's in, and a pick closes i
   expect(screen.getByLabelText("Priority, High")).toBeTruthy();
 });
 
-test("Due date opens round 58's plain list: Today, Tomorrow, Another day's drawn month, Time once there's a day, No date", async () => {
+test("Due date opens round 58's plain list: Today, Tomorrow, Another day's month popup, Time once there's a day, No date", async () => {
   const onClose = draw("personal", { kind: "add" });
   fireEvent.press(screen.getByTestId("row-when"));
   expect(screen.getByTestId("row-when-panel")).toBeTruthy();
@@ -162,12 +162,12 @@ test("Due date opens round 58's plain list: Today, Tomorrow, Another day's drawn
     minHeight: 48,
     gap: 12,
   });
-  // Another day opens the drawn month (no native picker); a day picked closes it, ticked with its date.
+  // Another day opens the month popup (round 93, ui/DatePopup.tsx); a day picked closes it, ticked with its date.
   fireEvent.press(screen.getByTestId("row-when-day"));
   expect(screen.getByTestId("row-when-calendar-month")).toHaveTextContent("November 2026");
-  fireEvent.press(screen.getByTestId("row-when-calendar-on"));
+  fireEvent.press(screen.getByTestId("row-when-calendar-later"));
   expect(screen.getByTestId("row-when-calendar-month")).toHaveTextContent("December 2026");
-  fireEvent.press(screen.getByTestId("row-when-calendar-back"));
+  fireEvent.press(screen.getByTestId("row-when-calendar-earlier"));
   fireEvent.press(screen.getByTestId("row-when-calendar-2026-11-24"));
   expect(screen.queryByTestId("row-when-calendar")).toBeNull();
   expect(screen.getByLabelText("Due date, Tue, 24 Nov")).toBeTruthy();

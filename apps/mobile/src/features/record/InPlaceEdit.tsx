@@ -2,7 +2,7 @@
 // never a labelled form: the same layout as the preview, its top row the app's badge alone. The title (and a spend's
 // amount after its currency) and the note are typed straight into their places, each washed in the soft grey; the
 // badges open their choices: the due date the Due date panel under them (Drawer.tsx WhenPanel), a list or a choice
-// (List, Priority, Category) a small menu with a tick (ui/Menu.tsx PickMenu), a spend's day the drawn month. Then "View
+// (List, Priority, Category) a small menu with a tick (ui/Menu.tsx PickMenu), a spend's day the month popup. Then "View
 // info" and a red Delete, just above the foot, where the preview's two buttons now read Cancel and Done (round 81:
 // HIG's Cancel leading, Done trailing, so the button tapped becomes Done where it was). Done is off while a rule breaks, the
 // rule's words under the badges once something is changed; Cancel goes back to the preview with nothing changed. The
@@ -17,13 +17,14 @@ import type { TableField } from "@storelah/shared/templates/data-view";
 import type { TableView } from "@storelah/shared/templates/spec";
 
 import { dayWord } from "@/features/home/today";
-import { MonthCalendar, WhenPanel } from "@/features/setup/Drawer";
+import { WhenPanel } from "@/features/setup/Drawer";
 import { whenWords } from "@/features/setup/when";
 import { useCurrency } from "@/lib/currency";
 import type { TableRow } from "@/lib/api/queries/rows";
 import type { Collection } from "@/renderer/views";
 import { TickGlyph } from "@/renderer/tree/icons";
 import { Button } from "@/ui/Button";
+import { DatePopup } from "@/ui/DatePopup";
 import { useFloatCard } from "@/ui/FloatCard";
 import { PickMenu, type PickOption, type WindowRect } from "@/ui/Menu";
 import { Text } from "@/ui/Text";
@@ -56,7 +57,7 @@ export const IN_PLACE = {
 /** How long a menu waits for the keyboard to go before it measures its badge anyway. */
 const KEYBOARD_GONE_MS = 400;
 
-/** What a badge opens under the badges: the Due date panel, or a day's month (by its field). */
+/** What a badge opens: the Due date panel under the badges, or a day's month popup (by its field). */
 type Panel = { kind: "when" } | { kind: "day"; field: string } | null;
 
 /** The badge's down triangle, turned up while what it opens is open. */
@@ -427,13 +428,14 @@ export function InPlaceEdit({
         />
       ) : null}
       {panel?.kind === "day" ? (
-        <MonthCalendar
-          value={values[panel.field] || today}
+        <DatePopup
+          value={values[panel.field] || null}
           today={today}
           onPick={(day) => {
             change(panel.field, day);
             setPanel(null);
           }}
+          onClose={() => setPanel(null)}
           testID={`row-${panel.field}-calendar`}
         />
       ) : null}
