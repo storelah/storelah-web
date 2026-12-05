@@ -533,6 +533,14 @@ describe("app page frame", () => {
       expect(screen.queryByTestId("app-skeleton")).toBeNull();
     });
 
+    it("gives way to the banner when the app is not there: no bars, no switch", async () => {
+      respond(404, { error: "not found" });
+      show(listed);
+      await screen.findByTestId("app-missing", {}, OVERVIEW_WAIT);
+      expect(screen.queryByTestId("app-skeleton")).toBeNull();
+      expect(screen.queryByTestId("app-view-switch")).toBeNull();
+    });
+
     it("has no shape for an app that is not a template's: the loading placeholder, as before", () => {
       respond(200, bundle());
       mockParams = { slug: "gym" };

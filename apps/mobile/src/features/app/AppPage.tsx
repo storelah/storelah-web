@@ -327,15 +327,16 @@ export function AppPage({
   // the cards start right under the bar.
   // A page with a skeleton of its own shape shows that in place of the loading placeholder.
   const placeholder = isPending && !kind;
-  const hasTop = state === "readOnly" || placeholder || (!!error && !bundle);
-  // A template's switch is real at once (round 93); another app's waits for its bundle.
-  const pageHead = fixed ? (
+  const failed = !!error && !bundle;
+  const hasTop = state === "readOnly" || placeholder || failed;
+  // A template's switch is real at once (round 93); another app's waits for its bundle. A page that failed has neither.
+  const pageHead = failed ? null : fixed ? (
     <TemplatePageHead view={view} onView={onView} />
   ) : bundle ? (
     <Segmented options={SWITCH} value={view as "overview" | "data"} onChange={onView} testID="app-view-switch" />
   ) : null;
   // The bars, under the switch, while the page's data is on its way; none once it has failed (the banner says so).
-  const bars = skeleton.on && kind && !(error && !bundle) ? <SkeletonPage kind={kind} testID="app-skeleton" /> : null;
+  const bars = skeleton.on && kind && !failed ? <SkeletonPage kind={kind} testID="app-skeleton" /> : null;
   // Back goes Home (board round 50: "keeping the back button to go home immediately too").
   const onBack = useCallback(() => (router.canGoBack() ? router.back() : router.navigate("/apps" as Href)), [router]);
   const toPage = useCallback((to: string, dir: PageDir | null) => onPage?.(to, dir), [onPage]);
@@ -403,7 +404,7 @@ export function AppPage({
       <ReadOnlyNotice />
       {placeholder ? <Loading /> : null}
       {/* A failed background refetch keeps the page it already has; only a page with nothing to show says so. */}
-      {error && !bundle ? (
+      {failed ? (
         error instanceof ApiFailure && error.status === 404 ? (
           <Banner
             tone="warn"
