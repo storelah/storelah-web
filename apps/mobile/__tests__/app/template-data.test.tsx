@@ -34,7 +34,12 @@ jest.mock("@/lib/api/client", () => {
   };
 });
 const mockPush = jest.fn();
-jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush, back: jest.fn() }) }));
+// On the app's own page: a preview's Expand edits in place (round 93, features/record/expand.ts).
+const mockPath = { current: "/apps/expenses" };
+jest.mock("expo-router", () => ({
+  useRouter: () => ({ push: mockPush, back: jest.fn() }),
+  usePathname: () => mockPath.current,
+}));
 /** Data's "+" and pencil, and a locked row's "Change in Settings": the app's Settings, from a table. */
 const mockSettings = jest.fn();
 
@@ -382,7 +387,7 @@ describe("Drawers", () => {
     fireEvent.press(await screen.findByTestId("table-income-row-2"));
     // Its preview first (`poc.html` v70 entry-view), its amount with its sign; Edit turns the card into itself, editable.
     expect(await screen.findByTestId("row-preview-amount")).toHaveTextContent("−RM 200.00");
-    fireEvent.press(screen.getByTestId("row-preview-edit"));
+    fireEvent.press(screen.getByTestId("row-preview-expand"));
     expect(await screen.findByLabelText(/^Edit additional income/)).toBeTruthy();
     // Board v103 ipEntry: "−RM" then the digits, typed where they stand.
     expect(screen.getByText("−RM")).toBeTruthy();
@@ -475,10 +480,26 @@ describe("Drawers", () => {
     expect(mockSettings).toHaveBeenCalledWith("plan");
   });
 
+  it("a preview's Expand away from the app opens Data on its table, with its form open (round 93)", async () => {
+    // Opened as if elsewhere (Notifications): Expand says where it goes, closes the card and opens the app there.
+    mockPath.current = "/notifications";
+    try {
+      draw(<Page />);
+      fireEvent.press(await screen.findByTestId("table-expenses-row-1"));
+      const expand = await screen.findByRole("button", { name: "Open in Expenses" });
+      await act(async () => fireEvent.press(expand));
+      expect(mockPush).toHaveBeenCalledWith("/apps/expenses?view=data&table=expenses&from=notifications");
+      // Data, on that table, takes the row and opens its form at once.
+      expect(await screen.findByLabelText(/^Edit spend/)).toBeTruthy();
+    } finally {
+      mockPath.current = "/apps/expenses";
+    }
+  });
+
   it("deleting a typed row offers the undo ring", async () => {
     draw(<Page />);
     fireEvent.press(await screen.findByTestId("table-expenses-row-1"));
-    fireEvent.press(await screen.findByTestId("row-preview-edit"));
+    fireEvent.press(await screen.findByTestId("row-preview-expand"));
     expect(await screen.findByLabelText(/^Edit spend/)).toBeTruthy();
     await act(async () => fireEvent.press(screen.getByTestId("row-delete")));
     expect(post("/records/delete")).toEqual({ ids: ["s1"] });
@@ -547,7 +568,8 @@ describe("To-do's Data", () => {
     expect(screen.getByText("15 November, 9 pm", HIDDEN)).toBeTruthy();
     // Open ones first; only the done one has its tick, and nothing says "Yes".
     expect(screen.getByLabelText("Plan the week, Priority Low, Due date 15 November, 9 pm")).toBeTruthy();
-    expect(screen.getByLabelText("Fix the login bug, Priority Normal, Due date 16 November")).toBeTruthy();
+    // Round 93: Normal priority has no label, in its cell or in what VoiceOver hears.
+    expect(screen.getByLabelText("Fix the login bug, Due date 16 November")).toBeTruthy();
     expect(screen.getByLabelText("Investor call, Priority High, Due date 12 November, 11 am, Done Yes")).toBeTruthy();
     expect(screen.getByText("Priority", HIDDEN)).toBeTruthy();
     expect(screen.queryByText("Yes", HIDDEN)).toBeNull();

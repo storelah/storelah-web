@@ -5,9 +5,12 @@
 //
 // A typed row of a table with a `data.view` opens as its preview first (`poc.html` v70 viewSheet, RowPreview), the same
 // in every template. The preview floats (round 46b): a card grown out of the row that was tapped (DrawerShell `card`,
-// ui/FloatCard.tsx). Edit turns that card into its form in place (board v110, rounds 47, 48, 58 and 81), its foot's two
-// buttons then Cancel and Done, and either comes back to the preview; the dimmed background closes the preview, never
-// the form being edited. A to-do's tick on the preview ticks it. A row the app added and a locked row stay drawers.
+// ui/FloatCard.tsx). Its Expand (round 93, ./expand.ts) turns that card into its form in place on the row's own app
+// page (board v110, rounds 47, 48, 58 and 81), its foot's two buttons then Cancel and Done, and either comes back to
+// the preview; elsewhere it opens the row in its app with that form open. The dimmed background closes the preview,
+// never the form being edited. A to-do's tick on the preview ticks it. A row the app added and a locked row stay
+// drawers. Round 93 (one behaviour for one job): every change made here ends in the undo ring, as a voice change does:
+// a tick on the preview says "Done", a hand edit saved from the form "Changed", each with Undo.
 import { useRouter } from "expo-router";
 import { useMemo, useState, type ComponentProps } from "react";
 import { StyleSheet, View } from "react-native";
@@ -33,7 +36,7 @@ import {
 
 import { ChangeByVoiceLayer, useRecordingChange } from "@/features/capture/ChangeByVoice";
 import { usePreviewAside } from "@/features/capture/UpgradeSheet";
-import { previewWash, useChangeMark } from "@/features/capture/change-wash";
+import { CHANGED, previewWash, useChangeMark } from "@/features/capture/change-wash";
 import { FlowToast, useFlowToast } from "@/features/numbers/FlowToast";
 import {
   AmountField,
@@ -67,12 +70,18 @@ import { EASE_OUT, KEEP_UNDER_REDUCE_MOTION } from "@/ui/motion";
 import { ShimmerBar, useShimmer } from "@/ui/SkeletonCard";
 import { useUpNextInk } from "@/ui/tokens";
 
+import { useExpand } from "./expand";
 import { InPlaceEdit, loggedKeys } from "./InPlaceEdit";
 import { rowView, type ViewLine } from "./preview";
 import { PreviewSkeleton, RowPreview } from "./RowPreview";
 
-/** The add form, with `preset` values set (a To-do day sheet's date), or a row by its id. */
-export type DrawerTarget = { kind: "add"; preset?: Readonly<Record<string, string>> } | { kind: "row"; id: string };
+/**
+ * The add form, with `preset` values set (a To-do day sheet's date), or a row by its id; `edit`, a preview's Expand from
+ * elsewhere: the row's form open at once (round 93).
+ */
+export type DrawerTarget =
+  | { kind: "add"; preset?: Readonly<Record<string, string>> }
+  | { kind: "row"; id: string; edit?: boolean };
 
 type Frozen = { engine?: TemplateEngine; setup?: TemplateSetup };
 
@@ -188,6 +197,7 @@ export function RowDrawer({
         col={col}
         tables={tables}
         id={target.id}
+        edit={!!target.edit}
         today={bundle.today}
         facts={facts}
         canEdit={canEdit}
@@ -251,25 +261,38 @@ export function NotLoaded({ onRetry }: { onRetry: () => void }) {
 
 /**
  * A to-do's tick on its preview, written as the app's other ticks are (flagRule, donePatch, intent "tick"), so it shows
- * at once wherever the to-do is drawn; `onDone` hears it, and a refusal putting it back.
+ * at once wherever the to-do is drawn; `onDone` hears it, and a refusal putting it back. Ticked, the undo ring offers to
+ * take "Done" back, as a list's tick does (round 93, board `tdv-undo`); a tick refused withdraws it.
  */
 function useToggleDone(col: Collection, field: string | undefined, onDone?: OnDone) {
   const { mutateAsync } = useUpdateRecord();
   const say = useFlowToast((s) => s.say);
+  const offerUndo = useUndo((s) => s.offerUndo);
+  const withdraw = useUndo((s) => s.withdraw);
   return (row: TableRow) => {
     const rule = field ? flagRule({ doneField: field }) : null;
     if (!rule || !field) return;
+    const write = (done: boolean) => {
+      const data = done ? donePatch(rule) : undonePatch(rule);
+      onDone?.(row.id, done);
+      return mutateAsync({ id: row.id, collectionId: col.id, data, item: flagItem(rule, data), intent: "tick" }).catch(
+        (e: unknown) => {
+          onDone?.(row.id, !done);
+          haptic.error();
+          say(failureText(e));
+          throw e;
+        },
+      );
+    };
     const done = !isYes(row.data[field]);
-    const data = done ? donePatch(rule) : undonePatch(rule);
     haptic.selection();
-    onDone?.(row.id, done);
-    mutateAsync({ id: row.id, collectionId: col.id, data, item: flagItem(rule, data), intent: "tick" }).catch(
-      (e: unknown) => {
-        onDone?.(row.id, !done);
-        haptic.error();
-        say(failureText(e));
-      },
-    );
+    if (!done) {
+      write(false).catch(() => {});
+      return;
+    }
+    const undo = () => void write(false).catch(() => {});
+    write(true).catch(() => withdraw(undo));
+    offerUndo("Done", undo);
   };
 }
 
@@ -302,6 +325,7 @@ function RowSheet({
   col: first,
   tables,
   id,
+  edit: editAtOnce,
   today,
   facts,
   canEdit,
@@ -321,6 +345,8 @@ function RowSheet({
   col: Collection;
   tables: Record<string, TableData>;
   id: string;
+  /** Its form open at once: a preview's Expand from elsewhere opened it here (./expand.ts). */
+  edit: boolean;
   today: Ymd;
   facts: CommandFacts | null;
   canEdit: boolean;
@@ -345,7 +371,7 @@ function RowSheet({
   const row = found ?? opened;
   const [different, setDifferent] = useState(false);
   // The preview swaps in its form in place, and remembers "View info" while the sheet is open.
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(editAtOnce && canEdit);
   // Once the card has turned into its form, coming back to the preview fades it in too.
   const [turned, setTurned] = useState(false);
   const edit = (on: boolean) => {
@@ -363,6 +389,7 @@ function RowSheet({
   const view = locked ? undefined : data.view;
   const tick = useToggleDone(col, view?.tick, onDone);
   const now = useNowAt(today);
+  const expand = useExpand({ slug, table: col.key, id, app, edit: () => edit(true), close: onClose });
   // Until the row is found it says why it can't open yet: a card opens an entry its table's pages may not hold yet. A
   // locked row also waits for the app's numbers.
   if (!row || (locked && !facts)) {
@@ -500,7 +527,7 @@ function RowSheet({
             more={more}
             onMore={() => setMore(!more)}
             onClose={onClose}
-            onEdit={canEdit ? () => edit(true) : undefined}
+            expand={canEdit ? { label: expand.label, onPress: expand.go } : undefined}
             onTick={canEdit && view.tick ? () => tick(row) : undefined}
             voice={canEdit && col.key !== config?.engine?.tables.moneyIn ? row.id : undefined}
             wash={wash}
@@ -653,6 +680,7 @@ export function useEntryForm({
   const add = data.add!;
   const when = whenOf(data);
   const say = useFlowToast((s) => s.say);
+  const offerUndo = useUndo((s) => s.offerUndo);
   const create = useAddRecord();
   const update = useUpdateRecord();
   const now = useNowAt(today);
@@ -757,6 +785,17 @@ export function useEntryForm({
         const to = target.id === col.id ? undefined : target.id;
         await update.mutateAsync({ id: row.id, collectionId: col.id, data: body, to });
         tintRows([row.id]);
+        // Round 93: a hand edit is undone as a voice change is: "Changed" with Undo, sending what it held back (the
+        // whole row to the list it came from, when it moved).
+        const before = to ? { ...row.data } : Object.fromEntries(Object.keys(body).map((k) => [k, row.data[k] ?? null]));
+        offerUndo(CHANGED, () => {
+          update
+            .mutateAsync({ id: row.id, collectionId: target.id, data: before, ...(to ? { to: col.id } : null) })
+            .catch((e: unknown) => {
+              haptic.error();
+              say(failureText(e));
+            });
+        });
       } else {
         const made = await create.mutateAsync({ collectionId: target.id, data: body });
         tintRows([made.id]);
@@ -765,7 +804,9 @@ export function useEntryForm({
       if (onBack) onBack(row && target.id !== col.id ? { to: target, data: body } : undefined);
       else onClose();
       if (!row) onAdded?.(target.key);
-      say(earlier ? `Saved. Counts in ${earlier}` : row && (lists || !dated) ? "Saved" : `Saved to ${target.label}`);
+      // An edit's ring speaks for it; only where it now counts is still said.
+      if (earlier) say(`Saved. Counts in ${earlier}`);
+      else if (!row) say(`Saved to ${target.label}`);
     } catch (e) {
       haptic.error();
       setProblem({ field: "", text: failureText(e) });

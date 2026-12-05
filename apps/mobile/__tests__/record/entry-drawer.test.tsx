@@ -21,7 +21,11 @@ import { EXPENSES_V2 } from "../../../../packages/shared/test/expenses-v2";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 jest.mock("@/lib/auth/session", () => ({ useSession: () => ({ state: "ready" }) }));
-jest.mock("expo-router", () => ({ useRouter: () => ({ push: jest.fn(), back: jest.fn() }) }));
+// On the app's own page: a preview's Expand edits in place (round 93, features/record/expand.ts).
+jest.mock("expo-router", () => ({
+  useRouter: () => ({ push: jest.fn(), back: jest.fn() }),
+  usePathname: () => "/apps/expenses",
+}));
 jest.mock("@/lib/now", () => ({ useNow: () => "2026-11-15T09:41" }));
 const mockApiFetch = jest.fn();
 jest.mock("@/lib/api/client", () => ({
@@ -127,7 +131,7 @@ test("an entry a page read already holds opens at once as its preview, with noth
   // A time she can't change, relative to now (R44 §3): more than six days ago, its date and time.
   expect(screen.getByText("Last edited: 5 Nov, 12:00 pm")).toBeTruthy();
   // Edit turns the card into its form, its badge read as what it is now, Cancel and Done at its foot.
-  fireEvent.press(screen.getByTestId("row-preview-edit"));
+  fireEvent.press(screen.getByTestId("row-preview-expand"));
   expect(screen.getByLabelText(/^Edit spend/)).toBeTruthy();
   expect(screen.getByDisplayValue("Roti")).toBeTruthy();
   expect(reads()).toEqual([]);
@@ -143,7 +147,7 @@ test("a spend's Note reads as plain words under its name, with no label, and is 
   });
   expect(screen.queryByText("Note")).toBeNull();
   // Edited in place (board v103): no labels; the note in its own place, under the title and the amount.
-  fireEvent.press(screen.getByTestId("row-preview-edit"));
+  fireEvent.press(screen.getByTestId("row-preview-expand"));
   expect(screen.queryByText(/^(What|Amount|Note|Category)$/, { includeHiddenElements: true })).toBeNull();
   expect(screen.getByTestId("row-item").props.value).toBe("Chicken rice");
   expect(screen.getByTestId("row-amount").props.value).toBe("32.00");
@@ -176,7 +180,7 @@ test("money in previews its day as a badge, as a spend's, then who added it and 
   fireEvent.press(screen.getByText("View info"));
   expect(screen.getByText("Added by: You")).toBeTruthy();
   expect(screen.queryByText(/Saved in/)).toBeNull();
-  fireEvent.press(screen.getByTestId("row-preview-edit"));
+  fireEvent.press(screen.getByTestId("row-preview-expand"));
   expect(screen.getByLabelText(/^Edit additional income/)).toBeTruthy();
 });
 
@@ -194,7 +198,7 @@ test("an entry the server has none of says it's gone", async () => {
 test("a spend with no category opens Edit with none and saves none, never the new spend's Food", async () => {
   const bare = spend("e1", "Roti");
   draw("e1", "expenses", { ...bare, data: { item: "Roti", amount: 32, date: "2026-11-05" } });
-  fireEvent.press(screen.getByTestId("row-preview-edit"));
+  fireEvent.press(screen.getByTestId("row-preview-expand"));
   // Category's column says nothing of an empty value (To-do's Priority reads Normal; a spend's category reads none).
   expect(screen.getByTestId("row-category").props.accessibilityLabel).toBe("Category, None");
   expect(within(screen.getByTestId("row-category")).queryByText("Food")).toBeNull();
@@ -211,7 +215,7 @@ test("a spend with no category opens Edit with none and saves none, never the ne
 
 test("Edit spend's Category is its badge: its menu ticks Food, and the pick is what's saved", async () => {
   draw("e1");
-  fireEvent.press(screen.getByTestId("row-preview-edit"));
+  fireEvent.press(screen.getByTestId("row-preview-expand"));
   expect(screen.getByLabelText("Category, Food")).toBeTruthy();
   // The badge holds only the value (board v103 `.dd-row` in `.sv-ip`), then the day's badge.
   expect(within(screen.getByTestId("row-category")).getByText("Food")).toBeTruthy();

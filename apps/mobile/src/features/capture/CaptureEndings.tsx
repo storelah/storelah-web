@@ -38,13 +38,10 @@ import { LINKS } from "@/lib/links";
 import { haptic } from "@/ui/haptics";
 import { LookProvider, lookOf } from "@/ui/tokens";
 
-import { markChange } from "./change-wash";
+import { CHANGED, markChange } from "./change-wash";
 import { dismissCard } from "./JobCardStack";
 import type { CaptureCard } from "./queue";
 import { WhereSheet } from "./WhereSheet";
-
-/** What a voice change says as it lands (board svApply). */
-export const CHANGED = "Changed";
 
 /** Cards whose ending was acted on (by key), so a card drawn again never opens its sheet twice. */
 const acted = new Set<string>();

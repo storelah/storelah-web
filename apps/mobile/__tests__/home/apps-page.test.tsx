@@ -46,6 +46,7 @@ const mockPush = jest.fn();
 const mockNavigate = jest.fn();
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: mockPush, navigate: mockNavigate }),
+  usePathname: () => "/apps",
   // The posters register where a capture lands while Home is focused (BinTarget).
   useFocusEffect: function useFocusEffect(effect: () => void | (() => void)) {
     const { useEffect } = jest.requireActual<typeof import("react")>("react");

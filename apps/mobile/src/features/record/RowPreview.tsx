@@ -3,11 +3,13 @@
 // row is what it is and the way out: the app's badge (ui/AppBadge) on the leading side, Close on the trailing side; it
 // stays put while the rest scrolls. Then the values, never as label and value: the title (a to-do's tick before it, an
 // entry's amount on its right), the plain lines (a note), the badges ("Food", a spend's day "Today"; "Due today, 8 pm",
-// a late one red), and "View info" on the right under them, folding the rest, each "Label: words" ("Last edited: 5 hr
-// ago"); the sheet remembers it while it's open. At the card's foot, in thumb reach, Edit by voice and Edit, two equal
-// grey buttons (ui/Button.tsx `soft`); a row that can't be changed here has no foot. It's drawn in a floating card
-// (round 46b, ui/FloatCard.tsx), inside the row's DrawerShell, so Edit turns the same card into its form
-// (./InPlaceEdit.tsx). While the row is on its way, PreviewSkeleton holds its shape. Ticking pops the tick (0.7 →
+// a late one red), and "View info" on the right under them, quiet (round 92), folding the rest, each "Label: words"
+// ("Last edited: 5 hr ago"); the sheet remembers it while it's open. At the card's foot, in thumb reach, one round pill
+// on the leading side, the mic and "Edit" (Edit by voice, round 92); a row that can't be changed here has no foot. Round
+// 93 (founder: "expand ... opens that item where it lives, with its manual editor"): Expand, beside Close in its grey,
+// is the way to edit by hand: on the item's own app page it turns the same card into its form (./InPlaceEdit.tsx),
+// elsewhere it opens the item in its app with that form open (./expand.ts). It's drawn in a floating card (round 46b,
+// ui/FloatCard.tsx), inside the row's DrawerShell. While the row is on its way, PreviewSkeleton holds its shape. Ticking pops the tick (0.7 →
 // 1.15 → 1 over 260 ms, none under Reduce Motion); "View info" turns its chevron and eases the rest in from 6 pt above
 // over 200 ms (Reanimated skips it under Reduce Motion, so the rest just appears).
 import { useEffect, useRef, type ReactNode } from "react";
@@ -26,9 +28,8 @@ import { mixHex } from "@storelah/shared/theme/chart";
 
 import { ChangeByVoice } from "@/features/capture/ChangeByVoice";
 import { WashFill, Washed, type PreviewWash } from "@/features/capture/change-wash";
-import { CloseGlyph, ChevronDownGlyph, PencilGlyph, TickGlyph } from "@/renderer/tree/icons";
+import { CloseGlyph, ChevronDownGlyph, ExpandGlyph, TickGlyph } from "@/renderer/tree/icons";
 import { AppBadge } from "@/ui/AppBadge";
-import { Button } from "@/ui/Button";
 import { useFloatCard } from "@/ui/FloatCard";
 import { EASE_OUT } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
@@ -55,15 +56,20 @@ const MORE_IN = new Keyframe({
   100: { opacity: 1, transform: [{ translateY: 0 }], easing: EASE_OUT },
 }).duration(TURN_MS);
 
+/** A preview's Expand: what VoiceOver calls it ("Open in To-do"; "Edit" on its own page) and what it does. */
+export type PreviewExpand = { label: string; onPress: () => void };
+
 /**
  * The card's top row (`.sv81 .sv-top`), 16 from its top and outside its scroll, so it stays in view: the app's badge,
- * then Close (an xmark on a 32 pt soft grey square, 44 to the finger). Editing, the badge alone, in a row still Close's
- * 32 high, so nothing moves (round 48: "Edit keeps the preview exactly as it is").
+ * then Expand (round 93, Lucide's maximize-2) 12 left of Close, each a glyph on a 32 pt soft grey square, 44 to the
+ * finger. Editing, the badge alone, in a row still Close's 32 high, so nothing moves (round 48: "Edit keeps the preview
+ * exactly as it is").
  */
 export function PreviewTop({
   app,
   templateSlug,
   heading,
+  expand,
   onClose,
   testID,
 }: {
@@ -75,6 +81,7 @@ export function PreviewTop({
    * preview's badge reads as the app's name. Either way the card's heading, as the band's name was.
    */
   heading?: string;
+  expand?: PreviewExpand;
   onClose?: () => void;
   testID: string;
 }) {
@@ -84,22 +91,35 @@ export function PreviewTop({
       <View accessible accessibilityRole="header" accessibilityLabel={heading ?? app} testID={`${testID}-app`}>
         <AppBadge name={app} templateSlug={templateSlug} />
       </View>
-      {onClose ? (
-        <PressableScale
-          onPress={onClose}
-          accessibilityRole="button"
-          accessibilityLabel="Close"
-          style={[styles.close, themed.surface]}
-          testID={`${testID}-close`}
-        >
-          <CloseGlyph size={PREVIEW_CARD.close.glyph} color={themed.ink2.color} />
-        </PressableScale>
-      ) : null}
+      <View style={styles.topEnd}>
+        {expand ? (
+          <PressableScale
+            onPress={expand.onPress}
+            accessibilityRole="button"
+            accessibilityLabel={expand.label}
+            style={[styles.close, themed.surface]}
+            testID={`${testID}-expand`}
+          >
+            <ExpandGlyph size={PREVIEW_CARD.close.glyph} color={themed.ink2.color} />
+          </PressableScale>
+        ) : null}
+        {onClose ? (
+          <PressableScale
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel="Close"
+            style={[styles.close, themed.surface]}
+            testID={`${testID}-close`}
+          >
+            <CloseGlyph size={PREVIEW_CARD.close.glyph} color={themed.ink2.color} />
+          </PressableScale>
+        ) : null}
+      </View>
     </View>
   );
 }
 
-/** The card's foot (`.sv81 .sv-foot`): its two buttons side by side, 8 apart, under the scroll. */
+/** The card's foot (`.sv81 .sv-foot`): its buttons side by side, 8 apart, under the scroll, from the leading side. */
 export function PreviewFoot({ children }: { children: ReactNode }) {
   return <View style={styles.foot}>{children}</View>;
 }
@@ -169,7 +189,10 @@ function Badge({ line, wash }: { line: ViewLine; wash?: PreviewWash }) {
   );
 }
 
-/** "View info" and its chevron (board v110, round 83), "Hide info" with it turned up while the rest shows. */
+/**
+ * "View info" and its chevron (board v110, round 83), "Hide info" with it turned up while the rest shows; quiet since
+ * round 92 (13/18 Regular in ink-3, the chevron 14, 2 apart).
+ */
 export function MoreButton({ open, onPress, testID }: { open: boolean; onPress: () => void; testID: string }) {
   const still = useReducedMotion();
   const turn = useSharedValue(open ? 1 : 0);
@@ -186,9 +209,9 @@ export function MoreButton({ open, onPress, testID }: { open: boolean; onPress: 
       style={styles.more}
       testID={`${testID}-more`}
     >
-      <Text style={[styles.moreWords, themed.ink2]}>{open ? "Hide info" : "View info"}</Text>
+      <Text style={[styles.moreWords, themed.ink3]}>{open ? "Hide info" : "View info"}</Text>
       <Animated.View style={turned}>
-        <ChevronDownGlyph color={themed.ink2.color} />
+        <ChevronDownGlyph color={themed.ink3.color} />
       </Animated.View>
     </Pressable>
   );
@@ -215,7 +238,7 @@ export function RowPreview({
   more,
   onMore,
   onClose,
-  onEdit,
+  expand,
   onTick,
   voice,
   wash,
@@ -230,8 +253,8 @@ export function RowPreview({
   more: boolean;
   onMore: () => void;
   onClose: () => void;
-  /** None for a row that can't be changed here (a read-only session). */
-  onEdit?: () => void;
+  /** Expand, beside Close: the item where it lives, its form open (./expand.ts); none where there is nowhere to go. */
+  expand?: PreviewExpand;
   onTick?: () => void;
   /** The entry "Edit by voice" changes (a to-do, a spend), or none: no mic (B3, features/capture/ChangeByVoice.tsx). */
   voice?: string;
@@ -241,7 +264,7 @@ export function RowPreview({
 }) {
   const card = useFloatCard();
   const themed = useThemedStyles(makeThemed);
-  const foot = !!(voice || onEdit);
+  const foot = !!voice;
   const body = (
     <ScrollView
       style={styles.scroll}
@@ -293,22 +316,12 @@ export function RowPreview({
   );
   return (
     <View style={styles.sheet} testID={testID}>
-      <PreviewTop app={app} templateSlug={templateSlug} onClose={onClose} testID={testID} />
+      <PreviewTop app={app} templateSlug={templateSlug} expand={expand} onClose={onClose} testID={testID} />
       {/* In a floating card the scroll keeps its own drags alongside the card's swipe down (ui/FloatCard.tsx). */}
       {card ? <GestureDetector gesture={card.scroll}>{body}</GestureDetector> : body}
-      {foot ? (
+      {voice ? (
         <PreviewFoot>
-          {voice ? <ChangeByVoice recordId={voice} testID={`${testID}-voice`} /> : null}
-          {onEdit ? (
-            <Button
-              label="Edit"
-              variant="soft"
-              icon={(color, size) => <PencilGlyph size={size} color={color} />}
-              onPress={onEdit}
-              style={PREVIEW_CARD.footButton}
-              testID={`${testID}-edit`}
-            />
-          ) : null}
+          <ChangeByVoice recordId={voice} testID={`${testID}-voice`} />
         </PreviewFoot>
       ) : null}
     </View>
@@ -375,6 +388,8 @@ const styles = StyleSheet.create({
     minHeight: PREVIEW_CARD.top + PREVIEW_CARD.close.size,
     paddingTop: PREVIEW_CARD.top,
   },
+  // `.sv-tb`: Expand 12 left of Close.
+  topEnd: { flexDirection: "row", alignItems: "center", gap: PREVIEW_CARD.expandGap },
   // `.x-btn`: a 32 square with 10 corners on the soft grey.
   close: {
     width: PREVIEW_CARD.close.size,
@@ -389,8 +404,13 @@ const styles = StyleSheet.create({
   // the top row.
   body: { gap: 14, paddingTop: PREVIEW_CARD.underTop },
   overFoot: { paddingBottom: PREVIEW_CARD.overFoot.inScroll },
-  // `.sv81 .sv-foot`: the two buttons, 8 apart, 18 under the rest.
-  foot: { flexDirection: "row", gap: PREVIEW_CARD.foot.gap, marginTop: PREVIEW_CARD.overFoot.out },
+  // `.sv81 .sv-foot`: its buttons, 8 apart, from the leading side, 18 under the rest.
+  foot: {
+    flexDirection: "row",
+    justifyContent: "flex-start",
+    gap: PREVIEW_CARD.foot.gap,
+    marginTop: PREVIEW_CARD.overFoot.out,
+  },
   // `.sv-head`: the tick, the title and the amount, 12 apart, at the top of the line.
   titleRow: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
   title: {
@@ -434,14 +454,18 @@ const styles = StyleSheet.create({
     alignSelf: "flex-end",
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: PREVIEW_CARD.more.gap,
     minHeight: 44,
     paddingHorizontal: 4,
     marginTop: -6,
     marginBottom: -8,
     marginRight: -4,
   },
-  moreWords: { fontFamily: FONTS.medium, fontSize: 14, lineHeight: 20 },
+  moreWords: {
+    fontFamily: PREVIEW_CARD.more.fontFamily,
+    fontSize: PREVIEW_CARD.more.fontSize,
+    lineHeight: PREVIEW_CARD.more.lineHeight,
+  },
   // `.sv-extra`: "Label: words", quiet, from the left, right under "View info" (4 more back).
   extra: { gap: 4, marginTop: -4 },
   extraWords: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20 },
@@ -454,6 +478,7 @@ const makeThemed = (t: ThemeLook) =>
   StyleSheet.create({
     ink: { color: t.ink.ink },
     ink2: { color: t.ink.ink2 },
+    ink3: { color: t.ink.ink3 },
     secondary: { color: t.secondaryText },
     surface: { backgroundColor: t.ink.surface },
     tickRing: { borderColor: t.tickRing },
