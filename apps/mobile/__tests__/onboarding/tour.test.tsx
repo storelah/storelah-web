@@ -11,6 +11,7 @@ import { appConfigOf } from "@storelah/shared/templates/spec";
 import { TO_DO_SPEC } from "@storelah/shared/templates/todo";
 
 import { DockOrb, DockOverlay, DockProvider } from "@/features/capture/Dock";
+import { SET_UP_SLUG } from "@/features/home/set-up";
 import { DockVeil } from "@/features/capture/Veil";
 import {
   addedAt,
@@ -20,7 +21,9 @@ import {
   nextLine,
   STEP,
   stepLabel,
+  tourCanStart,
   TOUR_FIX,
+  tourLines,
   TOUR_SAY,
   TOUR_STEPS,
   wordsAt,
@@ -72,10 +75,15 @@ let appStateHandlers: ((s: string) => void)[] = [];
 
 const APPS = {
   apps: [
-    { slug: "expenses", name: "Expenses", templateSlug: "expenses", collections: [] },
+    // Expenses' template slug is "personal-finance" (as the server links it), never "expenses".
+    { slug: "expenses", name: "Expenses", templateSlug: "personal-finance", collections: [] },
     { slug: "todo", name: "To-do", templateSlug: "todo", collections: [] },
   ],
 };
+/** A new account's Home (round 93, 6 Dec): To-do, and Expenses only as its Set up poster. */
+const TODO_ONLY = { apps: [APPS.apps[1]] };
+/** Beat 1's lines with both apps. */
+const BOTH = tourLines(APPS.apps);
 
 // To-do's bundle, as Home's posters have it on the phone: a preview draws from it (todo-drawer.test.tsx).
 const TODO = {
@@ -134,7 +142,7 @@ describe("the script", () => {
   test("five beats in the board's words, the last one Connect · Later", () => {
     expect(TOUR_STEPS.map((s) => s.title)).toEqual([
       "Just say it",
-      "To-do and Expenses are ready",
+      "To-do and Expenses are here",
       "Not right? Say the fix",
       "Tap an app to see everything",
       "Connect your AI",
@@ -197,7 +205,7 @@ describe("the example rows", () => {
   const said = () => useTour.getState().rows.map((r) => r.row.data.item ?? r.row.data.what);
 
   test("beat 1's mic says each line word by word, and sending lands it; both said, nextLine is done", () => {
-    startTour(Date.parse("2026-12-06T01:00:00Z"));
+    startTour({ lines: BOTH, now: Date.parse("2026-12-06T01:00:00Z") });
     listen();
     expect(useTour.getState().words).toBe("Lunch");
     act(() => jest.advanceTimersByTime(WORD_MS));
@@ -211,10 +219,10 @@ describe("the example rows", () => {
     expect(useTour.getState().words).toBe("Call");
     heard(true, null);
     expect(said()).toEqual(["Lunch", "Call the dentist"]);
-    expect(nextLine(useTour.getState().rows)).toBeNull();
+    expect(nextLine(useTour.getState().rows, BOTH)).toBeNull();
     const [lunch, dentist] = useTour.getState().rows;
     expect(lunch).toMatchObject({
-      template: "expenses",
+      template: "personal-finance",
       table: "expenses",
       row: { source: "voice", data: { amount: 12 } },
     });
@@ -227,7 +235,7 @@ describe("the example rows", () => {
   });
 
   test("Continue before both are said saves them all the same; beat 3 adds the 6 am row, its Edit fixes it to 6 pm", () => {
-    startTour();
+    startTour({ lines: BOTH });
     nextBeat();
     expect(said()).toEqual(["Lunch", "Call the dentist"]);
     expect(useTour.getState().step).toBe(STEP.apps);
@@ -246,8 +254,29 @@ describe("the example rows", () => {
     expect(useTour.getState().rows.find((r) => r.row.id === id)?.row.data.time).toBe("18:00");
   });
 
+  test("with Expenses still a Set up poster, the mic says only To-do's line, and Continue saves only that", () => {
+    const lines = tourLines(TODO_ONLY.apps);
+    expect(lines.map((i) => TOUR_SAY[i].heard)).toEqual(["Call the dentist at 4 pm"]);
+    startTour({ lines });
+    listen();
+    expect(useTour.getState().words).toBe("Call");
+    heard(true, null);
+    expect(said()).toEqual(["Call the dentist"]);
+    expect(nextLine(useTour.getState().rows, lines)).toBeNull();
+    // Another go says nothing and lands nothing.
+    listen();
+    expect(useTour.getState().words).toBe("");
+    heard(true, null);
+    expect(said()).toEqual(["Call the dentist"]);
+    endTour();
+    startTour({ lines });
+    nextBeat();
+    expect(said()).toEqual(["Call the dentist"]);
+    expect(useTour.getState().step).toBe(STEP.apps);
+  });
+
   test("ending takes every example row and word away", () => {
-    startTour();
+    startTour({ lines: BOTH });
     nextBeat();
     nextBeat();
     listen();
@@ -268,7 +297,7 @@ describe("nothing reaches the server", () => {
   });
 
   test("a row's drawer finds the example row on the phone, without a read", () => {
-    startTour();
+    startTour({ lines: BOTH });
     nextBeat();
     const id = useTour.getState().rows[0].row.id;
     const { result } = renderHook(() => useRecordRow("c-exp", id), { wrapper: wrapper() });
@@ -277,7 +306,7 @@ describe("nothing reaches the server", () => {
   });
 
   test("the dock's mic plays the script: no microphone, no warm-up, no upload, the row lands on the phone", async () => {
-    startTour();
+    startTour({ lines: BOTH });
     render(
       <DockProvider>
         <DockVeil />
@@ -307,7 +336,7 @@ describe("nothing reaches the server", () => {
   });
 
   test("beat 3's row opens in the app's own preview; its Edit by voice makes the fix there, and nothing is sent", async () => {
-    startTour();
+    startTour({ lines: BOTH });
     nextBeat();
     nextBeat();
     const id = fixRowId(useTour.getState().rows)!;
@@ -347,7 +376,9 @@ describe("the tour over Home", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  test("not before Home has both To-do and Expenses (a new account still setting up), then once it does", () => {
+  test("not before Home has To-do, then once it does; Expenses as a Set up poster is enough", () => {
+    expect(tourCanStart(TODO_ONLY.apps)).toBe(true);
+    expect(tourCanStart([APPS.apps[0]])).toBe(false);
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
     const Wrapper = wrapper(client);
     act(() => client.setQueryData(qk.apps, { apps: [APPS.apps[0]] }));
@@ -355,10 +386,11 @@ describe("the tour over Home", () => {
     expect(screen.queryByTestId("tour")).toBeNull();
     // The query tells its observers on the next tick.
     act(() => {
-      client.setQueryData(qk.apps, APPS);
+      client.setQueryData(qk.apps, TODO_ONLY);
       jest.advanceTimersByTime(0);
     });
     expect(screen.getByTestId("tour-title")).toHaveTextContent("Just say it");
+    expect(useTour.getState().lines).toEqual(tourLines(TODO_ONLY.apps));
   });
 
   test("not while Home is out of sight or the session is read-only", () => {
@@ -379,7 +411,7 @@ describe("the tour over Home", () => {
     renderHost();
     await act(async () => fireEvent.press(screen.getByTestId("tour-continue")));
     expect(useTour.getState().rows).toHaveLength(2);
-    expect(screen.getByTestId("tour-title")).toHaveTextContent("To-do and Expenses are ready");
+    expect(screen.getByTestId("tour-title")).toHaveTextContent("To-do and Expenses are here");
     expect(fetchSpy).not.toHaveBeenCalled();
     await act(async () => fireEvent.press(screen.getByTestId("tour-skip")));
     expect(useTour.getState()).toMatchObject({ on: false, rows: [] });
@@ -435,7 +467,7 @@ describe("the tour over Home", () => {
     await act(async () => tap());
     expect(useHomeStore.getState().glide?.slug).toBe("todo");
     act(() => jest.advanceTimersByTime(1100));
-    expect(screen.getByTestId("tour-title")).toHaveTextContent("To-do and Expenses are ready");
+    expect(screen.getByTestId("tour-title")).toHaveTextContent("To-do and Expenses are here");
     // The beat opens at the shelf's first poster.
     expect(useHomeStore.getState().glide?.slug).toBe("expenses");
     expect(fetchSpy).not.toHaveBeenCalled();
@@ -480,6 +512,29 @@ describe("the tour over Home", () => {
     expect(flat[3]).toMatchObject({ left: 170, top: 694, height: 76 });
     // The card stays over them all, its Continue in reach.
     expect(screen.getByTestId("tour-continue")).toBeTruthy();
+  });
+
+  test("a new account: To-do's line alone, then the Set up poster with To-do's on beat 2 and To-do's alone on beat 4", async () => {
+    const at = { x: 20, y: 200, width: 430, height: 297 };
+    const measure = jest.spyOn(spots, "measureSpots").mockImplementation(async () => at);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    const Wrapper = wrapper(client);
+    act(() => client.setQueryData(qk.apps, TODO_ONLY));
+    useHomeStore.setState({ glide: null });
+    render(<TourHost />, { wrapper: Wrapper });
+    await act(async () => fireEvent.press(screen.getByTestId("tour-continue")));
+    expect(useTour.getState().rows.map((r) => r.row.data.what ?? r.row.data.item)).toEqual(["Call the dentist"]);
+    expect(screen.getByTestId("tour-title")).toHaveTextContent("To-do and Expenses are here");
+    // The beat opens at the shelf's first poster: the Set up poster.
+    expect(useHomeStore.getState().glide?.slug).toBe(SET_UP_SLUG);
+    await act(async () => jest.advanceTimersByTime(250));
+    expect(measure).toHaveBeenLastCalledWith([SET_UP_SLUG, "poster:todo"]);
+    await act(async () => fireEvent.press(screen.getByTestId("tour-continue")));
+    await act(async () => fireEvent.press(screen.getByTestId("tour-continue")));
+    expect(screen.getByTestId("tour-title")).toHaveTextContent("Tap an app to see everything");
+    await act(async () => jest.advanceTimersByTime(250));
+    expect(measure).toHaveBeenLastCalledWith(["poster:todo"]);
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   test("leaving the app ends it, its rows gone, but it isn't seen: back in front, it starts again from beat 1", async () => {

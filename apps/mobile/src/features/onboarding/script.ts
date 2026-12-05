@@ -5,13 +5,16 @@
 // API client refuses any request about one (lib/api/client.ts) and nothing about them ever reaches the server.
 import type { TableRow } from "@storelah/shared/records/component-data";
 
+import { EXPENSES_TEMPLATE, needsExpensesSetUp, TODO_TEMPLATE } from "@/features/home/set-up";
+
 /** One step's card: its title, the one line under it ("" for none), and whether it is the last (Connect · Later). */
 export type TourStep = { title: string; line: string; last?: true };
 
 /** The five beats (COPY.md 1; the board's ONB_STEPS). Never "onboarding", "tour" or "setup" on screen. */
 export const TOUR_STEPS: readonly TourStep[] = [
   { title: "Just say it", line: "Tap the mic, or hold it, and talk." },
-  { title: "To-do and Expenses are ready", line: "" },
+  // "here", not "ready" (round 93, 6 Dec): a new account's Expenses is its Set up poster until it is set up.
+  { title: "To-do and Expenses are here", line: "" },
   { title: "Not right? Say the fix", line: "Tap the row, then Edit. Or fix it by hand." },
   { title: "Tap an app to see everything", line: "Swipe sideways for the next app." },
   { title: "Connect your AI", line: "Ask it about anything you saved.", last: true },
@@ -23,15 +26,18 @@ export const STEP = { mic: 0, apps: 1, fix: 2, open: 3, ai: 4 } as const;
 /** The page dots' one label (COPY.md 1, "What VoiceOver hears"). */
 export const stepLabel = (step: number): string => `Step ${step + 1} of ${TOUR_STEPS.length}`;
 
-/** The template an example row goes to, and the table of it. */
-export type ExampleTemplate = "expenses" | "todo";
+/** The template an example row goes to, by its slug (Expenses' is "personal-finance"), and the table of it. */
+export type ExampleTemplate = typeof EXPENSES_TEMPLATE | typeof TODO_TEMPLATE;
 
-/** The two apps the tour shows: it waits until the account has both on Home ("To-do and Expenses are ready"). */
-export const TOUR_APPS: readonly string[] = ["todo", "expenses"] satisfies ExampleTemplate[];
+/** The two apps the tour shows ("To-do and Expenses are here"). */
+export const TOUR_APPS: readonly string[] = [TODO_TEMPLATE, EXPENSES_TEMPLATE] satisfies ExampleTemplate[];
 
-/** Whether Home has both of the tour's apps. */
-export const hasTourApps = (apps: readonly { templateSlug?: string | null }[]): boolean =>
-  TOUR_APPS.every((t) => apps.some((a) => a.templateSlug === t));
+/**
+ * Whether the tour can start over Home: it has To-do (round 93, 6 Dec: a new account starts with it). Expenses is
+ * always beside it then, its own poster or, until it is set up, its Set up poster (features/home/set-up.ts).
+ */
+export const tourCanStart = (apps: readonly { templateSlug?: string | null }[]): boolean =>
+  apps.some((a) => a.templateSlug === TODO_TEMPLATE);
 
 /** What the mic "hears" on the first and second go (digits, as live speech-to-text writes them), and where it lands. */
 export type SaidLine = {
@@ -44,13 +50,13 @@ export type SaidLine = {
 export const TOUR_SAY: readonly SaidLine[] = [
   {
     heard: "Lunch 12",
-    template: "expenses",
+    template: EXPENSES_TEMPLATE,
     table: "expenses",
     data: (today) => ({ item: "Lunch", amount: 12, category: "food", date: today }),
   },
   {
     heard: "Call the dentist at 4 pm",
-    template: "todo",
+    template: TODO_TEMPLATE,
     table: "personal",
     data: (today) => ({ what: "Call the dentist", date: today, time: "16:00", done: false, priority: "normal" }),
   },
@@ -59,7 +65,7 @@ export const TOUR_SAY: readonly SaidLine[] = [
 /** Beat 3's row came out wrong (6 am); the preview's Edit says the fix and it becomes 6 pm. */
 export const TOUR_FIX = {
   heard: "Make it 6 pm",
-  template: "todo" as const,
+  template: TODO_TEMPLATE,
   table: "personal",
   data: (today: string) => ({
     what: "Pick up the parcel",
@@ -119,10 +125,18 @@ export function exampleRow(
   return { template: line.template, table: line.table, row, ...(said == null ? {} : { said }) };
 }
 
-/** The next line the mic says on beat 1 (the first one not yet saved), or null once both are. */
-export function nextLine(saved: readonly ExampleRow[]): number | null {
-  const i = TOUR_SAY.findIndex((_, n) => !saved.some((r) => r.said === n));
-  return i < 0 ? null : i;
+/**
+ * Which of TOUR_SAY's lines beat 1's mic says for these apps: both, or only To-do's while Expenses is its Set up poster
+ * ("Lunch 12" would have no app to land in).
+ */
+export const tourLines = (apps: readonly { templateSlug?: string | null }[]): readonly number[] => {
+  const expenses = !needsExpensesSetUp(apps);
+  return TOUR_SAY.flatMap((line, i) => (expenses || line.template !== EXPENSES_TEMPLATE ? [i] : []));
+};
+
+/** The next line the mic says on beat 1 (the first of `lines` not yet saved), or null once all are. */
+export function nextLine(saved: readonly ExampleRow[], lines: readonly number[]): number | null {
+  return lines.find((n) => !saved.some((r) => r.said === n)) ?? null;
 }
 
 /** The words as they come, one more word each tick: "Lunch", "Lunch 12". */
