@@ -274,7 +274,11 @@ export const MONTH_CARD = {
 const WHAT = { key: "what", label: "What", type: "text" as const, description: 'The to-do, in a few words, e.g. "Standup" or "Email Aisyah the pricing deck"', options: {} };
 /** Said with no day, a to-do is today's: the model is told so, and the server fills today when it leaves it out. */
 const DATE = { key: "date", label: "Date", type: "date" as const, description: 'The day it is due or happens, e.g. "Thursday" or "by Friday"; today when no day is said', options: { defaultNow: true } };
-const TIME = { key: "time", label: "Time", type: "text" as const, description: 'The time of day it happens, as 24-hour "HH:MM", e.g. "15:00" for 3pm; empty when no time is said', options: {} };
+/**
+ * A to-do's time of day, a clock field (revision 11, round 93): "HH:MM" or none, checked at save on every path (voice,
+ * the drawer, an AI client), so a time read from digits said as a code ("06:86") is never stored.
+ */
+const TIME = { key: "time", label: "Time", type: "text" as const, description: 'The time of day it happens, as 24-hour "HH:MM", e.g. "15:00" for 3pm; empty when no time is said', options: { clock: true } };
 const DONE = { key: "done", label: "Done", type: "boolean" as const, description: 'Whether it is done: true for something said as done ("called the bank, done"), false for a new to-do', options: {} };
 /** A to-do's Notes (round 44): its details, in the person's words; empty unless said. Never needed to save. */
 const NOTES = { key: "notes", label: "Notes", type: "text" as const, description: 'Any details about the to-do beyond what it is, e.g. "Use the November prices, and copy Farid"; empty when none are said', options: {} };
@@ -388,7 +392,10 @@ export const TO_DO_SPEC: TemplateSpec = {
   // 10: board v103 (rounds 75b to 78): the week in a card titled "Schedule" under the summary, which has no full stops
   // and says nothing with no to-dos at all; "Calendar" over the month; "No to-dos yet" on a day while there are none;
   // the sets' empty words ("Nothing due today"). An older build draws the same blocks.
-  revision: 10,
+  // 11: round 93's time, a clock field (`options.clock`): only "HH:MM", the hour 00 to 23 and the minutes 00 to 59, is
+  // saved. `templates:upgrade` gives both lists' time the option; a row saved before with another time keeps it, shows
+  // no time, and saves its other edits (RecordSchemaOptions `kept`). An older build reads the option as nothing.
+  revision: 11,
   layout: {
     fixed: true,
     lists: ["work", "personal"],

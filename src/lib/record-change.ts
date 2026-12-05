@@ -118,8 +118,11 @@ export async function changeRecordIn(
   if (isBlankRecord(values)) return { ok: false, errors: ["Fill in at least one field."] };
   // A person or Claude may give the table's signed amount a negative, so editing another value keeps a stored one.
   // Speech never stores a new negative, but a change to another value keeps the one stored (records_write_guard's
-  // rule): only a signed value the patch leaves as it was may stay negative.
-  const v = validateRecord(fieldRows, values, { signed: await signedKey(tx, tenantId, collectionId, actor) ?? (target ? null : await keptSigned(tx, tenantId, collectionId, row.data as Record<string, unknown>, values)) });
+  // rule): only a signed value the patch leaves as it was may stay negative. Round 93: a value left as it was stored
+  // isn't held to a pattern its field took later (a to-do's "06:86" from an older build), so the rest of it still saves.
+  const stored = row.data as Record<string, unknown>;
+  const kept = Object.keys(values).filter((k) => JSON.stringify(values[k]) === JSON.stringify(stored[k]));
+  const v = validateRecord(fieldRows, values, { signed: await signedKey(tx, tenantId, collectionId, actor) ?? (target ? null : await keptSigned(tx, tenantId, collectionId, stored, values)), kept });
   if (!v.ok) return { ok: false, errors: v.errors };
   const wrote = target
     ? await writeRecords(tx, { tenantId }, { op: "moveTable", row, toCollectionId: target.id, data: v.value })

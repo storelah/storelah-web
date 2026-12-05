@@ -58,6 +58,8 @@ export const BlueprintSchema = Type.Object(
                     unit: Type.Optional(Type.String({ maxLength: 20 })),
                     currency: Type.Optional(Type.String({ minLength: 3, maxLength: 3 })),
                     defaultNow: Type.Optional(Type.Boolean()),
+                    // A text field that holds a 24-hour "HH:MM" only (To-do's time, round 93: FieldOptions.clock).
+                    clock: Type.Optional(Type.Boolean()),
                   },
                   { additionalProperties: false },
                 ),
