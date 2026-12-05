@@ -122,7 +122,8 @@ export function changeRequest(
 /**
  * CHANGE's answer without a new value for the entry's name (`name`, nameField) unless the answer says the words ask to
  * rename it (founder, 6 Dec): words that only point at the entry, however they were heard ("T P I thirty thirty two"),
- * never become its name. Nothing is written in its place.
+ * never become its name, while a correction of what it is ("it was ...", "I meant ...") asks for one. Nothing is
+ * written in its place.
  */
 export function renamedOnly(answer: { changes?: Row | null; rename?: boolean }, name: string | null): Row {
   const changes = answer.changes ?? {};
