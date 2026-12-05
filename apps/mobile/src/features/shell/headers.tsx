@@ -12,8 +12,8 @@ import { Text } from "@/ui/Text";
 import { FONTS, TEXT, useInk, useTheme } from "@/ui/tokens";
 
 /**
- * A large title in the app's type (Notifications, Settings): the Large Title role, 34 pt (the system sets its
- * 41 pt line), as Home's, an app page's and Templates' titles are drawn.
+ * A native large title in the app's type, for a stack that keeps one (a template's page): the Large Title role, 34 pt
+ * (the system sets its 41 pt line).
  */
 export const LARGE_TITLE = { fontFamily: TEXT.largeTitle.fontFamily, fontSize: TEXT.largeTitle.fontSize };
 
@@ -30,8 +30,8 @@ export const PAGE_TITLE = { fontFamily: FONTS.bold, fontSize: 28, lineHeight: 34
  * blur effect its collapsed (scrolled) bar shows the content under it faintly through. The system chrome material blurs
  * that content out instead, and turns opaque on its own under Reduce Transparency. The blur is the scrolled bar's
  * alone: at the top edge (the large title showing) the bar stays clear, since a material there hides the large title
- * on iOS 27 (an empty grey band where "Settings" or "Notifications" should be). iOS 26's top scroll edge effect would layer over
- * the material, so it is off. Android keeps its default opaque header.
+ * on iOS 27 (an empty grey band where the title should be). iOS 26's top scroll edge effect would layer over the
+ * material, so it is off. Android keeps its default opaque header.
  */
 export const HEADER_MATERIAL: NativeStackNavigationOptions =
   Platform.OS === "ios"

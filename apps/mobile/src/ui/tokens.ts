@@ -1009,15 +1009,15 @@ export const TIMELINE_RAIL: Schemed<{ line: InkToken; end: InkToken }> = {
 };
 
 /**
- * The rail's day in focus (board v112 round 87 `.n-node:is(.now, .on)`, after Apple Calendar's icon; founder: "white bg,
- * red text above"): a white tile on round 70's soft shadow, white in dark mode too, with its number in the light page's
- * ink; today's weekday red (#dc2626, 4.83:1 on the white) and Semibold, a picked later day's the light page's grey.
+ * The rail's today in focus (board v112 round 87 `.n-node.now`, after Apple Calendar's icon; founder: "white bg, red
+ * text above"): a white tile on round 70's soft shadow, white in dark mode too, with its number in the light page's
+ * ink; its weekday red (#dc2626, 4.83:1 on the white) and Semibold. A picked later day sits on the page's soft grey
+ * instead, no shadow (round 93).
  */
 export const TIMELINE_FOCUS = {
   tile: "#ffffff",
   shadow: "0 1px 2px rgba(17, 17, 26, 0.08), 0 2px 8px rgba(17, 17, 26, 0.1)",
   num: SHELF_LIGHT.ink,
-  weekday: SHELF_LIGHT.ink3,
   today: COLORS.bad,
 } as const;
 
