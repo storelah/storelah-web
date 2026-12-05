@@ -1,4 +1,11 @@
-import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData, type QueryClient } from "@tanstack/react-query";
+import {
+  notifyManager,
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+  type InfiniteData,
+  type QueryClient,
+} from "@tanstack/react-query";
 import { useCallback, useSyncExternalStore } from "react";
 
 import type { ResponseOf } from "@storelah/shared/api/contracts";
@@ -131,7 +138,13 @@ function cachedRow(client: QueryClient, collectionId: string, id: string): Table
  */
 export function useRecordRow(collectionId: string, id: string, { lookup = true }: { lookup?: boolean } = {}) {
   const client = useQueryClient();
-  const subscribe = useCallback((changed: () => void) => client.getQueryCache().subscribe(changed), [client]);
+  // The cache tells its listeners at once, also when another row's useQuery adds its query during a render; told then,
+  // this one would re-render mid-render ("Cannot update a component while rendering a different component", round 93's
+  // simulator check, two row sheets up after an Expand). So, as TanStack's own hooks do, the news comes batched, after.
+  const subscribe = useCallback(
+    (changed: () => void) => client.getQueryCache().subscribe(notifyManager.batchCalls(changed)),
+    [client],
+  );
   // The first-open tour's example row lives on the phone only (round 93): it is found there and never read.
   const example = useExampleRow(id);
   const cached = useSyncExternalStore(subscribe, () => cachedRow(client, collectionId, id)) ?? example;
