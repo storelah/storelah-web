@@ -46,7 +46,7 @@ import { Icon } from "@/ui/Icon";
 import { useNoPageSwipe } from "@/ui/page-swipe";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, DATA_ADD_SHADOW, FONTS, useInk, useTheme, useThemedStyles, type ThemeLook } from "@/ui/tokens";
+import { COLORS, DATA_ADD_SHADOW, FONTS, useTheme, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
 import { useDataBarHeight } from "./data-bar";
 import { dataEmpty, noMatchesFor } from "./data-empty";
@@ -293,7 +293,6 @@ function Table({
     if (e.contentOffset.y + e.layoutMeasurement.height > e.contentSize.height - NEAR_END) scheduleOnRN(loadMore);
   });
   const press = useCallback((row: TableRowModel) => setDrawer({ kind: "row", id: row.id }), []);
-  const ink = useInk();
   const barHeight = useDataBarHeight();
   const hasForm = !!data.add;
   // A to-do (its preview ticks it: `data.view.tick`) swipes to Done unless it is done; any other typed row to Delete.
