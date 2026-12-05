@@ -19,7 +19,7 @@
 // curve; the end fades in 90. Reduce Motion: 90 ms fades only.
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated, {
   Easing,
@@ -51,7 +51,7 @@ import { Text } from "@/ui/Text";
 import { FONTS, useShelfInk, useTheme } from "@/ui/tokens";
 import type { WindowRect } from "@/ui/Menu";
 
-import { nextLine, STEP, stepLabel, TOUR_STEPS } from "./script";
+import { nextLine, STEP, stepLabel, TOUR_STEPS, type ExampleTemplate } from "./script";
 import { markTourSeen, sendTourSeen, tourUnsent, useTourDue } from "./seen";
 import { measureSpots } from "./spots";
 import { endTour, fixRowId, nextBeat, startTour, useTour } from "./store";
@@ -78,6 +78,8 @@ export const TOUR_MS = { in: 300, out: 90, firstIn: 220, polled: 100 } as const;
 /** After the mic lands a line (or a sheet closes), how long until the card comes back. */
 export const TOUR_BACK_MS = { said: 1100, other: 900 } as const;
 const OUT_EXP = Easing.out(Easing.exp);
+/** The two apps the tour shows. */
+const TOURED: readonly string[] = ["todo", "expenses"] satisfies ExampleTemplate[];
 
 type Target = { names: string[]; round: boolean; radius: number };
 /** The cut-out as last placed, for the target named `key`. */
@@ -176,8 +178,39 @@ function TourLayer({ userId }: { userId: string }) {
     return () => sub.remove();
   }, [end]);
 
+  // Each beat opens on Home (from an app page on beat 4) at its top, the shelf at its first poster (the board's onbHome,
+  // onbTop, shelfTo(0)).
+  const posterOf = useCallback(
+    (template?: ExampleTemplate) =>
+      apps?.find((a) => (template ? a.templateSlug === template : TOURED.includes(a.templateSlug ?? "")))?.slug,
+    [apps],
+  );
+  const next = useCallback(() => {
+    nextBeat();
+    if (!useHomeStore.getState().focused) router.dismissTo(LINKS.home);
+    const first = posterOf();
+    if (first) useHomeStore.getState().landOn(first);
+  }, [router, posterOf]);
+
+  // A line the mic says lands in its own app: Home comes to its top and the shelf glides to that app's poster, as a
+  // capture's does (the board's micSetDown), and its row leads Recently added.
+  useEffect(
+    () =>
+      useTour.subscribe((now, was) => {
+        const last = now.rows[now.rows.length - 1];
+        if (now.rows.length <= was.rows.length || now.step !== STEP.mic || last?.said == null) return;
+        const slug = posterOf(last.template);
+        if (slug) useHomeStore.getState().landOn(slug);
+      }),
+    [posterOf],
+  );
+
   // Out of the way while the mic is busy; back a moment after it lands, moving on once both lines are said.
   const [away, setAway] = useState(() => useDockStore.getState().phase !== "idle");
+  const nextRef = useRef(next);
+  useEffect(() => {
+    nextRef.current = next;
+  });
   useEffect(() => {
     let back: ReturnType<typeof setTimeout> | undefined;
     const off = useDockStore.subscribe((now, was) => {
@@ -188,7 +221,7 @@ function TourLayer({ userId }: { userId: string }) {
         () => {
           setAway(false);
           const s = useTour.getState();
-          if (s.on && s.step === STEP.mic && nextLine(s.rows) == null) nextBeat();
+          if (s.on && s.step === STEP.mic && nextLine(s.rows) == null) nextRef.current();
         },
         useTour.getState().step === STEP.mic ? TOUR_BACK_MS.said : TOUR_BACK_MS.other,
       );
@@ -199,12 +232,6 @@ function TourLayer({ userId }: { userId: string }) {
     };
   }, []);
 
-  // Beats 2-4 come back to Home when Continue is tapped elsewhere (an app page from beat 4).
-  const next = useCallback(() => {
-    nextBeat();
-    if (!useHomeStore.getState().focused) router.dismissTo(LINKS.home);
-  }, [router]);
-
   // What this beat points at, on Home only (an app page, a sheet: the card stays and nothing is dimmed).
   const fixId = fixRowId(rows);
   const target = useMemo<Target | null>(() => {
@@ -212,9 +239,7 @@ function TourLayer({ userId }: { userId: string }) {
     if (step === STEP.mic) return { names: ["mic"], round: true, radius: 0 };
     if (step === STEP.ai) return { names: ["ai"], round: true, radius: 0 };
     if (step === STEP.fix) return fixId ? { names: [`row:${fixId}`], round: false, radius: 0 } : null;
-    const posters = (apps ?? [])
-      .filter((a) => a.templateSlug === "todo" || a.templateSlug === "expenses")
-      .map((a) => `poster:${a.slug}`);
+    const posters = (apps ?? []).filter((a) => TOURED.includes(a.templateSlug ?? "")).map((a) => `poster:${a.slug}`);
     return posters.length ? { names: posters, round: false, radius: SHELF.radius } : null;
   }, [focused, step, fixId, apps]);
 

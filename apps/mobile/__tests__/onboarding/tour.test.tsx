@@ -327,6 +327,39 @@ describe("the tour over Home", () => {
     expect(tourSeenHere("user-b")).not.toBeNull();
   });
 
+  test("beat 1 through the real mic: the card steps aside while it listens, each line glides Home to its app's poster, and both said it moves on", async () => {
+    useHomeStore.setState({ glide: null });
+    render(
+      <DockProvider>
+        <DockOrb />
+        <DockOverlay />
+        <TourHost />
+      </DockProvider>,
+      { wrapper: wrapper() },
+    );
+    const tap = () =>
+      fireEvent(screen.getByTestId("tab-orb"), "accessibilityAction", { nativeEvent: { actionName: "activate" } });
+    await act(async () => tap());
+    expect(screen.getByTestId("tour").props.pointerEvents).toBe("none");
+    // A tap this soon after the first is too short a note to send: the person talks a moment first.
+    act(() => jest.advanceTimersByTime(2000));
+    await act(async () => tap());
+    expect(useHomeStore.getState().glide?.slug).toBe("expenses");
+    act(() => jest.advanceTimersByTime(1100));
+    expect(screen.getByTestId("tour").props.pointerEvents).toBe("box-none");
+    expect(screen.getByTestId("tour-title")).toHaveTextContent("Just say it");
+    await act(async () => tap());
+    act(() => jest.advanceTimersByTime(2000));
+    await act(async () => tap());
+    expect(useHomeStore.getState().glide?.slug).toBe("todo");
+    act(() => jest.advanceTimersByTime(1100));
+    expect(screen.getByTestId("tour-title")).toHaveTextContent("To-do and Expenses are ready");
+    // The beat opens at the shelf's first poster.
+    expect(useHomeStore.getState().glide?.slug).toBe("expenses");
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(mockQueue.submit).not.toHaveBeenCalled();
+  });
+
   test("leaving the app ends it: its rows never outlive it", async () => {
     renderHost();
     await act(async () => fireEvent.press(screen.getByTestId("tour-continue")));
