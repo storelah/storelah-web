@@ -70,7 +70,8 @@ function lineOf(spec: TableViewRow, row: TableRow, view: TableView, ctx: ViewCon
     const time = spec.when.time ? row.data[spec.when.time] : null;
     const late = !!view.tick && !isYes(row.data[view.tick]) && date < ctx.today;
     if (late) return line(spec.label, OVERDUE, true);
-    if (badge) return line(spec.label, dueOn(date, ctx.today, typeof time === "string" && time ? colonClock(time) : ""));
+    if (badge)
+      return line(spec.label, dueOn(date, ctx.today, typeof time === "string" && time ? colonClock(time) : ""));
     const at = typeof time === "string" && time ? `, ${clockTime(time)}` : "";
     return line(spec.label, `${todoDay(date, ctx.today)}${at}`);
   }

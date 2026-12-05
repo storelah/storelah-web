@@ -80,8 +80,7 @@ import { PreviewSkeleton, RowPreview } from "./RowPreview";
  * elsewhere: the row's form open at once (round 93).
  */
 export type DrawerTarget =
-  | { kind: "add"; preset?: Readonly<Record<string, string>> }
-  | { kind: "row"; id: string; edit?: boolean };
+  { kind: "add"; preset?: Readonly<Record<string, string>> } | { kind: "row"; id: string; edit?: boolean };
 
 type Frozen = { engine?: TemplateEngine; setup?: TemplateSetup };
 
@@ -787,7 +786,9 @@ export function useEntryForm({
         tintRows([row.id]);
         // Round 93: a hand edit is undone as a voice change is: "Changed" with Undo, sending what it held back (the
         // whole row to the list it came from, when it moved).
-        const before = to ? { ...row.data } : Object.fromEntries(Object.keys(body).map((k) => [k, row.data[k] ?? null]));
+        const before = to
+          ? { ...row.data }
+          : Object.fromEntries(Object.keys(body).map((k) => [k, row.data[k] ?? null]));
         offerUndo(CHANGED, () => {
           update
             .mutateAsync({ id: row.id, collectionId: target.id, data: before, ...(to ? { to: col.id } : null) })

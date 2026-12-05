@@ -416,7 +416,11 @@ test.each([
   expect(useUndo.getState().offer?.what).toBe("Changed");
   // Undo sends what it held back.
   await act(async () => useUndo.getState().offer?.undo());
-  expect(sent().at(-1)).toMatchObject({ path: "/api/records/p1", method: "PATCH", body: { data: { what: "Call Mum" } } });
+  expect(sent().at(-1)).toMatchObject({
+    path: "/api/records/p1",
+    method: "PATCH",
+    body: { data: { what: "Call Mum" } },
+  });
 });
 
 test("editing with the keyboard up: the card rises clear of it, Cancel and Done stay under the scroll, a drag puts it away", async () => {
@@ -458,11 +462,7 @@ test("a to-do shows its list and priority as badges; one undated shows no due da
   draw("work", { kind: "row", id: "w1" }, (c) => c.setQueryData(qk.collectionRows("col-work"), rows(investor)));
   await screen.findByTestId("row-preview");
   const badges = within(screen.getByTestId("row-preview-badges"));
-  expect(badges.getAllByText(/./).map((t) => t.props.children)).toEqual([
-    "Overdue",
-    "Work",
-    "High priority",
-  ]);
+  expect(badges.getAllByText(/./).map((t) => t.props.children)).toEqual(["Overdue", "Work", "High priority"]);
   // High is grey like the other badges (board v110), Medium 12/16 in ink-2 as every badge.
   expect(StyleSheet.flatten(badges.getByText("High priority").props.style)).toMatchObject({
     color: COLORS.ink2,
