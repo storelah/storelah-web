@@ -1,5 +1,7 @@
 // A sheet over a scrim (`poc.html` `.sheet-up`): radius 28 at the top, a grabber, its title and ✕. It slides up over 260 ms
-// and goes at once, as the prototype's does. A sheet that only explains (`.sheet-up.read`) sits wider, its title smaller,
+// and goes at once, as the prototype's does. It closes three ways (round 93, AUDIT #1): ✕, the dimmed page, and a swipe
+// down from its top (the grabber and the title's row) that follows the finger and closes past 30% of its height or on
+// a flick, else springs back (ui/FloatCard.tsx useSwipeDown); a held sheet refuses the swipe as it refuses the tap. A sheet that only explains (`.sheet-up.read`) sits wider, its title smaller,
 // with a line under it. Fields are filled, with no ring, darkening while typed in; a red ring only on error. The day
 // and date fields open a wheel in place. A choice of a few is one row opening a pull-down (R44 §2, SelectField), and a
 // to-do's When one row opening a panel of Date and Time switches (R44 §5, WhenField).
@@ -28,6 +30,7 @@ import {
   type TextInputProps,
   type ViewStyle,
 } from "react-native";
+import { GestureDetector } from "react-native-gesture-handler";
 import Animated, { FadeIn, SlideInDown, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
@@ -37,7 +40,7 @@ import { addDays, dayMonth, dayWord, monthName, yearOf, type MonthDay, type Ymd 
 import { VEIL_IN_MS, VEIL_OUT_MS } from "@/features/capture/Veil";
 import { FlowToast } from "@/features/numbers/FlowToast";
 import { useCurrency } from "@/lib/currency";
-import { FloatCard, useFloatCard } from "@/ui/FloatCard";
+import { DRAWER_SWIPE, FloatCard, useFloatCard, useSwipeDown } from "@/ui/FloatCard";
 import { Icon } from "@/ui/Icon";
 import { PickMenu, type PickOption, type WindowRect } from "@/ui/Menu";
 import { EASE_OUT, EASE_PAGER } from "@/ui/motion";
@@ -93,6 +96,16 @@ export function DrawerShell({
     dim.set(withTiming(veiled ? 0 : 1, { duration: veiled ? VEIL_IN_MS : VEIL_OUT_MS, easing: EASE_OUT }));
   }, [veiled, dim]);
   const dimStyle = useAnimatedStyle(() => ({ opacity: dim.get() }));
+  // The drawer's swipe down, from its top only: below it a wheel or a list scrolls (round 93).
+  const tall = useSharedValue(0);
+  const { pan, drag } = useSwipeDown({
+    testID: `${testID}-sheet`,
+    enabled: !card && !held && !veiled,
+    onClose,
+    height: tall,
+    from: DRAWER_SWIPE.reach,
+  });
+  const follow = useAnimatedStyle(() => ({ transform: [{ translateY: drag.get() }] }));
   return (
     <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent>
       <PortalScope>
@@ -113,14 +126,17 @@ export function DrawerShell({
               <InShell.Provider value>{children}</InShell.Provider>
             </FloatCard>
           ) : (
-            <Animated.View
-              key="sheet"
-              entering={SlideInDown.duration(260).easing(EASE_PAGER)}
-              style={[styles.sheet, themed.page, { paddingBottom: Math.max(bottom, 34) }]}
-              accessibilityViewIsModal
-              testID={testID}
-            >
-              <InShell.Provider value>{children}</InShell.Provider>
+            <Animated.View key="sheet" entering={SlideInDown.duration(260).easing(EASE_PAGER)} style={styles.sheetFrame}>
+              <GestureDetector gesture={pan}>
+                <Animated.View
+                  onLayout={(e) => tall.set(e.nativeEvent.layout.height)}
+                  style={[styles.sheet, themed.page, { paddingBottom: Math.max(bottom, 34) }, follow]}
+                  accessibilityViewIsModal
+                  testID={testID}
+                >
+                  <InShell.Provider value>{children}</InShell.Provider>
+                </Animated.View>
+              </GestureDetector>
             </Animated.View>
           )}
           {over ? (
@@ -1133,8 +1149,11 @@ export function DateField({
 const styles = StyleSheet.create({
   root: { flex: 1, justifyContent: "flex-end" },
   scrim: { flex: 1 },
+  // The slide up is the frame's, the swipe's follow the sheet's own, so the two never write one transform.
+  sheetFrame: { maxHeight: "92%" },
   sheet: {
-    maxHeight: "92%",
+    flexShrink: 1,
+    minHeight: 0,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     borderCurve: "continuous",
