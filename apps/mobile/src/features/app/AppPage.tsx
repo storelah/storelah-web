@@ -93,6 +93,8 @@ function Loading() {
   );
 }
 
+/** A page shown with no push to end (no transitionEnd) counts as landed after this long. */
+const LAND_FALLBACK_MS = 800;
 /** Once shown, a page's skeleton stays at least this long (React's own anti-flicker hold for a fallback). */
 export const SKELETON_HOLD_MS = 300;
 /** How long the content fading in over the skeleton's place takes. */
@@ -246,6 +248,12 @@ export function AppPage({
   const batch = useOverviewData(slug, f, { enabled: view === "overview" && cards > 0 });
   const ready = !!bundle && (view !== "overview" || cards === 0 || batch.data !== undefined || batch.isError);
   const [moving, setMoving] = useState(false);
+  // Landed: its push has ended (or none came: LAND_FALLBACK_MS), so an Expand's row form may open over Data.
+  const [landed, setLanded] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setLanded(true), LAND_FALLBACK_MS);
+    return () => clearTimeout(t);
+  }, []);
   const skeleton = usePageSkeleton(ready || !kind, moving);
   const topInset = fixed ? barHeight : 0;
   const scrollY = useSharedValue(0);
@@ -297,6 +305,7 @@ export function AppPage({
     const ended = navigation.addListener("transitionEnd" as never, (e: { data?: { closing?: boolean } }) => {
       setMoving(false);
       if (e.data?.closing) return;
+      setLanded(true);
       standing.set(true);
       homeShown.set(0);
     });
@@ -459,6 +468,7 @@ export function AppPage({
                     refreshing={refreshing}
                     onRefresh={onRefresh}
                     onSettings={toSettings}
+                    landed={landed}
                   />
                 </Animated.View>
               ) : (

@@ -226,6 +226,7 @@ function Table({
   add,
   onAdded,
   onSettings,
+  landed,
 }: {
   bundle: AppBundle;
   col: Collection;
@@ -240,6 +241,7 @@ function Table({
   add: boolean;
   onAdded: () => void;
   onSettings?: (table: string) => void;
+  landed: boolean;
 }) {
   const slug = bundle.app.slug;
   const locked = col.writePolicy === "locked";
@@ -259,9 +261,9 @@ function Table({
     setAddSeen(add);
     if (add) setDrawer({ kind: "add" });
   }
-  // A preview's Expand elsewhere opened this table for its row: the row's form, open at once (round 93).
+  // A preview's Expand elsewhere opened this table for its row: the row's form, once the page has landed (round 93).
   const openExpanded = useCallback((id: string) => setDrawer({ kind: "row", id, edit: true }), []);
-  useTakeExpanded(slug, col.key, openExpanded);
+  useTakeExpanded(slug, col.key, openExpanded, landed);
 
   // A locked table is read whole, so search can match its computed columns here.
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = base;
@@ -450,6 +452,7 @@ export function TemplateData({
   refreshing,
   onRefresh,
   onSettings,
+  landed = true,
 }: {
   bundle: AppBundle;
   table?: string;
@@ -464,6 +467,8 @@ export function TemplateData({
   canEdit: boolean;
   refreshing: boolean;
   onRefresh: () => void;
+  /** The page has landed (its push ended): an Expand's row form may open (features/record/expand.ts). */
+  landed?: boolean;
 }) {
   const data = tableDataOf(bundle.app.config);
   const tables = useMemo(() => bundle.collections.filter((c) => data[c.key]), [bundle.collections, data]);
@@ -494,6 +499,7 @@ export function TemplateData({
       add={add}
       onAdded={onAdded}
       onSettings={onSettings}
+      landed={landed}
     />
   );
 }
