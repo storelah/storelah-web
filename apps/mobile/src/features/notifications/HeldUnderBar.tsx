@@ -1,44 +1,20 @@
-// Notifications' switch, held under the bar (board v103 `.n-seg`: `position: sticky`, held where the page's top ends,
-// with a hairline once rows pass under it, `.n-seg.stuck`). React Native's own sticky header holds a header at the
-// scroll view's top edge, which on iOS runs under the translucent large-title bar: there the switch went under the bar
-// and the status bar. This one holds it at the collapsed bar's foot instead (`useBarFoot`): it rides under the large
-// title as the title collapses, and stays under the small bar from then on.
+// Notifications' switch, held at the page's top (board v103 `.n-seg`: `position: sticky`, held where the page's top
+// ends, with a hairline once rows pass under it, `.n-seg.stuck`). Since round 93 the page has no native bar: the list
+// starts under the status bar, and the switch is held at its top edge once the title has scrolled away.
 //
-// The list (Timeline.tsx) passes it as its ScrollView's StickyHeaderComponent, inside a HeldTop for the bar's foot. The
-// scroll value is the list's native one, so the hold runs on the UI thread with the scroll.
-import { getDefaultHeaderHeight } from "expo-router/react-navigation";
-import { createContext, useContext, useImperativeHandle, useState, type ReactNode, type Ref } from "react";
+// The list (Timeline.tsx) passes it as its ScrollView's StickyHeaderComponent. The scroll value is the list's native
+// one, so the hold runs on the UI thread with the scroll.
+import { useImperativeHandle, useState, type ReactNode, type Ref } from "react";
 // React Native's ScrollView hands its sticky header its own Animated.Value for the scroll, driven natively in the same
 // frame as the scroll: only its Animated can follow it there (a Reanimated copy of the offset would lag a frame and the
 // held switch would shake), so this one file uses it.
 /* eslint-disable no-restricted-imports -- the ScrollView's sticky header API hands over an RN Animated.Value */
-import {
-  Animated,
-  Platform,
-  StyleSheet,
-  useWindowDimensions,
-  type LayoutChangeEvent,
-  type ViewProps,
-} from "react-native";
+import { Animated, StyleSheet, type LayoutChangeEvent, type ViewProps } from "react-native";
 /* eslint-enable no-restricted-imports */
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useInk } from "@/ui/tokens";
 
-/**
- * Where a header held under the bar stays, from the list's top edge: the collapsed bar's foot on iOS, where the list
- * runs under the bar (the large title's inset); on Android, whose bar stands above the list, its top edge.
- */
-export const HeldTop = createContext(0);
-
-/** The collapsed navigation bar's foot from the screen's top on iOS (the status bar and the 44 pt bar); 0 elsewhere. */
-export function useBarFoot(): number {
-  const frame = useWindowDimensions();
-  const { top } = useSafeAreaInsets();
-  return Platform.OS === "ios" ? getDefaultHeaderHeight(frame, false, top) : 0;
-}
-
-/** Held from `held` points of scroll on (where the header's top meets the bar's foot); 0 before. */
+/** Held from `at` points of scroll on (where the header's top meets the list's top edge); 0 before. */
 export function heldShift(scroll: Animated.Value, at: number) {
   return scroll.interpolate({
     inputRange: [at, at + 1],
@@ -63,19 +39,17 @@ type StickyProps = {
 };
 
 export function HeldUnderBar({ children, onLayout, scrollAnimatedValue, nativeID, ref }: StickyProps) {
-  const top = useContext(HeldTop);
   const ink = useInk();
-  const [y, setY] = useState(0);
+  const [at, setAt] = useState(0);
   // The ScrollView tells a sticky header where the next one starts, to push it off: there is no next one here.
   useImperativeHandle(ref, () => ({ setNextHeaderY: () => {} }), []);
-  // It holds once the list has moved its top as far as the bar's foot.
-  const at = y - top;
+  // It holds once the list has moved it up to the list's top edge.
   return (
     <Animated.View
       nativeID={nativeID}
       collapsable={false}
       onLayout={(e) => {
-        setY(e.nativeEvent.layout.y);
+        setAt(e.nativeEvent.layout.y);
         onLayout(e);
       }}
       style={[styles.held, { transform: [{ translateY: heldShift(scrollAnimatedValue, at) }] }]}

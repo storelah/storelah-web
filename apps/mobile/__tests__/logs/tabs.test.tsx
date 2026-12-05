@@ -1,14 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import type { ReactElement } from "react";
-import { StyleSheet } from "react-native";
 
-import { DayPicker, dayCellLabel } from "@/features/logs/DayPicker";
 import { LogsFeed } from "@/features/logs/LogsFeed";
 import { DAY_NONE, dayHeading, tabItems, tabOfDay } from "@/features/logs/tabs";
-import { NOTIFICATIONS_HEADER } from "@/features/shell/headers";
 import { useNotificationsDay } from "@/store/notifications-day";
-import { DATE_MARK } from "@/ui/tokens";
 
 const mockPush = jest.fn();
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
@@ -157,75 +152,5 @@ describe("the Notifications list", () => {
     expect(screen.getByRole("tab", { name: "Today" })).toBeSelected();
     expect(useNotificationsDay.getState().picked).toBeNull();
     expect(await screen.findByText("“entry t1”")).toBeOnTheScreen();
-  });
-});
-
-describe("Pick a day", () => {
-  it("is a month with a dot under each day that has reminders, the day in focus on the soft blue disc", () => {
-    const onPick = jest.fn();
-    render(
-      <DayPicker
-        days={["2026-11-24", "2026-11-26"]}
-        today="2026-11-24"
-        picked={null}
-        onPick={onPick}
-        onClose={() => {}}
-      />,
-    );
-    // The board's v88 n-date: the month and year as the title, SemiBold 22/28.
-    expect(screen.getByText("November 2026")).toHaveStyle({ fontSize: 22, lineHeight: 28 });
-    expect(screen.getByTestId("pick-day-dot-2026-11-26")).toBeOnTheScreen();
-    expect(screen.queryByTestId("pick-day-dot-2026-11-25")).toBeNull();
-    expect(dayCellLabel("2026-11-24", true, true)).toBe("Tuesday 24 November, today, has notifications");
-    expect(screen.getByLabelText("Tuesday 24 November, today, has notifications")).toBeOnTheScreen();
-    expect(dayCellLabel("2026-11-26", true)).toBe("Thursday 26 November, has notifications");
-    // Only one month has anything: there is no earlier or later one to go to.
-    expect(screen.getByRole("button", { name: "Earlier month" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Later month" })).toBeDisabled();
-    // No day picked: today is the one in focus.
-    expect(screen.getByTestId("pick-day-focus")).toHaveStyle({ backgroundColor: DATE_MARK.light.focusBg });
-    // Days before today are spent: no tap.
-    expect(screen.getByTestId("pick-day-2026-11-20")).toBeDisabled();
-    fireEvent.press(screen.getByTestId("pick-day-2026-11-20"));
-    expect(onPick).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByTestId("pick-day-2026-11-26"));
-    expect(onPick).toHaveBeenCalledWith("2026-11-26");
-  });
-
-  it("puts the picked day on the soft blue disc and today on the grey, and marks the pick selected", () => {
-    render(
-      <DayPicker days={["2026-11-26"]} today="2026-11-24" picked="2026-11-26" onPick={() => {}} onClose={() => {}} />,
-    );
-    expect(screen.getByTestId("pick-day-focus")).toHaveStyle({ backgroundColor: DATE_MARK.light.focusBg });
-    expect(screen.getByTestId("pick-day-today")).toHaveStyle({ backgroundColor: DATE_MARK.light.asideBg });
-    expect(screen.getByTestId("pick-day-2026-11-26")).toBeSelected();
-  });
-
-  it("steps through the months that have reminders", () => {
-    render(<DayPicker days={["2026-10-02"]} today="2026-11-24" picked={null} onPick={() => {}} onClose={() => {}} />);
-    fireEvent.press(screen.getByRole("button", { name: "Earlier month" }));
-    expect(screen.getByText("October 2026")).toBeOnTheScreen();
-    expect(screen.getByRole("button", { name: "Earlier month" })).toBeDisabled();
-  });
-
-  it("is Notifications' one header button, a 44 pt circle on the soft grey with no glass and no gear (board v103)", () => {
-    const items = NOTIFICATIONS_HEADER.unstable_headerRightItems?.({ tintColor: undefined, canGoBack: false }) ?? [];
-    expect(items).toHaveLength(1);
-    const [item] = items;
-    if (item.type !== "custom") throw new Error("not a custom item");
-    // The system's shared glass is hidden: the circle is drawn as the board has it.
-    expect(item.hidesSharedBackground).toBe(true);
-    render(item.element);
-    const button = screen.getByRole("button", { name: "Pick a day" });
-    expect(StyleSheet.flatten(button.props.style)).toMatchObject({ width: 44, height: 44, borderRadius: 22 });
-    expect(screen.queryByRole("button", { name: "Settings" })).toBeNull();
-    fireEvent.press(button);
-    expect(mockPush).toHaveBeenCalledWith("/pick-day");
-    mockPush.mockClear();
-    const android = NOTIFICATIONS_HEADER.headerRight?.({ tintColor: undefined, canGoBack: false }) as ReactElement;
-    render(android);
-    expect(screen.queryByRole("button", { name: "Settings" })).toBeNull();
-    fireEvent.press(screen.getByRole("button", { name: "Pick a day" }));
-    expect(mockPush).toHaveBeenCalledWith("/pick-day");
   });
 });

@@ -1,6 +1,6 @@
-// Notifications' "Pick a day" sheet (app/pick-day.tsx) and the list it jumps (LogsFeed): the days the list has
-// something on and its today, handed to the sheet as it opens, and the day picked, handed back. `seq` tells a pick
-// of the same day again from no pick, so picking it twice jumps twice. `todaySeq` asks for Today from its top (Home).
+// Notifications' day picked (its Pick a day popup, features/notifications/Timeline.tsx) and the list it jumps (also the
+// older capture list, LogsFeed, which hands over the days it has something on and its today). `seq` tells a pick of
+// the same day again from no pick, so picking it twice jumps twice. `todaySeq` asks for Today from its top (Home).
 import { create } from "zustand";
 
 type NotificationsDay = {
