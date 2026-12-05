@@ -7,6 +7,9 @@ import type { ReactNode } from "react";
 import { AppState } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
+import { appConfigOf } from "@storelah/shared/templates/spec";
+import { TO_DO_SPEC } from "@storelah/shared/templates/todo";
+
 import { DockOrb, DockOverlay, DockProvider } from "@/features/capture/Dock";
 import { DockVeil } from "@/features/capture/Veil";
 import {
@@ -26,10 +29,12 @@ import { markTourSeen, sendTourSeen, tourDue, tourSeenHere, tourUnsent } from "@
 import { endTour, fixRowId, heard, listen, nextBeat, startTour, useTour, WORD_MS } from "@/features/onboarding/store";
 import * as spots from "@/features/onboarding/spots";
 import { TourHost } from "@/features/onboarding/Tour";
+import { RowDrawer } from "@/features/record/RowDrawer";
 import { apiFetch, EXAMPLE_ONLY } from "@/lib/api/client";
+import type { AppBundle } from "@/lib/api/queries/apps";
 import { qk } from "@/lib/api/queries/keys";
 import { useRecordRow } from "@/lib/api/queries/rows";
-import { useDockStore } from "@/store/dock";
+import { DOUBLE_TAP_MS, useDockStore } from "@/store/dock";
 import { useDockTargetStore } from "@/store/dock-target";
 import { useHomeStore } from "@/store/home";
 import { useChangeWash } from "@/features/capture/change-wash";
@@ -71,6 +76,22 @@ const APPS = {
     { slug: "todo", name: "To-do", templateSlug: "todo", collections: [] },
   ],
 };
+
+// To-do's bundle, as Home's posters have it on the phone: a preview draws from it (todo-drawer.test.tsx).
+const TODO = {
+  app: { slug: "todo", name: "To-do", config: appConfigOf(TO_DO_SPEC), templateSlug: "todo" },
+  today: "2026-12-06",
+  components: [],
+  collections: TO_DO_SPEC.collections.map((c) => ({
+    id: `col-${c.key}`,
+    key: c.key,
+    label: c.label,
+    writePolicy: "open",
+    signedFieldKey: null,
+    dateFieldKey: "date",
+    fields: c.fields,
+  })),
+} as unknown as AppBundle;
 
 function wrapper(client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })) {
   client.setQueryData(qk.apps, APPS);
@@ -283,6 +304,36 @@ describe("nothing reaches the server", () => {
     };
     expect(audio.requestRecordingPermissionsAsync).not.toHaveBeenCalled();
     expect(audio.__recorder.record).not.toHaveBeenCalled();
+  });
+
+  test("beat 3's row opens in the app's own preview; its Edit by voice makes the fix there, and nothing is sent", async () => {
+    startTour();
+    nextBeat();
+    nextBeat();
+    const id = fixRowId(useTour.getState().rows)!;
+    const personal = TODO.collections.find((c) => c.key === "personal")!;
+    render(
+      <DockProvider>
+        <DockVeil />
+        <DockOverlay />
+        <RowDrawer bundle={TODO} col={personal} target={{ kind: "row", id }} canEdit onClose={() => {}} />
+      </DockProvider>,
+      { wrapper: wrapper() },
+    );
+    expect(screen.getByTestId("row-preview-title")).toHaveTextContent("Pick up the parcel");
+    expect(screen.getByText(/, 6 am$/)).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Edit" })).toBeOnTheScreen();
+    await act(async () => fireEvent.press(screen.getByRole("button", { name: "Edit by voice" })));
+    expect(useDockTargetStore.getState().changing).toBe(id);
+    act(() => jest.advanceTimersByTime(WORD_MS * 4 + DOUBLE_TAP_MS));
+    expect(useTour.getState().words).toBe(TOUR_FIX.heard);
+    await act(async () => fireEvent.press(screen.getByRole("button", { name: "Send" })));
+    expect(useTour.getState().rows.find((r) => r.row.id === id)?.row.data).toMatchObject({ time: "18:00" });
+    // The preview it was said on shows the fix at once.
+    expect(screen.getByText(/, 6 pm$/)).toBeOnTheScreen();
+    expect(screen.queryByText(/, 6 am$/)).toBeNull();
+    expect(mockQueue.submit).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 });
 
