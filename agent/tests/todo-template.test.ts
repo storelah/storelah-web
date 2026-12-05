@@ -281,7 +281,7 @@ describe("the To-do template", { skip }, () => {
     for (const data of [
       { what: "Review the pricing deck", priority: "high", date: "2026-11-15", time: "20:00", done: false },
       { what: "Investor call", priority: "normal", date: "2026-11-12", time: "11:00", done: true },
-      // From before priority (revision 8): Work's old type kept, no priority, shown as Normal.
+      // From before priority (revision 8): Work's old type kept, no priority: Normal, which shows nothing.
       { what: "Fix the login bug", type: "task", date: "2026-11-13" },
       { what: "Plan the team offsite", priority: "low" },
     ]) {
@@ -300,7 +300,8 @@ describe("the To-do template", { skip }, () => {
     assert.deepEqual(await found("yes"), ["Investor call"]);
     assert.deepEqual(await found("November"), ["Fix the login bug", "Investor call", "Review the pricing deck"], "an undated one is on no day");
     assert.deepEqual(await found("20:00"), [], "a time as stored isn't shown");
-    assert.deepEqual(await found("normal"), ["Fix the login bug", "Investor call"], "one with no priority shows Normal");
+    // Round 93: Normal priority has no label, so nothing is found by it; one with no priority is Normal too.
+    assert.deepEqual(await found("normal"), [], "Normal shows nothing, so it is found by nothing");
     assert.deepEqual(await found("Task"), [], "Work's old type is shown nowhere");
     assert.deepEqual(await found("2026"), [], "When has no year");
   });

@@ -546,10 +546,12 @@ function searchWhere(col: Col, { q, columns }: RowSearch): SQL {
   const tests: SQL[] = [];
   const shown = (f: Col["fields"][number], or?: string) => {
     if (f.type === "select") {
-      const hits = (f.options.choices ?? []).filter((c) => c.label.toLowerCase().includes(words)).map((c) => c.value);
+      // The column's `or` choice shows as an empty cell, as no value does (round 93, tableModel: Normal priority has no
+      // label), so it is never found by its words.
+      const hits = (f.options.choices ?? [])
+        .filter((c) => c.value !== or && c.label.toLowerCase().includes(words))
+        .map((c) => c.value);
       if (hits.length) tests.push(sql`${text(f.key)} in (${sql.join(hits.map((v) => sql`${v}`), sql`, `)})`);
-      // A row with none shows its column's `or` choice (tableModel: a to-do from before priority is "Normal").
-      if (or && hits.includes(or)) tests.push(sql`coalesce(${text(f.key)}, '') = ''`);
       return;
     }
     const cell = shownText(f);
