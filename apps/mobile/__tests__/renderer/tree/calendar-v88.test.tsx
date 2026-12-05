@@ -183,16 +183,23 @@ describe("Expenses' calendar", () => {
     ]);
   });
 
-  test("no date looks picked (round 77): today is its number in 600 over a 2 pt underline in its own colour", () => {
+  test("today is its number in 600 over a 2 pt underline; the day tapped sits on the 30 pt grey disc (round 93)", () => {
     draw(OFF_CARD);
     expect(within(day("2026-11-15")).getByText("15")).toHaveStyle({ fontFamily: "Geist-SemiBold", color: COLORS.ink });
     expect(screen.getByTestId("cal-day-2026-11-15-today")).toHaveStyle({ height: 2, backgroundColor: COLORS.ink });
     expect(within(day("2026-11-02")).getByText("2")).toHaveStyle({ fontFamily: "Geist-Medium" });
-    // A tap opens the day's sheet and marks nothing.
+    // Nothing tapped: no disc. A tap opens the day's sheet and puts that day on the soft grey disc, its number in ink.
+    expect(screen.queryByTestId(/-picked$/)).toBeNull();
     fireEvent.press(day("2026-11-05"));
-    expect(screen.queryByTestId(/-focus$/)).toBeNull();
-    expect(screen.queryByTestId(/-aside$/)).toBeNull();
-    expect(day("2026-11-05").props.accessibilityState?.selected).toBeFalsy();
+    expect(screen.getByTestId("cal-day-2026-11-05-picked")).toHaveStyle({
+      width: 30,
+      height: 30,
+      borderRadius: 15,
+      backgroundColor: COLORS.surface,
+    });
+    expect(within(day("2026-11-05")).getByText("5")).toHaveStyle({ color: COLORS.ink });
+    expect(day("2026-11-05")).toBeSelected();
+    expect(screen.getAllByTestId(/-picked$/)).toHaveLength(1);
   });
 
   test("on a filled cell, today's underline takes the step's own ink, as its number does", () => {
@@ -505,8 +512,8 @@ describe("To-do's month", () => {
     expect(screen.getByTestId("todo-day-list")).toBeTruthy();
     fireEvent.press(screen.getByTestId("todo-day-sheet-close"));
     expect(screen.queryByTestId("todo-day-sheet")).toBeNull();
-    // Round 77: no date looks picked; today is its number SemiBold over its underline.
-    expect(screen.queryByTestId("date-2026-11-16-focus")).toBeNull();
+    // Round 93: the day opened stays on the grey disc; today is its number SemiBold over its underline.
+    expect(screen.getByTestId("date-2026-11-16-picked")).toHaveStyle({ backgroundColor: COLORS.surface });
     expect(within(date("2026-11-15")).getByText("15")).toHaveStyle({ fontFamily: "Geist-SemiBold" });
     expect(screen.getByTestId("date-2026-11-15-today")).toBeTruthy();
   });

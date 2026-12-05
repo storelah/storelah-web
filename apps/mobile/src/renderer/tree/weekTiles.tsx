@@ -12,7 +12,7 @@
 // its weekday (500 13/16, the quiet grey; today's in ink, SemiBold) over its date in a 38 pt circle (500 17, the quiet
 // grey); no counts, no ticks and no dots. Its list always shows under it. One mark per meaning (round 80, the founder,
 // 1 Dec: "Remove the blue colour. Indicate today as the underline date, and the current circular grey colour will be
-// the selected date indicator, simple as that"): the day picked on the grey disc (`DATE_MARK.asideBg`), its number
+// the selected date indicator, simple as that"): the day picked on the second grey's disc (`surface2`), its number
 // SemiBold in ink; today's number SemiBold in ink over the 2 pt underline 4 under its baseline that the calendars give
 // today (calendarGrid.tsx); today picked has both. No blue anywhere.
 // Nothing picked is today, on the week that holds it; a tap on another day picks it and opens its list (`show`), on the
@@ -25,7 +25,7 @@ import { weekOfMonth } from "@storelah/shared/blocks/pages";
 import { addDays } from "@storelah/shared/money/ymd";
 
 import { CapTextScale, Text } from "@/ui/Text";
-import { COLORS, FONTS, TODO_POSTER, useDateMark, useTheme, useThemedStyles, type ThemeLook } from "@/ui/tokens";
+import { COLORS, FONTS, TODO_POSTER, useTheme, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 import { Underline } from "@/ui/Underline";
 
 import { useBound, useStateValue, useTree, type BlockProps } from "./bind";
@@ -65,7 +65,6 @@ export function WeekTilesBlock({ node }: BlockProps) {
 function WeekStrip({ node }: BlockProps) {
   const scope = useBound(node);
   const { config, today } = useTree();
-  const marks = useDateMark();
   const t = useTheme();
   const themed = useThemedStyles(makeThemed);
   const [stored, setPick] = useStateValue(String(node.pick));
@@ -123,10 +122,7 @@ function WeekStrip({ node }: BlockProps) {
                     {SHORT(date)}
                   </Text>
                   <View
-                    style={[
-                      styles.stripN,
-                      mark.selected ? { backgroundColor: marks.asideBg } : pressed ? themed.surface2 : null,
-                    ]}
+                    style={[styles.stripN, mark.selected || pressed ? themed.surface2 : null]}
                     testID={`tile-mark-${date}`}
                   >
                     {mark.today ? (

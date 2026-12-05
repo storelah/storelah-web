@@ -2,16 +2,17 @@
 // with no fill, then whole weeks of 48 pt cells, 4 apart both ways, round 8, the days of the months either side left
 // empty. A date is 500 13/16 and tabular, its line 16 from the cell's top; a day still to come reads in the quiet grey.
 // A fill (the Heatmap's step, To-do's shading) takes the cell, its number in the step's ink (600 on the Heatmap's,
-// board round 83). No date is marked as picked (board round 77): a tap opens the day's sheet. Today is its number in
-// 600 over a 2 pt underline 4 under its baseline, in the number's own colour (`#cal-card .cd.today .n`). No discs,
-// rings, borders or outlines. Activity's dots sit at 39. The key goes one line under the grid. To-do's week strip and
-// Notifications' day picker keep their marks (DATE_MARK).
+// board round 83). A tap opens the day's sheet. Today is its number in 600 over a 2 pt underline 4 under its baseline,
+// in the number's own colour (`#cal-card .cd.today .n`); the day picked (the last one tapped, its sheet's) sits on a
+// 30 pt soft grey disc with its number in ink, on a fill too (board v120 round 93 `.cd.sel`, the founder's 1 Dec
+// marks: PICKED_DISC). No rings, borders, outlines or blue. Activity's dots sit at 39. The key goes one line under the
+// grid.
 //
 // On iOS the board's keyboard focus rings have no touch counterpart, so none are drawn.
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { Text } from "@/ui/Text";
-import { FONTS, useTheme, useThemedStyles, type CalendarStep, type ThemeLook } from "@/ui/tokens";
+import { FONTS, PICKED_DISC, useTheme, useThemedStyles, type CalendarStep, type ThemeLook } from "@/ui/tokens";
 import { Underline } from "@/ui/Underline";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -42,6 +43,8 @@ export type CellSpec = {
   /** Still to come: its number in the quiet grey, unless a fill gives it an ink. */
   later: boolean;
   today: boolean;
+  /** The day picked: on the soft grey disc, its number in ink. */
+  picked?: boolean;
   /** Its number in 600, as today's is: a Heatmap step's (board round 83). */
   strong?: boolean;
   dots?: readonly string[];
@@ -54,7 +57,7 @@ export type CellSpec = {
 function DateCell({ cell }: { cell: CellSpec }) {
   const { fill } = cell;
   const t = useTheme();
-  const ink = fill ? fill.ink : cell.later ? t.secondaryText : t.ink.ink;
+  const ink = cell.picked ? t.ink.ink : fill ? fill.ink : cell.later ? t.secondaryText : t.ink.ink;
   const number = (
     <Text
       style={[styles.date, { color: ink, fontFamily: cell.today || cell.strong ? FONTS.semibold : FONTS.medium }]}
@@ -65,6 +68,13 @@ function DateCell({ cell }: { cell: CellSpec }) {
   );
   const inner = (
     <>
+      {cell.picked ? (
+        <View
+          style={[styles.disc, { backgroundColor: t.ink.surface }]}
+          pointerEvents="none"
+          testID={`${cell.testID}-picked`}
+        />
+      ) : null}
       <View style={styles.dateRow} pointerEvents="none">
         {cell.today ? (
           <Underline {...DATE_TYPE} {...TODAY_LINE} color={ink} testID={`${cell.testID}-today`}>
@@ -86,7 +96,13 @@ function DateCell({ cell }: { cell: CellSpec }) {
   const box = [styles.cell, fill ? { backgroundColor: fill.fill } : null];
   if (!cell.onPress)
     return (
-      <View style={box} accessible accessibilityLabel={cell.label} testID={cell.testID}>
+      <View
+        style={box}
+        accessible
+        accessibilityLabel={cell.label}
+        accessibilityState={{ selected: !!cell.picked }}
+        testID={cell.testID}
+      >
         {inner}
       </View>
     );
@@ -94,6 +110,7 @@ function DateCell({ cell }: { cell: CellSpec }) {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={cell.label}
+      accessibilityState={{ selected: !!cell.picked }}
       onPress={cell.onPress}
       style={box}
       testID={cell.testID}
@@ -180,6 +197,16 @@ const styles = StyleSheet.create({
   week: { flexDirection: "row", columnGap: CELL.gap },
   cell: { flex: 1, height: CELL.height, borderRadius: CELL.radius, borderCurve: "continuous" },
   dateRow: { position: "absolute", left: 0, right: 0, top: CELL.dateTop, alignItems: "center" },
+  // Centred on the date's line.
+  disc: {
+    position: "absolute",
+    left: "50%",
+    top: CELL.dateTop + DATE_TYPE.lineHeight / 2 - PICKED_DISC / 2,
+    width: PICKED_DISC,
+    height: PICKED_DISC,
+    marginLeft: -PICKED_DISC / 2,
+    borderRadius: PICKED_DISC / 2,
+  },
   date: { textAlign: "center", ...DATE_TYPE },
   dots: {
     position: "absolute",

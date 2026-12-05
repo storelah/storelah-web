@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { ProfileCard } from "@/features/profile/ProfileCard";
+import { PageHead } from "@/features/shell/headers";
 import { UsageQuotas } from "@/features/profile/UsageQuotas";
 import { useMe } from "@/lib/api/queries/me";
 import { LINKS } from "@/lib/links";
@@ -85,6 +86,7 @@ export default function SettingsScreen() {
   return (
     <PortalScope>
       <Screen contentContainerStyle={styles.content} testID="settings-screen">
+        <PageHead title="Settings" testID="settings-head" />
         {me ? <ProfileCard user={me.user} /> : <Skeleton height={96} radius={RADII.lg} />}
         <UsageQuotas usage={me?.usage ?? []} />
         <ListSection>
@@ -136,5 +138,6 @@ export default function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  content: { gap: SPACE.lg },
+  // Under the status bar (the Screen's automatic inset), its head 8 + 4 down as Templates' (round 93).
+  content: { gap: SPACE.lg, paddingTop: SPACE.sm },
 });

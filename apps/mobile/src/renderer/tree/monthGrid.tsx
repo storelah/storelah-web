@@ -6,8 +6,9 @@
 // grid (`.tkey`). A tap picks a date and brings the foot of the card into view; a tap on the date picked unpicks it.
 //
 // With `shade` (revision 8, `poc.html` v88 tdMonthPage, calendarGrid.tsx): the one calendar spec, each date shaded by
-// how many of its to-dos are left (1 to 5 or more, its number in the step's ink), no badges, the date marks, and the key
-// "To-dos" with a swatch a step. A tap on any date picks it and opens its sheet (listCards `in: "sheet"`).
+// how many of its to-dos are left (1 to 5 or more, its number in the step's ink), no badges, the date marks (the date
+// picked on the grey disc, round 93), and the key "To-dos" with a swatch a step. A tap on any date picks it and opens
+// its sheet (listCards `in: "sheet"`).
 import { useContext } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
@@ -85,7 +86,7 @@ function ShadedMonth({ node, shade }: BlockProps & { shade: Shade }) {
   const scope = useBound(node);
   const { config, today } = useTree();
   const ink = useCalendarInk();
-  const [, setPick] = useStateValue(String(node.pick));
+  const [pick, setPick] = useStateValue(String(node.pick));
   const [, openSheet] = useDaySheet(String(node.pick));
   const { from, to } = (scope.page ?? {}) as { from?: string; to?: string };
   if (!from || !to) return null;
@@ -101,6 +102,7 @@ function ShadedMonth({ node, shade }: BlockProps & { shade: Shade }) {
       fill: step ? ink.shade[step - 1] : null,
       later: date > today,
       today: date === today,
+      picked: date === pick,
       onPress: () => {
         setPick(date);
         openSheet(date);

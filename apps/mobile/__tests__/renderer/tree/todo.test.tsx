@@ -25,7 +25,6 @@ import { dayByName } from "@/renderer/tree/listCards";
 import { setAppearance } from "@/ui/appearance";
 import {
   COLORS,
-  DATE_MARK,
   EXPENSES_LOOK,
   FONTS,
   SHELF,
@@ -609,7 +608,7 @@ describe("the week strip", () => {
   test("seven days in a row, today picked, its to-dos under it at once with no head; a tap moves the pick", () => {
     draw(WEEK_R9);
     expect(screen.getByText("Sun")).toHaveStyle({ color: COLORS.ink });
-    expect(screen.getByTestId("tile-mark-2026-11-15")).toHaveStyle({ backgroundColor: DATE_MARK.light.asideBg });
+    expect(screen.getByTestId("tile-mark-2026-11-15")).toHaveStyle({ backgroundColor: THEME.light.ink.surface2 });
     expect(screen.getByTestId("tile-date-2026-11-15")).toHaveStyle({ color: COLORS.ink });
     expect(screen.getByTestId("tile-today-2026-11-15")).toBeTruthy();
     expect(screen.queryByTestId("tile-today-badge")).toBeNull();
@@ -633,7 +632,7 @@ describe("the week strip", () => {
     expect(screen.queryByTestId(`todo-${idOf("Plan the week")}-badge`)).toBeNull();
     expect(screen.queryByTestId(`todo-${idOf("Call Mum")}-badge`)).toBeNull();
     fireEvent.press(screen.getByTestId("tile-2026-11-13"));
-    expect(screen.getByTestId("tile-mark-2026-11-13")).toHaveStyle({ backgroundColor: DATE_MARK.light.asideBg });
+    expect(screen.getByTestId("tile-mark-2026-11-13")).toHaveStyle({ backgroundColor: THEME.light.ink.surface2 });
     expect(StyleSheet.flatten(screen.getByTestId("tile-mark-2026-11-15").props.style).backgroundColor).toBeUndefined();
     expect(screen.getByTestId("tile-today-2026-11-15")).toBeTruthy();
     expect(screen.getByTestId("tile-2026-11-13").props.accessibilityState).toEqual({ selected: true });
@@ -670,10 +669,10 @@ describe("in light and dark (Settings › Appearance)", () => {
   test.each(["light", "dark"] as const)("the strip's marks in %s: today alone, picked alone, both", (scheme) => {
     act(() => setAppearance(scheme));
     const t = THEME[scheme];
-    const grey = DATE_MARK[scheme].asideBg;
+    const grey = t.ink.surface2;
     const disc = (date: string) => StyleSheet.flatten(screen.getByTestId(`tile-mark-${date}`).props.style);
     const number = (date: string) => StyleSheet.flatten(screen.getByTestId(`tile-date-${date}`).props.style);
-    const blue = [DATE_MARK[scheme].focusBg, DATE_MARK[scheme].focusInk, COLORS.brand];
+    const blue = [COLORS.brand, t.brandInk];
     draw(WEEK_R9);
     // Today picked (nothing else picked yet): the grey disc and the underline, SemiBold in ink.
     expect(disc("2026-11-15").backgroundColor).toBe(grey);
@@ -721,7 +720,7 @@ describe("in light and dark (Settings › Appearance)", () => {
     draw(WEEK_R9);
     expect(screen.getByText("Sun")).toHaveStyle({ color: t.ink.ink });
     expect(screen.getByText("Mon")).toHaveStyle({ color: t.secondaryText });
-    expect(screen.getByTestId("tile-mark-2026-11-15")).toHaveStyle({ backgroundColor: DATE_MARK[scheme].asideBg });
+    expect(screen.getByTestId("tile-mark-2026-11-15")).toHaveStyle({ backgroundColor: THEME[scheme].ink.surface2 });
     const deck = idOf("Review the pricing deck");
     // `.pri-b` on `--surface` in the look's words (#caf0f8 for Expenses' in dark), the title in ink, the ring in
     // `--shf-tick`.

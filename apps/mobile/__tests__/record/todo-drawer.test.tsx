@@ -149,7 +149,7 @@ test("List is one row: its pull-down ticks the list it's in, and a pick closes i
   expect(screen.getByLabelText("Priority, High")).toBeTruthy();
 });
 
-test("Due date opens round 58's plain list: Today, Tomorrow, Another day's drawn month, Time once there's a day, No date", async () => {
+test("Due date opens round 58's plain list: Today, Tomorrow, Another day's month popup, Time once there's a day, No date", async () => {
   const onClose = draw("personal", { kind: "add" });
   fireEvent.press(screen.getByTestId("row-when"));
   expect(screen.getByTestId("row-when-panel")).toBeTruthy();
@@ -162,12 +162,12 @@ test("Due date opens round 58's plain list: Today, Tomorrow, Another day's drawn
     minHeight: 48,
     gap: 12,
   });
-  // Another day opens the drawn month (no native picker); a day picked closes it, ticked with its date.
+  // Another day opens the month popup (round 93, ui/DatePopup.tsx); a day picked closes it, ticked with its date.
   fireEvent.press(screen.getByTestId("row-when-day"));
   expect(screen.getByTestId("row-when-calendar-month")).toHaveTextContent("November 2026");
-  fireEvent.press(screen.getByTestId("row-when-calendar-on"));
+  fireEvent.press(screen.getByTestId("row-when-calendar-later"));
   expect(screen.getByTestId("row-when-calendar-month")).toHaveTextContent("December 2026");
-  fireEvent.press(screen.getByTestId("row-when-calendar-back"));
+  fireEvent.press(screen.getByTestId("row-when-calendar-earlier"));
   fireEvent.press(screen.getByTestId("row-when-calendar-2026-11-24"));
   expect(screen.queryByTestId("row-when-calendar")).toBeNull();
   expect(screen.getByLabelText("Due date, Tue, 24 Nov")).toBeTruthy();
@@ -204,6 +204,19 @@ test("Due date's Today and Tomorrow pick the day; the time's remove keeps it; No
   fireEvent.press(screen.getByTestId("row-when-none"));
   expect(screen.getByLabelText("Due date, No date")).toBeTruthy();
   expect(screen.queryByTestId("row-when-panel")).toBeNull();
+});
+
+test("a stored time no clock can show (06:86, from older builds) reads as none in place, with a time to add", async () => {
+  const rows = (row: object) => ({ pages: [{ rows: [row], nextCursor: null }], pageParams: [null] });
+  const odd = { ...callMum, id: "p4", data: { what: "Call Mum", date: "2026-11-15", time: "06:86", done: false } };
+  draw("personal", { kind: "row", id: "p4" }, (c) => c.setQueryData(qk.collectionRows("col-personal"), rows(odd)));
+  await edit();
+  expect(screen.getByLabelText("Due date, Sun, 15 Nov")).toBeTruthy();
+  expect(screen.queryByText(/6:86/)).toBeNull();
+  fireEvent.press(screen.getByTestId("row-when"));
+  expect(screen.queryByTestId("row-when-time-value")).toBeNull();
+  fireEvent.press(screen.getByTestId("row-when-time-add"));
+  expect(screen.getByLabelText("Due date, Sun, 15 Nov, 9:00 am")).toBeTruthy();
 });
 
 test("Notes is a few lines right after What, never needed, and saved when typed", async () => {

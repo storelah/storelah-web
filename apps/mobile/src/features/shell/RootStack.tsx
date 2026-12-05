@@ -53,8 +53,6 @@ export function RootStack() {
           contentStyle: { backgroundColor: darkSheet.ground },
         }}
       />
-      {/* Notifications' "Pick a day": its month fits its contents, on the page as Notifications is. */}
-      <Stack.Screen name="pick-day" options={{ ...sheet([1], theme), sheetAllowedDetents: "fitToContents" }} />
       {/* One entry of a table (the Data grid's row, Home's band row): about 85% tall over the dimmed page, on the
           page, or on the dark sheet's ground (DARK_SHEET) with `dark=1`. One at a time, as an entry's capture sheet
           is. */}

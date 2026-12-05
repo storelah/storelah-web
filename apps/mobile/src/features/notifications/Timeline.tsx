@@ -1,7 +1,7 @@
-// Notifications as reminders (the Templates board's v88 `notifications()`, rounds 54 to 63 and 65 to 67): "Today |
-// Coming up" held under the large title, then one timeline; a month row stands where the month changes. Today is Home's
-// reminders (./useReminders.ts), Coming up the next two weeks. Reminders only: the capture log no longer has a screen
-// here.
+// Notifications as reminders (the Templates board's v88 `notifications()`, rounds 54 to 63 and 65 to 67): its title,
+// then "Today | Coming up" held at the page's top as the list scrolls, then one timeline; a month row stands where the
+// month changes. Today is Home's reminders (./useReminders.ts), Coming up the next two weeks. Reminders only: the
+// capture log no longer has a screen here.
 //
 // The date rail (board v110, rounds 81 and 83, after the founder's reference: "its way cleaner"): each date is its
 // weekday ("Mon", grey) over its number (bold) beside its cards; the day in focus (today on Today, the picked day on
@@ -18,26 +18,28 @@
 // take it back (features/shell/UndoRing.tsx).
 //
 // The tab: Home's line always lands on Today (useNotificationsDay.showToday), at the top; otherwise the last tab stays.
-// Pick a day (app/pick-day.tsx) goes to Today for today, else to Coming up with that day's weekday just under the held
-// switch and in the focus. A pick is this visit's: it clears as the tab is left.
+// Pick a day (the calendar beside the title) opens the month popup (ui/DatePopup.tsx); a day picked goes to Today for
+// today, else to Coming up with that day's weekday just under the held switch and in the focus. A pick is this visit's:
+// it clears as the tab is left, or on the small × under its date (round 93, "Clear the day").
 //
-// Scrolling (board v103 `.n-seg`, `n-tab`, `n-app`): the switch is held under the bar once the large title has
-// collapsed (./HeldUnderBar.tsx), and tapping a tab or an app shows its list from the top, the large title out, as the
-// board's `view.scrollTop = 0`: the list changes in place, never at some middle of the new list. iOS rests the list
-// below the large title (its inset, the offset the list first reports); "the top" is there, not at 0, where the switch
-// and the filter would sit under the bar.
+// The title (board v120 round 93 `.n-top`): "Notifications" in the page, 700 28/34 as an app page's name, left, with
+// Pick a day level with its middle; it scrolls away with the page. No native large title: it collapsed to a centred
+// title in the system's type, and its inset let a pick scroll the list past its end and stay there ("stuck").
+//
+// Scrolling (board v103 `.n-seg`, `n-tab`, `n-app`): the switch is held at the page's top, under the status bar, once
+// the title has scrolled away (./HeldUnderBar.tsx), and tapping a tab or an app shows its list from the top, as the
+// board's `view.scrollTop = 0`: the list changes in place, never at some middle of the new list.
 //
 // Board v103 (rounds 75b to 79): a quiet app filter under the switch ("All", then each app that sends reminders; ./
 // AppFilter.tsx) narrows both tabs and Pick a day's dots, as a view only (Home's line still counts every reminder; it
 // lands on All). A still grid of hairlines stands behind the title, fading out by the switch (./TitleGrid.tsx). Nothing
 // to show is the one empty state, with nothing to add (round 88: the mic adds): "No reminders today" or "Nothing coming
-// up" in the middle of the room between the filter and the dock (round 87), and a picked day's "Nothing on Tue 2 Dec"
-// beside its date.
+// up" in the middle of the room between the filter and the dock (round 87). A picked day with nothing on it says "No
+// reminders" level with its date, no art (round 93).
 import { useQueryClient } from "@tanstack/react-query";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import {
-  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -46,11 +48,12 @@ import {
   type LayoutChangeEvent,
 } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import type { ResponseOf } from "@storelah/shared/api/contracts";
+import { dayKey } from "@storelah/shared/logs/days";
 import {
   byApp,
-  nothingOn,
   reminderDays,
   TIMELINE_ALL,
   TIMELINE_EMPTY,
@@ -68,6 +71,7 @@ import { FlowToast } from "@/features/numbers/FlowToast";
 import { CommitmentPreview, type CommitmentApp } from "@/features/record/CommitmentPreview";
 import { EntryDrawer } from "@/features/record/RowDrawer";
 import { useFloatingTabBarHeight } from "@/features/shell/FloatingTabBar";
+import { PAGE_TITLE, PickDayButton } from "@/features/shell/headers";
 import { useUndo } from "@/features/shell/UndoRing";
 import { appBundleQuery, useAppBundle, useApps } from "@/lib/api/queries/apps";
 import { LINKS } from "@/lib/links";
@@ -76,9 +80,12 @@ import { useNotificationsDay } from "@/store/notifications-day";
 import { useUpNextHidden } from "@/store/up-next";
 import { APP_BADGE } from "@/ui/AppBadge";
 import { Banner } from "@/ui/Banner";
+import { DatePopup } from "@/ui/DatePopup";
 import { EmptyState } from "@/ui/EmptyState";
 import { haptic } from "@/ui/haptics";
+import { Icon } from "@/ui/Icon";
 import { PortalScope } from "@/ui/Portal";
+import { PressableScale } from "@/ui/Pressable";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
 import {
@@ -94,7 +101,7 @@ import {
 } from "@/ui/tokens";
 
 import { AppFilter } from "./AppFilter";
-import { HeldTop, HeldUnderBar, useBarFoot } from "./HeldUnderBar";
+import { HeldUnderBar } from "./HeldUnderBar";
 import { ReminderCard } from "./ReminderCard";
 import { SwipeRow } from "./SwipeRow";
 import { TitleGrid } from "./TitleGrid";
@@ -129,7 +136,14 @@ export const TIMELINE = {
   firstMonth: 14 - 9,
   /** How far under the held switch's foot a picked day's date comes to rest. */
   pickedGap: 4,
+  /** A date's tile: its two lines and padding (13/16 + 20/24 + 6 + 6), what "No reminders" stands level with. */
+  tile: 52,
+  /** The × under a picked date (round 93 `.n-clr`): 24 across, 8 under the tile, the line 8 under it. */
+  clear: 24,
 };
+
+/** The title row (`.n-top`): 44 high, 8 under the status bar (the page's 4 and its own 4). */
+const TITLE = { row: 44, top: 8 };
 
 /** The switch (`.n-seg`): 14 above it, 9 under it, on the page's own ground so cards pass under it. */
 const SWITCH = { top: 14, bottom: 9 };
@@ -157,7 +171,6 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
   const picked = useNotificationsDay((s) => s.picked);
   const pickSeq = useNotificationsDay((s) => s.seq);
   const todaySeq = useNotificationsDay((s) => s.todaySeq);
-  const offer = useNotificationsDay((s) => s.offer);
   // Home's line asks for Today from its top; a pick asks for its day's tab. Both are seen as the render sees them change,
   // from what the screen mounted with, so an earlier visit's ask moves nothing.
   const [seen, setSeen] = useState(() => {
@@ -170,9 +183,6 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
     setSeen({ todaySeq, pickSeq });
     if (next !== tab) setTab(next);
   }
-  useEffect(() => {
-    offer(days, today);
-  }, [days, today, offer]);
 
   const cards = tab === "today" ? todayCards : up;
   const items = useMemo(
@@ -180,8 +190,7 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
     [cards, today, tab, picked],
   );
 
-  // A day picked leaves with the visit: next time Notifications opens as it was, with no empty day in its list. (The
-  // day sheet opening blurs it before the pick, so the pick it brings back stays.)
+  // A day picked leaves with the visit: next time Notifications opens as it was, with no empty day in its list.
   const [revealed, setRevealed] = useState<string | null>(null);
   useFocusEffect(
     useCallback(
@@ -193,36 +202,35 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
     ),
   );
 
+  // ---- Pick a day: the month popup, from the first month with a reminder to the last, today's included -----------------
+  const [picking, setPicking] = useState(false);
+  // Before the reminders are read: this month, by the phone's clock.
+  const now = today || dayKey(new Date());
+  const reach = useMemo(() => [...days, now].sort(), [days, now]);
+  const onPickDay = useCallback((day: string) => {
+    setPicking(false);
+    useNotificationsDay.getState().pick(day);
+  }, []);
+
   // ---- Scrolling: Home's line, a tab and an app to the top, a pick to its group --------------------------------------
   const scroll = useRef<ScrollView>(null);
   const bodyY = useRef(0);
   const groupY = useRef<Record<string, number>>({});
-  // Where the list rests at its top (iOS: below the large title, the inset it reports first; Android: 0, its bar is
-  // above it) and where it is now.
-  const rest = useRef<number | null>(Platform.OS === "ios" ? null : 0);
-  const at = useRef<number | null>(null);
-  // A jump to the top made while the bar is folded can land pulled past it, as the bar unfolds (iOS moves the list by
-  // the large title's height): with no finger on the list, it is set back at its top, at most twice per jump.
-  const settle = useRef(0);
-  const finger = useRef(false);
-  const barFoot = useBarFoot();
+  const at = useRef(0);
+  const titleH = useRef(0);
   const switchH = useRef(0);
   /**
-   * Back to the top, the large title out: gliding when the list had moved no further than the title's fold and the
-   * switch (and not under Reduce Motion), at once from further down. Nothing when the list is there, or never moved.
+   * Back to the top: gliding when the list had moved no further than the title and the switch (and not under Reduce
+   * Motion), at once from further down. Nothing when the list is there.
    */
   const toTop = useCallback(
     (glide: boolean) => {
-      const top = rest.current;
-      const now = at.current;
-      if (top === null || now === null || Math.abs(now - top) < 1) return;
-      const fold = Math.max(0, -top - barFoot);
-      const near = now - top <= fold + switchH.current;
-      scroll.current?.scrollTo({ y: top, animated: glide && near && !reduced });
-      at.current = top;
-      settle.current = 2;
+      if (at.current < 1) return;
+      const near = at.current <= titleH.current + switchH.current;
+      scroll.current?.scrollTo({ y: 0, animated: glide && near && !reduced });
+      at.current = 0;
     },
-    [barFoot, reduced],
+    [reduced],
   );
   // Home's line asks while Notifications is still behind Home: the list goes to its top once it is in front again, a
   // frame after, as a scroll made while the tab is away comes back pulled past the top.
@@ -253,12 +261,12 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
     const y = groupY.current[picked];
     if (tab !== "up" || y === undefined) return;
     jumped.current = pickSeq;
-    // Its date just under the held switch, never above the list's top.
-    const under = barFoot + switchH.current + TIMELINE.pickedGap;
-    const to = Math.max(rest.current ?? 0, bodyY.current + y - under);
+    // Its date just under the held switch, never above the list's top; a short list stops at its end (the scroll
+    // view holds an offset to its content).
+    const to = Math.max(0, bodyY.current + y - switchH.current - TIMELINE.pickedGap);
     scroll.current?.scrollTo({ y: to, animated: !reduced });
     at.current = to;
-  }, [picked, pickSeq, items, today, tab, laidOut, reduced, barFoot, toTop]);
+  }, [picked, pickSeq, items, today, tab, laidOut, reduced, toTop]);
   const onGroupLayout = useCallback((day: string, e: LayoutChangeEvent) => {
     groupY.current[day] = e.nativeEvent.layout.y;
     setLaidOut((n) => n + 1);
@@ -335,16 +343,16 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
 
   // ---- Nothing to show (board v112 round 87) ------------------------------------------------------------------------
   // The empty state stands in the middle of the room between the filter and the dock, not the list's foot: the list is
-  // its frame's height less where its top rests (iOS: under the large title, the inset of its first report) and the dock.
+  // its frame's height less the dock.
   const dock = useFloatingTabBarHeight();
   const [frame, setFrame] = useState(0);
-  const [restInset, setRestInset] = useState(0);
-  const restAt = (y: number) => {
-    if (rest.current !== null) return;
-    rest.current = y;
-    setRestInset(Math.max(0, -y));
-  };
   const alone = !!items && items.length === 0;
+
+  // Round 93: the × under a picked date clears the pick in one step.
+  const clearPick = useCallback(() => {
+    haptic.selection();
+    useNotificationsDay.getState().clear();
+  }, []);
 
   const pickApp = (value: string) => {
     if (value === shownApp) return;
@@ -412,6 +420,7 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
             afterMonth={items[i - 1]?.kind === "month"}
             joined={items[i + 1]?.kind === "date"}
             onLayout={onGroupLayout}
+            onClear={tab === "up" && item.focus ? clearPick : undefined}
           >
             {item.cards.map(renderCard)}
           </DateGroup>
@@ -419,97 +428,102 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
       )
     );
 
-  // The grid behind the title stands on the switch's strip and reaches past the screen's top. Measuring the gap
-  // instead read the switch before the large title's inset had moved it down: a grid 16 pt tall.
+  // The grid behind the title stands on the switch's strip and reaches past the list's top.
   const gridHeight = useWindowDimensions().height;
+  const { top: statusBar } = useSafeAreaInsets();
 
   return (
     <PortalScope>
-      <View style={styles.root}>
-        <HeldTop.Provider value={barFoot}>
-          <ScrollView
-            ref={scroll}
-            stickyHeaderIndices={[1]}
-            StickyHeaderComponent={HeldUnderBar}
-            contentInsetAdjustmentBehavior="automatic"
-            // The top is above 0 on iOS (the large title's inset): a scroll there must not be cut to 0.
-            scrollToOverflowEnabled
-            contentContainerStyle={
-              alone ? { minHeight: Math.max(0, frame - restInset - dock) } : { paddingBottom: bottomInset }
-            }
-            scrollIndicatorInsets={{ bottom: bottomInset }}
-            scrollEventThrottle={16}
-            onLayout={(e) => setFrame(e.nativeEvent.layout.height)}
-            onScroll={(e) => {
-              const y = e.nativeEvent.contentOffset.y;
-              // The first report is the list at rest at its top (iOS sets the large title's inset as it lays out).
-              restAt(y);
-              at.current = y;
-              if (settle.current > 0 && !finger.current && rest.current !== null && y < rest.current - 1) {
-                settle.current -= 1;
-                scroll.current?.scrollTo({ y: rest.current, animated: false });
-              }
-            }}
-            onScrollBeginDrag={(e) => {
-              restAt(e.nativeEvent.contentOffset.y);
-              finger.current = true;
-              settle.current = 0;
-              setRevealed(null);
-            }}
-            onScrollEndDrag={() => {
-              finger.current = false;
-            }}
-            refreshControl={
-              <RefreshControl refreshing={pulling} onRefresh={() => void onRefresh()} tintColor={ink.ink3} />
-            }
-            testID="notifications-screen"
-          >
-            <View style={styles.top}>
-              {/* In the list, not before it: the native large title follows only a scroll view that is its screen's
-                first view, and it scrolls away with the title, as the board's page does. */}
-              <TitleGrid height={gridHeight} />
-              {header}
-              {failed ? (
-                <Banner
-                  tone="bad"
-                  title="Notifications did not load"
-                  message="Check your connection, then try again."
-                  action={{ label: "Try Again", onPress: () => void retry() }}
-                  testID="notifications-error"
-                />
-              ) : null}
-            </View>
+      {/* The list starts under the status bar, on the page: what scrolls away goes under the bar's foot, where the
+          switch is held, and the pull to refresh shows there. */}
+      <View style={[styles.root, { paddingTop: statusBar }]}>
+        <ScrollView
+          ref={scroll}
+          stickyHeaderIndices={[1]}
+          StickyHeaderComponent={HeldUnderBar}
+          contentInsetAdjustmentBehavior="never"
+          contentContainerStyle={alone ? { minHeight: Math.max(0, frame - dock) } : { paddingBottom: bottomInset }}
+          scrollIndicatorInsets={{ bottom: bottomInset }}
+          scrollEventThrottle={16}
+          onLayout={(e) => setFrame(e.nativeEvent.layout.height)}
+          onScroll={(e) => {
+            at.current = e.nativeEvent.contentOffset.y;
+          }}
+          onScrollBeginDrag={() => setRevealed(null)}
+          refreshControl={<RefreshControl refreshing={pulling} onRefresh={() => void onRefresh()} />}
+          testID="notifications-screen"
+        >
+          <View style={styles.top}>
+            <TitleGrid height={gridHeight} />
             <View
-              style={[styles.switch, { backgroundColor: ink.bg }]}
+              style={styles.title}
               onLayout={(e) => {
-                switchH.current = e.nativeEvent.layout.height;
+                titleH.current = e.nativeEvent.layout.height;
               }}
+              testID="notifications-title"
             >
-              <Segmented
-                large
-                options={TIMELINE_TABS}
-                value={tab}
-                onChange={(t) => {
-                  setRevealed(null);
-                  toTop(true);
-                  setTab(t);
-                }}
-                testID="notifications-tabs"
+              <Text style={[styles.titleWords, { color: ink.ink }]} accessibilityRole="header" numberOfLines={1}>
+                Notifications
+              </Text>
+              <PickDayButton onPress={() => setPicking(true)} />
+            </View>
+            {header}
+            {failed ? (
+              <Banner
+                tone="bad"
+                title="Notifications did not load"
+                message="Check your connection, then try again."
+                action={{ label: "Try Again", onPress: () => void retry() }}
+                testID="notifications-error"
               />
-            </View>
-            <View
-              style={[styles.body, alone ? styles.grow : null]}
-              onLayout={(e) => {
-                bodyY.current = e.nativeEvent.layout.y;
+            ) : null}
+          </View>
+          <View
+            style={[styles.switch, { backgroundColor: ink.bg }]}
+            onLayout={(e) => {
+              switchH.current = e.nativeEvent.layout.height;
+            }}
+            testID="notifications-switch"
+          >
+            <Segmented
+              large
+              options={TIMELINE_TABS}
+              value={tab}
+              onChange={(t) => {
+                setRevealed(null);
+                toTop(true);
+                setTab(t);
               }}
-            >
-              {filters.length > 1 ? <AppFilter options={filters} value={shownApp} onChange={pickApp} /> : null}
-              {body}
-            </View>
-          </ScrollView>
-        </HeldTop.Provider>
+              testID="notifications-tabs"
+            />
+          </View>
+          <View
+            style={[styles.body, alone ? styles.grow : null]}
+            onLayout={(e) => {
+              bodyY.current = e.nativeEvent.layout.y;
+            }}
+            testID="notifications-body"
+          >
+            {filters.length > 1 ? <AppFilter options={filters} value={shownApp} onChange={pickApp} /> : null}
+            {body}
+          </View>
+        </ScrollView>
       </View>
       <FlowToast />
+      {picking ? (
+        <DatePopup
+          value={picked && picked >= now ? picked : null}
+          today={now}
+          min={now}
+          first={reach[0]}
+          last={reach[reach.length - 1]}
+          dots={days}
+          dotSays="has notifications"
+          onPick={onPickDay}
+          onClose={() => setPicking(false)}
+          testID="pick-day"
+        />
+      ) : null}
       {preview && bundle.data ? (
         <LookProvider look={lookOf(bundle.data.app.templateSlug)}>
           <EntryDrawer
@@ -534,7 +548,9 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
 
 /**
  * A date's group: its date on the rail beside its cards, the line under the date to the group's foot, on past it to the
- * next date when one follows (`joined`), else ending on its dot.
+ * next date when one follows (`joined`), else ending on its dot. A picked date (round 93, `onClear`) sits on the soft
+ * grey tile with no shadow (the white tile is today's), a small round × under it clearing the pick; with nothing on it,
+ * one quiet line "No reminders" level with the tile.
  */
 function DateGroup({
   group,
@@ -543,6 +559,7 @@ function DateGroup({
   afterMonth,
   joined,
   onLayout,
+  onClear,
   children,
 }: {
   group: TimelineDate;
@@ -553,6 +570,8 @@ function DateGroup({
   /** The next item is a date, not a month row or the list's end: the line runs on to 8 over its tile. */
   joined: boolean;
   onLayout: (day: string, e: LayoutChangeEvent) => void;
+  /** The picked day's: its × clears the pick. */
+  onClear?: () => void;
   children: ReactElement[];
 }) {
   const shelf = useShelfInk();
@@ -560,11 +579,13 @@ function DateGroup({
   const { ink } = useTheme();
   const empty = group.cards.length === 0;
   const { focus } = group;
+  // Today in focus keeps its white tile (round 87); a picked later day takes the soft grey (round 93).
+  const lifted = focus && now;
   return (
     <View
       style={[styles.group, { marginTop: first ? TIMELINE.firstDate : afterMonth ? 0 : TIMELINE.groupGap }]}
       accessibilityRole="none"
-      accessibilityLabel={empty ? nothingOn(group.day) : group.label}
+      accessibilityLabel={empty ? `${group.label}, no reminders` : group.label}
       onLayout={(e) => onLayout(group.day, e)}
       testID={`notifications-day-${group.day}`}
     >
@@ -575,23 +596,25 @@ function DateGroup({
         testID={`notifications-rail-${group.day}`}
       >
         <View
-          style={[styles.date, focus ? styles.focus : null]}
+          style={[styles.date, lifted ? styles.focus : focus ? { backgroundColor: shelf.surface } : null]}
           testID={focus ? "notifications-focus" : `notifications-date-${group.day}`}
         >
           <Text
             style={[
               styles.weekday,
-              { color: focus ? (now ? TIMELINE_FOCUS.today : TIMELINE_FOCUS.weekday) : shelf.ink3 },
-              focus && now ? styles.weekdayToday : null,
+              { color: lifted ? TIMELINE_FOCUS.today : shelf.ink3 },
+              lifted ? styles.weekdayToday : null,
             ]}
             numberOfLines={1}
           >
             {group.weekday}
           </Text>
-          <Text tabular style={[styles.num, { color: focus ? TIMELINE_FOCUS.num : shelf.ink }]} numberOfLines={1}>
+          <Text tabular style={[styles.num, { color: lifted ? TIMELINE_FOCUS.num : shelf.ink }]} numberOfLines={1}>
             {String(group.num)}
           </Text>
         </View>
+        {/* Room for the × under a picked date, the line 8 under it. */}
+        {onClear ? <View style={[styles.clearRoom, empty ? styles.clearFoot : null]} /> : null}
         {empty ? null : (
           <View
             style={[styles.line, { backgroundColor: ink[rail.line] }, joined ? styles.lineOn : null]}
@@ -607,9 +630,23 @@ function DateGroup({
           />
         )}
       </View>
+      {onClear ? (
+        <PressableScale
+          onPress={onClear}
+          accessibilityRole="button"
+          accessibilityLabel="Clear the day"
+          fill={{ rest: shelf.surface, pressed: ink.surface2 }}
+          style={styles.clear}
+          testID="notifications-clear"
+        >
+          <Icon name="close" size={14} tone="ink2" strokeWidth={1.5} />
+        </PressableScale>
+      ) : null}
       <View style={styles.cards}>
         {empty ? (
-          <EmptyState title={nothingOn(group.day)} place="timeline" testID={`notifications-none-${group.day}`} />
+          <Text style={[styles.none, { color: shelf.ink3 }]} testID={`notifications-none-${group.day}`}>
+            No reminders
+          </Text>
         ) : (
           children
         )}
@@ -649,6 +686,16 @@ function Bones() {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   top: { paddingHorizontal: TIMELINE.gutter, gap: 12 },
+  // `.n-top`: the title and Pick a day on one 44 pt row, the title level with the button's middle.
+  title: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    minHeight: TITLE.row,
+    marginTop: TITLE.top,
+  },
+  titleWords: { flexShrink: 1, ...PAGE_TITLE },
   switch: { paddingHorizontal: TIMELINE.gutter, paddingTop: SWITCH.top, paddingBottom: SWITCH.bottom },
   body: { paddingHorizontal: TIMELINE.gutter },
   grow: { flexGrow: 1 },
@@ -694,5 +741,26 @@ const styles = StyleSheet.create({
   boneWeekday: { marginVertical: 2 },
   boneNum: { marginVertical: 3 },
   cards: { flex: 1, minWidth: 0, gap: TIMELINE.cardGap },
+  // `.n-free-l`: 400 16/22 in ink3, centred on the tile's 52.
+  none: {
+    paddingVertical: (TIMELINE.tile - 22) / 2,
+    fontFamily: FONTS.regular,
+    fontSize: 16,
+    lineHeight: 22,
+  },
+  // `.n-clr`: a 24 pt grey circle 8 under the tile, centred on the rail; its touch reaches 10 further each way.
+  clear: {
+    position: "absolute",
+    top: TIMELINE.tile + TIMELINE.lineClear,
+    left: (TIMELINE.rail - TIMELINE.clear) / 2,
+    width: TIMELINE.clear,
+    height: TIMELINE.clear,
+    borderRadius: TIMELINE.clear / 2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  clearRoom: { height: TIMELINE.lineClear + TIMELINE.clear, flexShrink: 0 },
+  // With no line under it, the group still ends 8 under the × (`:has(> .n-clr)` min-height 92).
+  clearFoot: { marginBottom: TIMELINE.lineClear },
   bone: { borderRadius: 16, borderCurve: "continuous", padding: 16, gap: 8 },
 });

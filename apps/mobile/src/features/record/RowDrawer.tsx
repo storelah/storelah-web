@@ -684,6 +684,12 @@ export function useEntryForm({
     }));
   };
   const floor = facts ? shownStart(facts.state, 0) : null;
+  // A date field's days as `check` holds them, for its month popup to grey the rest (round 93, the board's min and max):
+  // none before the first pay month's start, and none after today for a day that landed (a spend's, money in's).
+  const dayLimits = (key: string): { min?: Ymd; max?: Ymd } => ({
+    min: floor ?? undefined,
+    max: extra.includes(key) || add.fields.some((f) => f.field === key && f.max === "today") ? today : undefined,
+  });
   const signed = col.signedFieldKey;
   const negative = !!row && !!signed && typeof row.data[signed] === "number" && (row.data[signed] as number) < 0;
 
@@ -785,6 +791,7 @@ export function useEntryForm({
     problem,
     setProblem,
     check,
+    dayLimits,
     save,
     busy,
     negative,
@@ -806,7 +813,7 @@ function EntrySheet(props: EntryFormProps) {
   const { col, row, today, lists, onClose, onBack } = props;
   const form = useEntryForm(props);
   const { add, when, target, listKey, pickList, values, set, setValues, problem, setProblem, save, busy } = form;
-  const { negative, signed, now } = form;
+  const { negative, signed, now, dayLimits } = form;
   const { remove, pending } = useRemoveRow(col);
   const fieldView = (f: (typeof add.fields)[number]) => {
     const field = fieldOf(target, f.field);
@@ -868,6 +875,7 @@ function EntrySheet(props: EntryFormProps) {
           label={label}
           value={value || null}
           around={today}
+          {...dayLimits(f.field)}
           onChange={(next) => set(f.field, next ?? "")}
           bad={bad}
           testID={`row-${f.field}`}

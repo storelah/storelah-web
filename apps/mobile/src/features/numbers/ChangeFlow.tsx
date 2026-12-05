@@ -7,7 +7,7 @@ import { randomUUID } from "expo-crypto";
 import { useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
-import { currentPm, pmOf } from "@storelah/shared/money/calendar";
+import { currentPm, pmOf, shownStart } from "@storelah/shared/money/calendar";
 import { applyCommand, previewChange, type ChangeDraft, type CommandFacts } from "@storelah/shared/money/commands";
 import {
   commitmentDraft,
@@ -337,10 +337,12 @@ function AddAnother({ slug, facts, onClose }: Body & { onClose: () => void }) {
         />
       </Field>
       <DayField label="On" day={day} onChange={setDay} testID="add-source-day" />
+      {/* Round 93, the board's From: none before the first pay month's start, as addSource refuses. */}
       <DateField
         label="From"
         value={from}
         around={facts.today}
+        min={shownStart(facts.state, 0)}
         onChange={(d) => setFrom(d ?? facts.today)}
         bad={problem?.field === "from"}
         testID="add-source-from"
