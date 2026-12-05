@@ -6,8 +6,8 @@
  * header and every card's pager together, from the first pay month to six ahead. Revision 3 is v69: the pay month as a
  * sentence, on Home too; the reasoning in two sentences; the calendar in To-do's design. Revision 9 is board v93's pay
  * month sentence: "This pay month", plain dates, no full stops. Published from the web's
- * src/lib/templates/defaults.ts. Here because the tests of this package and the phone read it too. Nothing that runs on
- * the phone imports it: it reaches an app as a template, through the API.
+ * src/lib/templates/defaults.ts. Here because the tests of this package and the phone read it too. The phone takes only
+ * EXPENSES_SLUG and EXPENSES_LATER from it (round 93); the template reaches an app through the API.
  */
 import { CURRENCY_CODES, DEFAULT_CURRENCY } from "../money/currency";
 import type { HomeCardConfig, NotifyConfig } from "../notify/rules";
@@ -750,6 +750,17 @@ export const EXPENSES_V2: TemplateSpec = {
     { type: "form", version: 1, title: "Add additional income", config: { collection: "income", submitLabel: "Add additional income" } },
   ],
 };
+
+/**
+ * "Later" on the phone's "Set up Expenses" popup (round 93, the founder's 6 Dec: "Later -> default values for
+ * expenses"): the answers Expenses is set up with at once, through the same setup route its steps end with, so it is a
+ * real Expenses that passed the same checks. A salary of 3,000 in the setup's default currency (none is sent), paid on
+ * the 25th, no commitments, nothing saved; the person changes them in its Settings.
+ */
+export const EXPENSES_LATER = { salary: 3000, payday: 25, commitments: [], save: 0 } as const;
+
+/** Expenses' template slug: the older "personal-finance", which the gallery, `lookOf` and apps' template link use. */
+export const EXPENSES_SLUG = "personal-finance";
 
 /** The template page's words (`poc.html` SCREENS.template). */
 export const AINA_STORY = "Aina earns **RM 3,300** a month. **RM 2,030** of it goes to rent, her Myvi loan, PTPTN and her mum. She sees what is left to spend each day until her next payday.";
