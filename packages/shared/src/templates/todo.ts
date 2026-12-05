@@ -63,8 +63,8 @@ const LISTS = [
   { label: "Personal", days: "$read.personal", tone: "list2" },
 ];
 /**
- * A day's to-dos: a tap opens one, its tick marks it done; a High priority shows "High" on its row (round 51), Low and
- * Normal nothing.
+ * A day's to-dos: a tap opens one, its tick marks it done; a High priority shows "High priority" on its row (round 51;
+ * round 93: the same words as the preview's badge), Low and Normal nothing.
  */
 const DAY_ROWS = {
   titleField: "what",
@@ -72,7 +72,7 @@ const DAY_ROWS = {
   tap: [{ do: "openRow", row: "$item.id" }],
   tick: [{ do: "toggleDone", row: "$item.id" }],
   more: "and {item.more} more in Data",
-  badge: { field: "priority", is: "high", text: "High" },
+  badge: { field: "priority", is: "high", text: "High priority" },
 };
 
 /** A set's lists: Work's and Personal's rows read for it (`$read.todayWork`). */
@@ -325,8 +325,8 @@ const drawer = (...fields: { field: string; default?: string }[]) => ({
 /**
  * A to-do's preview (`poc.html` tdView, round 45): its tick and title under To-do's badge, then its notes (nothing when
  * empty), then badges: when it's due ("Due today, 8 pm", nothing when undated), its list ("Work") and its priority
- * ("High priority", "Normal priority", "Low priority"; Normal for one from before priority, round 51); "View info"
- * folds when it was added and last edited.
+ * ("High priority", "Low priority"; round 93: Normal, and one from before priority, say nothing); "View info" folds
+ * when it was added and last edited.
  */
 const VIEW = {
   title: "what",
@@ -339,7 +339,7 @@ const VIEW = {
   ],
   more: [{ meta: "added" as const, label: "Added" }, { meta: "edited" as const, label: "Last edited" }],
 };
-/** Data's columns on both lists (`poc.html` tdDataView): What, Priority (Normal for one from before it), Due date, Done. */
+/** Data's columns on both lists (`poc.html` tdDataView): What, Priority ("Low", "High"; Normal empty), Due date, Done. */
 const COLUMNS = [{ field: "what" }, { field: "priority", or: "normal" }, WHEN, { field: "done" }];
 /** Both lists' data: Data's order and columns, the drawer, and the preview. */
 const LIST_DATA = { sort: SORT, columns: COLUMNS, add: drawer({ field: "priority", default: "normal" }), view: VIEW };

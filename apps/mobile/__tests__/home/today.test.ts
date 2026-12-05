@@ -7,7 +7,7 @@ import type { UpcomingRow } from "@storelah/shared/records/component-data";
 import { cardStatus } from "@/features/capture/JobCardStack";
 import {
   addedAgo,
-  dueWords,
+  recentDue,
   glanceComponents,
   dayWord,
   entriesList,
@@ -534,11 +534,11 @@ describe("To-do's Recently added", () => {
     expect(addedAgo("2026-11-05T09:30:00+08:00", now)).toBe("5 Nov, 9:30 am");
   });
 
-  it("says when it's due against today", () => {
-    expect(dueWords("2026-11-15", "2026-11-15")).toBe("Due today");
-    expect(dueWords("2026-11-16", "2026-11-15")).toBe("Due tomorrow");
-    expect(dueWords("2026-11-20", "2026-11-15")).toBe("Due 20th Nov");
-    expect(dueWords("2026-11-01", "2026-11-15")).toBe("Due 1st Nov");
+  it("says when it's due against today, in the one due wording (round 93: no ordinal)", () => {
+    expect(recentDue("2026-11-15", "2026-11-15")).toBe("Due today");
+    expect(recentDue("2026-11-16", "2026-11-15")).toBe("Due tomorrow");
+    expect(recentDue("2026-11-20", "2026-11-15")).toBe("Due 20 Nov");
+    expect(recentDue("2026-11-01", "2026-11-15")).toBe("Overdue");
   });
 
   it("lists both lists together, newest added first, each with its due day and time, and done ones marked", () => {

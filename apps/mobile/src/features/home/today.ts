@@ -2,9 +2,9 @@
 // its Today card reads, what that card lists, and the words a capture row shows. No React, so it is tested alone.
 import type { ResponseOf } from "@storelah/shared/api/contracts";
 import { MONTH_NAMES } from "@storelah/shared/clock";
+import { dueOn, OVERDUE } from "@storelah/shared/day-first";
 import { clockTime, formatDate, formatValue, relativeTime } from "@storelah/shared/format";
 import { dayKey, dayLabel, timeOfDay } from "@storelah/shared/logs/days";
-import { addDays, dayWord as ordinal, monthShort } from "@storelah/shared/money/ymd";
 import { isYes } from "@storelah/shared/records/filters";
 import { listsOf } from "@storelah/shared/templates/data-view";
 import type { TableRow, UpcomingRow } from "@storelah/shared/records/component-data";
@@ -120,12 +120,11 @@ export function addedAgo(addedAt: string, now: number): string {
   return relativeTime(addedAt, now);
 }
 
-/** When a to-do is due against `today`: "Due today", "Due tomorrow", else "Due 20th Nov" (`poc.html` tdDue). */
-export function dueWords(date: string, today: string): string {
-  if (date === today) return "Due today";
-  if (date === addDays(today, 1)) return "Due tomorrow";
-  return `Due ${ordinal(Number(date.slice(8, 10)))} ${monthShort(date)}`;
-}
+/**
+ * When a to-do is due on Recently added's paper (`poc.html` tdDue, round 93's one due wording): "Overdue" before today,
+ * else "Due today", "Due tomorrow", "Due 20 Nov" (shared day-first.ts dueOn, never an ordinal); its time is under it.
+ */
+export const recentDue = (date: string, today: string): string => (date < today ? OVERDUE : dueOn(date, today));
 
 /** One row of Recently added: its title, how long ago it was added, and when it's due, with its time. */
 export type RecentItem = {
@@ -164,7 +163,7 @@ export function recentList(
         table: col.key,
         title: formatValue(row.data[recent.title], title) || "Untitled",
         ago: row.createdAt ? addedAgo(row.createdAt, now) : "",
-        due: dated ? dueWords(due, today) : "",
+        due: dated ? recentDue(due, today) : "",
         time: dated && typeof time === "string" && time ? clockTime(time) : "",
         done: !!recent.done && isYes(row.data[recent.done]),
       };

@@ -162,9 +162,11 @@ export function tableModel(
         if ("meta" in column) return addedByWord(row.source);
         if ("when" in column) return whenCell(row.data[column.when.date], column.when.time ? row.data[column.when.time] : null);
         const field = fieldOf(column);
-        // A row without a value shows the column's `or` choice: a to-do from before priority is "Normal".
+        // The column's `or` is the choice a row without a value has (a to-do from before priority is Normal); round 93
+        // ("Normal priority has no label"): that choice is an empty cell, as no value is.
         const value = row.data[column.field];
-        return field ? shownCell(field, (value == null || value === "") && column.or ? column.or : value) : "";
+        if (column.or && value === column.or) return "";
+        return field ? shownCell(field, value) : "";
       });
       const said = cells
         .map((cell, j) => (j === 0 ? cell : cell ? `${columns[j].label} ${cell}` : ""))

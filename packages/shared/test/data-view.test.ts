@@ -198,8 +198,11 @@ test("To-do's Data: open ones first, then by day and time, undated last; When jo
   ], null);
   assert.deepEqual(model.columns.map((c) => c.label), ["What", "Priority", "Due date", "Done"]);
   assert.deepEqual(model.rows.map((r) => r.cells[0]), ["Fix the login bug", "Review the pricing deck", "Plan the week", "1:1 with Farid", "Plan the team offsite", "Investor call"]);
-  assert.deepEqual(model.rows[0].cells, ["Fix the login bug", "Normal", "13 November", ""]);
+  // Round 93: Normal priority has no label, nor has a to-do from before priority; Low and High read as themselves.
+  assert.deepEqual(model.rows[0].cells, ["Fix the login bug", "", "13 November", ""]);
   assert.deepEqual(model.rows[1].cells, ["Review the pricing deck", "High", "15 November, 8 pm", ""]);
+  assert.equal(model.rows[2].cells[1], "");
+  assert.equal(model.rows[4].cells[1], "Low");
   assert.deepEqual(model.rows[3].cells.slice(2), ["18 November, 3.30 pm", ""]);
   assert.deepEqual(model.rows[4].cells, ["Plan the team offsite", "Low", "", ""]);
   assert.deepEqual(model.rows[5].cells.slice(2), ["12 November, 11 am", "Yes"]);

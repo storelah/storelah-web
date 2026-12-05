@@ -28,7 +28,7 @@ import { WEEKDAYS } from "../format";
 import { DUE_WHEN_WORDS } from "../logs/notification";
 import { AMOUNT_PATTERN, senText } from "../money/currency";
 import type { TodayValues } from "../money/values";
-import { leadDayTime, restyleWhen } from "../day-first";
+import { leadDayTime, OVERDUE, restyleWhen } from "../day-first";
 import { addDays, type Ymd } from "../money/ymd";
 
 /** One of Home's lines, as GET /api/home/now sends it (`DueNowEntry`). */
@@ -175,15 +175,15 @@ const lowerFirst = (words: string) => words.charAt(0).toLowerCase() + words.slic
 const AMOUNT_LAST = new RegExp(`^(.*\\S) (${AMOUNT_PATTERN})$`);
 
 /**
- * A line as the messages sheet's row (board v63): a to-do's title with "Overdue, 13th Nov", "Due today, 8 pm", "Due
- * today", "Due tomorrow, 8 pm" or "Due tomorrow" on the right. Anything with nothing to tick whose subject ends in its
+ * A line as the messages sheet's row (board v63; round 93's one due wording, ../day-first.ts dueOn): a to-do's title with
+ * "Overdue", "Due today, 8 pm", "Due today", "Due tomorrow, 8 pm" or "Due tomorrow" on the right. Anything with nothing to tick whose subject ends in its
  * amount (a commitment leaving today, "Netflix RM 55" with "Leaves today") reads "Netflix leaves today" with "RM 55" on
  * the right; any other keeps its subject, with its detail on the right.
  */
 export function lineRow(line: Pick<UpNextLine, "kind" | "when" | "subject" | "detail" | "doneField">): UpNextRow {
   const title = line.subject;
-  // The server's words for the moment in Home's own (../day-first.ts): "13 Nov" reads "13th Nov", "3.30 pm" "3:30 pm".
-  if (line.kind === "overdue") return { title, right: `Overdue, ${restyleWhen(line.when)}` };
+  // The server's words for the moment in Home's own (../day-first.ts): "3.30 pm" reads "3:30 pm".
+  if (line.kind === "overdue") return { title, right: OVERDUE };
   if (!line.doneField) {
     const m = AMOUNT_LAST.exec(line.subject);
     if (m && line.detail) return { title: `${m[1]} ${lowerFirst(line.detail)}`, right: m[2] };
