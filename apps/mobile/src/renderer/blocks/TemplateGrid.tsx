@@ -2,8 +2,11 @@
 // templates/data-view.ts: a grey header strip that stays under the bar and follows the table sideways, 48 pt rows parted by
 // hairlines, the first column pinned with a soft shadow only once scrolled sideways, and a just-saved row tinted. A row
 // a person typed swipes left to show its one action (round 93, one meaning per gesture: Done where the row can be done,
-// a to-do; else Delete). A table that can still scroll sideways takes the drag first; at its right end, the row does. A
-// tap opens the row. Rows aren't virtualised: fine at a few pages, as DataGrid.
+// a to-do; else Delete). A left drag on such a row is the row's on the first try, and its pinned cell stays put while
+// the cells under it slide; the table's sideways scroll takes the drags the row doesn't (round 93's simulator check:
+// on Expenses' wide table the first swipe scrolled the table and the pinned name slid out of sight), and its head
+// drags it sideways too, as the board's head scrolls with its table. A tap opens the row. Rows aren't virtualised:
+// fine at a few pages, as DataGrid.
 //
 // Board v103 (round 60's type, rounds 75b and 77): cells 400 16/22, the head 500 14/20; while rows are read, and while
 // more are on their way, three skeleton rows (`.lt-sk`), never a spinner; with none, what the page gives (`empty`, the
@@ -12,9 +15,14 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode
 import { StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
+  cancelAnimation,
+  scrollTo,
+  useAnimatedReaction,
+  useAnimatedRef,
   useAnimatedScrollHandler,
   useAnimatedStyle,
   useSharedValue,
+  withDecay,
   withTiming,
   type SharedValue,
 } from "react-native-reanimated";
@@ -52,6 +60,25 @@ export type GridSwipe = {
   can: (row: TableRowModel) => boolean;
   onPress: (row: TableRowModel) => void;
 };
+
+/**
+ * Whether a drag that began on row `at` is the row's swipe, from how far it has moved (`mx`, `my`): "wait" until it
+ * has moved 8 sideways, "pass" to the scrolls (a mostly vertical drag, a right drag on a closed row, a row that
+ * doesn't swipe, a row beside the open one), "row" for a left drag on a row that swipes, wherever the table's sideways
+ * scroll stands, and either way on the row resting open (`opened`), to close it.
+ */
+export function swipeClaim(
+  mx: number,
+  my: number,
+  at: number,
+  opened: number,
+  swipes: boolean,
+): "wait" | "row" | "pass" {
+  "worklet";
+  if (Math.abs(my) > 10 && Math.abs(my) > Math.abs(mx)) return "pass";
+  if (Math.abs(mx) <= 8) return "wait";
+  return opened === at || (mx < 0 && opened < 0 && swipes) ? "row" : "pass";
+}
 
 /** A cell's width in Geist, close enough without a canvas: 16 pt in a row, 14 in the head. */
 export function measureCell(text: string, header: boolean): number {
@@ -195,13 +222,8 @@ export function TemplateGrid({
 
   const stickAt = useSharedValue(0);
   const scrollX = useSharedValue(0);
-  const atEnd = useSharedValue(!scrolls);
-  useEffect(() => {
-    if (!scrolls) atEnd.set(true);
-  }, [scrolls, atEnd]);
   const onScroll = useAnimatedScrollHandler((e) => {
     scrollX.set(e.contentOffset.x);
-    atEnd.set(e.contentOffset.x + e.layoutMeasurement.width >= e.contentSize.width - 1);
   });
   const onLayout = useCallback(
     (e: LayoutChangeEvent) => {
@@ -253,6 +275,7 @@ export function TemplateGrid({
   const page = usePageSwipe();
   const swipe = useMemo(() => {
     const pan = Gesture.Pan()
+      .withTestId(`${testID}-swipe`)
       .enabled(swipes)
       .manualActivation(true)
       .onTouchesDown((e) => {
@@ -262,14 +285,16 @@ export function TemplateGrid({
       .onTouchesMove((e, state) => {
         const t = e.allTouches[0];
         if (!t) return;
-        const mx = t.absoluteX - start.get().x;
-        const my = t.absoluteY - start.get().y;
-        if (Math.abs(my) > 10 && Math.abs(my) > Math.abs(mx)) return state.fail();
-        if (Math.abs(mx) <= 8) return;
         const at = start.get().row;
-        const free = mx < 0 && atEnd.get() && opened.get() < 0 && swipeable.get()[at] === true;
-        if (opened.get() === at || free) state.activate();
-        else state.fail();
+        const claim = swipeClaim(
+          t.absoluteX - start.get().x,
+          t.absoluteY - start.get().y,
+          at,
+          opened.get(),
+          swipeable.get()[at] === true,
+        );
+        if (claim === "row") state.activate();
+        else if (claim === "pass") state.fail();
       })
       .onStart(() => {
         moving.set(start.get().row);
@@ -293,12 +318,45 @@ export function TemplateGrid({
         }
       });
     return page ? pan.blocksExternalGesture(page) : pan;
-  }, [swipes, start, atEnd, opened, swipeable, moving, base, dx, page]);
+  }, [testID, swipes, start, opened, swipeable, moving, base, dx, page]);
   // The sideways scroll waits to see whether the row wants the drag.
   const sideways = useMemo(() => {
     const native = Gesture.Native().requireExternalGestureToFail(swipe);
     return page ? native.blocksExternalGesture(page) : native;
   }, [swipe, page]);
+
+  // The head drags the table sideways (the board's head scrolls with its table), gliding on when let go: with rows that
+  // take a left drag, the way to the columns off to the right.
+  const scroller = useAnimatedRef<Animated.ScrollView>();
+  const room = Math.max(0, restWidth - (screen - pinned));
+  const headFrom = useSharedValue(0);
+  const headX = useSharedValue(-1);
+  useAnimatedReaction(
+    () => headX.get(),
+    (x) => {
+      if (x >= 0) scrollTo(scroller, x, 0, false);
+    },
+  );
+  const headDrag = useMemo(() => {
+    const pan = Gesture.Pan()
+      .withTestId(`${testID}-head-drag`)
+      .enabled(scrolls)
+      .activeOffsetX([-8, 8])
+      .failOffsetY([-10, 10])
+      .onBegin(() => {
+        cancelAnimation(headX);
+      })
+      .onStart(() => {
+        headFrom.set(scrollX.get());
+      })
+      .onUpdate((e) => {
+        headX.set(Math.max(0, Math.min(room, headFrom.get() - e.translationX)));
+      })
+      .onEnd((e) => {
+        headX.set(withDecay({ velocity: -e.velocityX, clamp: [0, room] }));
+      });
+    return page ? pan.blocksExternalGesture(page) : pan;
+  }, [testID, scrolls, room, headX, headFrom, scrollX, page]);
 
   const slide = useAnimatedStyle(() => ({ transform: [{ translateX: dx.get() }] }));
   const reveal = useAnimatedStyle(() => ({ width: -dx.get() }));
@@ -324,45 +382,48 @@ export function TemplateGrid({
       testID={testID}
       accessibilityLabel="Table"
     >
-      <Animated.View
-        style={[styles.head, themed.head, stuck]}
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-      >
-        <Animated.View style={[styles.headRest, { left: pinned, width: restWidth }, follows]}>
-          {columns.slice(1).map((c, j) => (
-            <View
-              key={c.label}
-              style={[styles.headCell, themed.line, { width: widths[j + 1] }, c.right ? styles.right : null]}
+      <GestureDetector gesture={headDrag}>
+        <Animated.View
+          style={[styles.head, themed.head, stuck]}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          <Animated.View style={[styles.headRest, { left: pinned, width: restWidth }, follows]}>
+            {columns.slice(1).map((c, j) => (
+              <View
+                key={c.label}
+                style={[styles.headCell, themed.line, { width: widths[j + 1] }, c.right ? styles.right : null]}
+              >
+                <Text style={[styles.headWords, themed.secondary]} numberOfLines={1}>
+                  {c.label}
+                </Text>
+              </View>
+            ))}
+          </Animated.View>
+          {columns[0] ? (
+            <Animated.View
+              style={[
+                styles.headCell,
+                themed.line,
+                styles.headPin,
+                themed.head,
+                styles.pinPad,
+                { width: pinned },
+                shadow,
+              ]}
             >
               <Text style={[styles.headWords, themed.secondary]} numberOfLines={1}>
-                {c.label}
+                {columns[0].label}
               </Text>
-            </View>
-          ))}
+            </Animated.View>
+          ) : null}
         </Animated.View>
-        {columns[0] ? (
-          <Animated.View
-            style={[
-              styles.headCell,
-              themed.line,
-              styles.headPin,
-              themed.head,
-              styles.pinPad,
-              { width: pinned },
-              shadow,
-            ]}
-          >
-            <Text style={[styles.headWords, themed.secondary]} numberOfLines={1}>
-              {columns[0].label}
-            </Text>
-          </Animated.View>
-        ) : null}
-      </Animated.View>
+      </GestureDetector>
       <GestureDetector gesture={swipe}>
         <View style={styles.body} testID={`${testID}-body`}>
           <GestureDetector gesture={sideways}>
             <Animated.ScrollView
+              ref={scroller}
               horizontal
               bounces={false}
               showsHorizontalScrollIndicator={false}
@@ -399,7 +460,7 @@ export function TemplateGrid({
                 columns={columns}
                 widths={widths}
                 width={pinned}
-                slide={i === active ? slide : null}
+                slide={null}
                 onPress={press}
                 testID={`${testID}-row-${row.seq}`}
               />

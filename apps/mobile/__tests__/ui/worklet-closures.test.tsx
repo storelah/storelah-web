@@ -9,6 +9,7 @@ import { getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 import { Text, View } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
 
+import { TemplateGrid } from "@/renderer/blocks/TemplateGrid";
 import { FloatCard, useSwipeDown } from "@/ui/FloatCard";
 
 type Worklet = { __closure?: Record<string, unknown> };
@@ -69,5 +70,26 @@ describe("gesture worklets capture only what the UI thread can copy", () => {
     }
     render(<Drawer />);
     expect(gestureUncopyable("drawer-swipe")).toEqual([]);
+  });
+
+  it("a Data table's row swipe and the head's sideways drag", () => {
+    const { makeMutable } = jest.requireActual<typeof import("react-native-reanimated")>("react-native-reanimated");
+    const row = { id: "s1", seq: 1, cells: ["Kopi", "3.50", "Food"], said: "Kopi", app: false };
+    render(
+      <TemplateGrid
+        columns={["What", "Amount", "Category"].map((label) => ({ label, right: false, tick: false }))}
+        rows={[row]}
+        widths={[170, 160, 160]}
+        scrollY={makeMutable(0)}
+        topInset={0}
+        swipe={{ word: "Delete", can: () => true, onPress: jest.fn() }}
+        loading={false}
+        empty={null}
+        onRowPress={jest.fn()}
+        testID="table"
+      />,
+    );
+    expect(gestureUncopyable("table-swipe")).toEqual([]);
+    expect(gestureUncopyable("table-head-drag")).toEqual([]);
   });
 });
