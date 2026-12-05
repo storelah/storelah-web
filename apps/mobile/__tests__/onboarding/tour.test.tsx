@@ -23,6 +23,7 @@ import {
 } from "@/features/onboarding/script";
 import { markTourSeen, sendTourSeen, tourDue, tourSeenHere, tourUnsent } from "@/features/onboarding/seen";
 import { endTour, fixRowId, heard, listen, nextBeat, startTour, useTour, WORD_MS } from "@/features/onboarding/store";
+import * as spots from "@/features/onboarding/spots";
 import { TourHost } from "@/features/onboarding/Tour";
 import { apiFetch, EXAMPLE_ONLY } from "@/lib/api/client";
 import { qk } from "@/lib/api/queries/keys";
@@ -387,6 +388,25 @@ describe("the tour over Home", () => {
     await act(async () => fireEvent.press(screen.getByTestId("tour-skip")));
     expect(useUndo.getState().offer).toBeNull();
     expect(fetchSpy.mock.calls.map((c) => c[0])).toEqual([expect.stringMatching(/\/api\/me\/tour$/)]);
+  });
+
+  test("a cut-out round the beat's target once it holds still; outside it the dimmed page takes no touch", async () => {
+    const at = { x: 100, y: 700, width: 64, height: 64 };
+    const measure = jest.spyOn(spots, "measureSpots").mockImplementation(async () => at);
+    renderHost();
+    expect(screen.queryByTestId("tour-block-0")).toBeNull();
+    await act(async () => jest.advanceTimersByTime(250));
+    expect(measure).toHaveBeenCalledWith(["mic"]);
+    const boxes = [0, 1, 2, 3].map((i) => screen.getByTestId(`tour-block-${i}`, { includeHiddenElements: true }));
+    for (const box of boxes) expect(box.props.onStartShouldSetResponder()).toBe(true);
+    // The four leave the mic and 6 round it uncovered: above, below, left of and right of it.
+    const flat = boxes.map((b) => Object.assign({}, ...[b.props.style].flat(Infinity)));
+    expect(flat[0]).toMatchObject({ top: 0, height: 694 });
+    expect(flat[1]).toMatchObject({ top: 770 });
+    expect(flat[2]).toMatchObject({ left: 0, width: 94, top: 694, height: 76 });
+    expect(flat[3]).toMatchObject({ left: 170, top: 694, height: 76 });
+    // The card stays over them all, its Continue in reach.
+    expect(screen.getByTestId("tour-continue")).toBeTruthy();
   });
 
   test("leaving the app ends it: its rows never outlive it", async () => {

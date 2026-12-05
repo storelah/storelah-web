@@ -32,6 +32,7 @@ import Animated, {
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
+  withSequence,
   withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -283,6 +284,7 @@ function TourLayer({ userId }: { userId: string }) {
     let still = 0;
     let shown: string | null = null;
     let live = true;
+    let fading: ReturnType<typeof setTimeout> | undefined;
     const place = (r: WindowRect) => {
       const p = TOUR.hole;
       const next: Hole = {
@@ -293,15 +295,26 @@ function TourLayer({ userId }: { userId: string }) {
         h: r.height + 2 * p,
         r: target.round ? Math.min(r.width, r.height) / 2 + p : Math.max(TOUR.holeMin, target.radius + p),
       };
-      const glide = shown == null && dim.get() > 0.5 && !reduced;
+      // From another target it glides there; under Reduce Motion it fades out where it was and in where it goes.
+      const swap = shown == null && dim.get() > 0.5;
+      const glide = swap && !reduced;
       const to = (v: typeof hx, n: number) =>
         v.set(glide ? withTiming(n, { duration: TOUR_MS.in, easing: OUT_EXP }) : n);
-      to(hx, next.x);
-      to(hy, next.y);
-      to(hw, next.w);
-      to(hh, next.h);
-      to(hr, next.r);
-      if (shown == null) dim.set(withTiming(1, { duration: reduced ? TOUR_MS.out : TOUR_MS.firstIn }));
+      const move = () => {
+        to(hx, next.x);
+        to(hy, next.y);
+        to(hw, next.w);
+        to(hh, next.h);
+        to(hr, next.r);
+      };
+      if (swap && reduced) {
+        const fade = { duration: TOUR_MS.out };
+        dim.set(withSequence(withTiming(0, fade), withTiming(1, fade)));
+        fading = setTimeout(move, TOUR_MS.out);
+      } else {
+        move();
+        if (shown == null) dim.set(withTiming(1, { duration: reduced ? TOUR_MS.out : TOUR_MS.firstIn }));
+      }
       shown = key;
       setHole(next);
     };
@@ -320,6 +333,7 @@ function TourLayer({ userId }: { userId: string }) {
     return () => {
       live = false;
       clearInterval(timer);
+      clearTimeout(fading);
     };
     // The target is its names: a new list of the same names is the same target.
     // eslint-disable-next-line react-hooks/exhaustive-deps
