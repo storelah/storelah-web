@@ -24,24 +24,35 @@ export const NO_WORKSPACE_TENANT_ID = "00000000-0000-4000-8000-000000000000";
  * write still collide (a unique violation on the new tenant id), the transaction rolls back, tenant row included, and
  * the user's row is read again rather than failing the request. Runs on the owner connection: auth_users is not under
  * RLS, and creating a tenant is the one step that cannot happen inside a tenant's own transaction.
+ *
+ * The workspace it makes is bare: scripts and tests that seed their own apps call it. A person's requests go through
+ * accountWorkspace (src/lib/templates/new-workspace.ts), where a new workspace comes with To-do.
  */
 export async function ensureWorkspace(userId: string, name: string): Promise<string> {
+  return (await claimWorkspace(userId, name)).tenantId;
+}
+
+/**
+ * ensureWorkspace, also saying whether this call made the workspace: true for exactly one call per user, the one that
+ * won the row lock, so what a new workspace comes with is added once (src/lib/templates/new-workspace.ts, round 93).
+ */
+export async function claimWorkspace(userId: string, name: string): Promise<{ tenantId: string; created: boolean }> {
   const existing = await workspaceOf(userId);
-  if (existing) return existing;
+  if (existing) return { tenantId: existing, created: false };
   try {
     return await db.transaction(async (tx) => {
       const [locked] = await tx.select({ tenantId: t.authUsers.tenantId }).from(t.authUsers).where(eq(t.authUsers.id, userId)).for("update");
       if (!locked) throw new Error("No such user.");
-      if (locked.tenantId) return locked.tenantId;
+      if (locked.tenantId) return { tenantId: locked.tenantId, created: false };
       const label = name.trim() || "My";
       const [tenant] = await tx.insert(t.tenants).values({ name: `${label}'s workspace` }).returning({ id: t.tenants.id });
       await tx.update(t.authUsers).set({ tenantId: tenant.id, updatedAt: new Date() }).where(eq(t.authUsers.id, userId));
-      return tenant.id;
+      return { tenantId: tenant.id, created: true };
     });
   } catch (e) {
     if (!isUniqueViolation(e)) throw e;
     const after = await workspaceOf(userId);
-    if (after) return after;
+    if (after) return { tenantId: after, created: false };
     throw e;
   }
 }

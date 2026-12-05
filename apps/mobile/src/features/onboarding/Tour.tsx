@@ -2,12 +2,14 @@
 // tour over the REAL Home, once per account (./seen.ts), after sign-in, invite and consent. Five beats, each a card
 // above the dock and a cut-out in the page's scrim round the one thing to try; outside the cut-out the dimmed page
 // takes no touch, inside it the real thing works:
-//   1 Just say it: the mic. The dock's own listening UI plays the tour's script (./recorder.ts); two example rows land
-//     in Recently added, washed in. Both said, it moves on.
-//   2 To-do and Expenses are ready: both posters.
+//   1 Just say it: the mic. The dock's own listening UI plays the tour's script (./recorder.ts); its example rows land
+//     in Recently added, washed in: "Lunch 12" and the dentist, or the dentist alone while Expenses is its Set up poster
+//     (round 93, 6 Dec: a new account starts with To-do). All said, it moves on.
+//   2 To-do and Expenses are here: both posters, a Set up poster included.
 //   3 Not right? Say the fix: a row that came out wrong (6 am). It opens its real preview, whose Edit says the fix and
 //     the row becomes 6 pm. The card sits under the status bar so the row has the middle.
-//   4 Tap an app to see everything: the posters again; a tap opens the real app page (the card stays, nothing dimmed).
+//   4 Tap an app to see everything: the posters again, To-do's alone beside a Set up poster; a tap opens the real app
+//     page (the card stays, nothing dimmed). A Set up poster never opens setup mid-tour (AppsPage).
 //   5 Connect your AI: the profile button. Connect opens Settings › Connected AIs; Later ends on Home.
 // Skip on 1-4. The example rows exist only on the phone while it runs (./store.ts) and go when it ends (Skip, Later,
 // Connect, leaving the app); nothing it does reaches the server but the seen flag at its end.
@@ -40,6 +42,7 @@ import Svg, { Path } from "react-native-svg";
 
 import { CHANGED, markChange } from "@/features/capture/change-wash";
 import { SHELF } from "@/features/home/layout";
+import { needsExpensesSetUp, SET_UP_SLUG } from "@/features/home/set-up";
 import { DOCK_HEIGHT, dockBottom } from "@/features/shell/FloatingTabBar";
 import { useUndo } from "@/features/shell/UndoRing";
 import { useApps } from "@/lib/api/queries/apps";
@@ -55,13 +58,14 @@ import { FONTS, useShelfInk, useTheme } from "@/ui/tokens";
 import type { WindowRect } from "@/ui/Menu";
 
 import {
-  hasTourApps,
   nextLine,
   STEP,
   stepLabel,
   TOUR_APPS,
   TOUR_FIX,
   TOUR_STEPS,
+  tourCanStart,
+  tourLines,
   type ExampleTemplate,
 } from "./script";
 import { markTourSeen, sendTourSeen, tourUnsent, useTourDue } from "./seen";
@@ -131,9 +135,9 @@ export function TourHost() {
   const focused = useHomeStore((s) => s.focused);
   const apps = useApps({ enabled: state === "ready" }).data?.apps;
 
-  // Once Home is in front with To-do and Expenses on it, the tour starts over it (it never interrupts anything else). An
-  // account still without both (a new one setting up its templates) is shown it once it has them.
-  const ready = !!apps && hasTourApps(apps);
+  // Once Home is in front with To-do on it, the tour starts over it (it never interrupts anything else). Expenses is
+  // beside it then, its poster or its Set up poster (round 93, 6 Dec); an account without To-do is shown it once it has it.
+  const ready = !!apps && tourCanStart(apps);
   // Left mid-way, it isn't seen (round 93, 6 Dec): it starts again from its first beat once the app is back in front,
   // never while it's away.
   const [away, setAway] = useState(AppState.currentState === "background");
@@ -142,8 +146,8 @@ export function TourHost() {
     return () => sub.remove();
   }, []);
   useEffect(() => {
-    if (due && !on && focused && ready && !away) startTour();
-  }, [due, on, focused, ready, away]);
+    if (due && !on && focused && ready && !away && apps) startTour({ lines: tourLines(apps) });
+  }, [due, on, focused, ready, away, apps]);
 
   // Seen on this device but not yet on the account (ended offline): sent until it lands, as consent is.
   const userId = me?.user.id;
@@ -230,7 +234,8 @@ function TourLayer({ userId }: { userId: string }) {
   }, [end]);
 
   // Each beat opens on Home (from an app page on beat 4) at its top, the shelf at its first poster (the board's onbHome,
-  // onbTop, shelfTo(0)).
+  // onbTop, shelfTo(0)): the Set up poster, which leads the shelf while Expenses isn't set up.
+  const setUp = needsExpensesSetUp(apps);
   const posterOf = useCallback(
     (template?: ExampleTemplate) =>
       apps?.find((a) => (template ? a.templateSlug === template : TOUR_APPS.includes(a.templateSlug ?? "")))?.slug,
@@ -239,9 +244,9 @@ function TourLayer({ userId }: { userId: string }) {
   const next = useCallback(() => {
     nextBeat();
     if (!useHomeStore.getState().focused) router.dismissTo(LINKS.home);
-    const first = posterOf();
+    const first = setUp ? SET_UP_SLUG : posterOf();
     if (first) useHomeStore.getState().landOn(first);
-  }, [router, posterOf]);
+  }, [router, posterOf, setUp]);
 
   // A line the mic says lands in its own app: Home comes to its top and the shelf glides to that app's poster, as a
   // capture's does (the board's micSetDown), and its row leads Recently added.
@@ -272,7 +277,7 @@ function TourLayer({ userId }: { userId: string }) {
         () => {
           setAway(false);
           const s = useTour.getState();
-          if (s.on && s.step === STEP.mic && nextLine(s.rows) == null) nextRef.current();
+          if (s.on && s.step === STEP.mic && nextLine(s.rows, s.lines) == null) nextRef.current();
         },
         useTour.getState().step === STEP.mic ? TOUR_BACK_MS.said : TOUR_BACK_MS.other,
       );
@@ -291,8 +296,10 @@ function TourLayer({ userId }: { userId: string }) {
     if (step === STEP.ai) return { names: ["ai"], round: true, radius: 0 };
     if (step === STEP.fix) return fixId ? { names: [`row:${fixId}`], round: false, radius: 0 } : null;
     const posters = (apps ?? []).filter((a) => TOUR_APPS.includes(a.templateSlug ?? "")).map((a) => `poster:${a.slug}`);
-    return posters.length ? { names: posters, round: false, radius: SHELF.radius } : null;
-  }, [focused, step, fixId, apps]);
+    // Beat 2 shows the Set up poster beside To-do's; beat 4's tap opens an app, so it points at To-do's alone.
+    const names = setUp && step === STEP.apps ? [SET_UP_SLUG, ...posters] : posters;
+    return names.length ? { names, round: false, radius: SHELF.radius } : null;
+  }, [focused, step, fixId, apps, setUp]);
 
   // The cut-out: measured while the beat points at something; a new target once it holds still (a page sliding in,
   // the shelf gliding), then the cut-out glides there; the same target moved (a scroll) is followed at once.

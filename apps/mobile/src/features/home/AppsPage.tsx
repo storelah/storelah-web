@@ -13,6 +13,9 @@
 // from. When Home's read fails the page says so, once, with Try Again, where the reminders line goes; when the apps
 // themselves did not load (none kept from before), it says that there instead, and the shelf holds only the Templates
 // tile. A read-only account's notice sits under the wordmark.
+//
+// While the account has no Expenses, the shelf leads with its Set up poster (round 93, ./set-up.ts), once the apps are
+// read: it opens Expenses' setup at its first step, as Expenses' template page's "Use this template" does.
 import { useRouter } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
@@ -20,12 +23,16 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import type { ResponseOf } from "@storelah/shared/api/contracts";
 
+import { useTour } from "@/features/onboarding/store";
 import { EntryDrawer, type DrawerTarget } from "@/features/record/RowDrawer";
 import { useFlowToast } from "@/features/numbers/FlowToast";
+import { openSetup } from "@/features/setup/draft";
 import { ReadOnlyNotice } from "@/features/shell/ReadOnlyNotice";
+import { specOf } from "@/features/templates/preview";
 import { failureText } from "@/lib/api/client";
 import { useAppBundles, useApps } from "@/lib/api/queries/apps";
 import { useHomeNow } from "@/lib/api/queries/home";
+import { useTemplate, type TemplateDetail } from "@/lib/api/queries/templates";
 import { useSession } from "@/lib/auth/session";
 import { LINKS } from "@/lib/links";
 import { Banner } from "@/ui/Banner";
@@ -36,6 +43,7 @@ import { HOME_HEAD, SHELF, WORDMARK } from "./layout";
 import { ProfileButton } from "./ProfileButton";
 import { RecentlyAdded } from "./RecentlyAdded";
 import { RemindersLine } from "./RemindersLine";
+import { EXPENSES_NAME, EXPENSES_TEMPLATE, needsExpensesSetUp } from "./set-up";
 import { Shelf, type PosterAction, type ShelfApp } from "./Shelf";
 import { homeEntries } from "./today";
 import { listsTodos, runsEngine, useUpNext, useWeekLeft } from "./up-next";
@@ -81,6 +89,22 @@ export function AppsPage({ endSeq = 0 }: AppsPageProps) {
   const openApp = useCallback((slug: string) => router.push(LINKS.app(slug)), [router]);
   const today = data?.day ?? "";
   const weekLeft = useWeekLeft(lister, today);
+  // Expenses' Set up poster: only once the apps are read (no flash of it for an account that has Expenses), and only
+  // where setup can be sent (a read-only session has no "Use this template" either). Its template is read while it
+  // shows, so a tap opens the setup at once; a read that failed is tried again on the tap.
+  const setUpShown = session === "ready" && !appsFailed && needsExpensesSetUp(list.data?.apps);
+  const expenses = useTemplate(setUpShown ? EXPENSES_TEMPLATE : "");
+  const setUpExpenses = () => {
+    // Never mid-tour (round 93): setup would take the person off the tour's Home.
+    if (useTour.getState().on) return;
+    const open = (detail: TemplateDetail) => {
+      const first = specOf(detail.template)?.setup?.steps[0]?.id;
+      if (first) openSetup(router, EXPENSES_TEMPLATE, first);
+      else router.push(LINKS.template(EXPENSES_TEMPLATE));
+    };
+    if (expenses.data) return open(expenses.data);
+    void expenses.refetch().then((r) => (r.data ? open(r.data) : say(failureText(r.error))));
+  };
 
   /** The add on a poster: the form on `table`, once the app's bundle is here. */
   const addAction = (slug: string, table: string, label: string): PosterAction => {
@@ -163,6 +187,7 @@ export function AppsPage({ endSeq = 0 }: AppsPageProps) {
       )}
       <Shelf
         apps={list.data ? apps.map(posterOf) : appsFailed ? NO_POSTERS : null}
+        setUp={setUpShown ? { templateSlug: EXPENSES_TEMPLATE, name: EXPENSES_NAME, onPress: setUpExpenses } : null}
         waiting={apps.length > 0 && isPending}
         onOpen={openApp}
         onTemplates={() => router.push(LINKS.templates)}

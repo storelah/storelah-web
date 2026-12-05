@@ -96,6 +96,11 @@ An app's tall card on the Shelf, in its template's poster colours: its name on a
 over "spent today") and a "+" for its one-tap add. A tap anywhere else on it opens the app. There is no Open button.
 _Avoid_: App card, tile, widget
 
+**Set up poster**:
+Expenses' poster saying "Set up", first on the Shelf while the account has no Expenses (a new account starts with
+To-do only); a tap opens Expenses' setup, and once set up the real poster takes its place.
+_Avoid_: Empty poster, placeholder, starter
+
 **Templates tile**:
 The last card on the Shelf, "Templates" over "Ready-made apps", which opens the Templates page. It replaces "Add an
 app".

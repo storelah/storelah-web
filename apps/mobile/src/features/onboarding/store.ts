@@ -35,9 +35,11 @@ type Tour = {
   startedAt: number;
   /** How many example rows it has made (each one's number). */
   made: number;
+  /** Which of TOUR_SAY's lines beat 1's mic says (tourLines: To-do's alone while Expenses waits to be set up). */
+  lines: readonly number[];
 };
 
-const OFF: Tour = { on: false, step: 0, rows: [], words: "", startedAt: 0, made: 0 };
+const OFF: Tour = { on: false, step: 0, rows: [], words: "", startedAt: 0, made: 0, lines: [] };
 
 export const useTour = create<Tour>()(() => OFF);
 
@@ -56,17 +58,18 @@ function say(i: number) {
   washRows([row.row.id]);
 }
 
-/** Starts the tour over the real Home at its first beat. */
-export function startTour(now: number = Date.now()): void {
+/** Starts the tour over the real Home at its first beat, its mic saying `lines` (tourLines of Home's apps). */
+export function startTour({ lines, now = Date.now() }: { lines: readonly number[]; now?: number }): void {
   stopTyping();
-  useTour.setState({ ...OFF, on: true, startedAt: now });
+  useTour.setState({ ...OFF, on: true, startedAt: now, lines });
 }
 
-/** Continue: on to the next beat, setting it up. Before both lines were said, what wasn't is saved all the same. */
+/** Continue: on to the next beat, setting it up. Before its lines were all said, what wasn't is saved all the same. */
 export function nextBeat(): void {
   const s = useTour.getState();
   if (!s.on || s.step >= TOUR_STEPS.length - 1) return;
-  if (s.step === STEP.mic) for (let i = nextLine(s.rows); i != null; i = nextLine(useTour.getState().rows)) say(i);
+  if (s.step === STEP.mic)
+    for (let i = nextLine(s.rows, s.lines); i != null; i = nextLine(useTour.getState().rows, s.lines)) say(i);
   const step = s.step + 1;
   if (step === STEP.fix) {
     // Beat 3's row came out wrong (6 am): it leads Recently added, washed in as a new row is.
@@ -98,7 +101,7 @@ export function listen(): void {
   stopTyping();
   if (!s.on) return;
   const aimed = useDockTargetStore.getState().changing;
-  const line = s.step === STEP.mic ? nextLine(s.rows) : null;
+  const line = s.step === STEP.mic ? nextLine(s.rows, s.lines) : null;
   const heard =
     aimed && isExampleId(aimed) && aimed === fixRowId(s.rows)
       ? TOUR_FIX.heard
@@ -135,7 +138,7 @@ export function heard(send: boolean, recordId: string | null): void {
     washRows([recordId]);
     return;
   }
-  const line = s.step === STEP.mic ? nextLine(s.rows) : null;
+  const line = s.step === STEP.mic ? nextLine(s.rows, s.lines) : null;
   if (line != null) say(line);
 }
 
