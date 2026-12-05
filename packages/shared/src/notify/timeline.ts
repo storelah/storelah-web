@@ -76,11 +76,6 @@ export const TIMELINE_EMPTY = {
   up: "No reminders coming up",
 } as const;
 
-/** A picked day with nothing on it: "Nothing on Tue 2 Dec" (board `esDay`: its weekday, day and short month, always). */
-export function nothingOn(day: Ymd): string {
-  return `Nothing on ${WEEKDAYS[weekdayOf(day)]} ${Number(day.slice(8, 10))} ${MONTHS[Number(day.slice(5, 7)) - 1]}`;
-}
-
 /** The app filter's first choice (board v103 `.n-apps`, rounds 76 and 77): every app's reminders. */
 export const TIMELINE_ALL = "all";
 

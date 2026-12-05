@@ -13,7 +13,6 @@ import {
   cardLabel,
   dayLabel,
   monthLabel,
-  nothingOn,
   orderCards,
   reminderDays,
   TIMELINE_ALL,
@@ -389,10 +388,8 @@ describe("the app filter and the empty words", () => {
     );
   });
 
-  test("says what's empty in the board's words: a picked day by its weekday, day and short month", () => {
+  test("says what's empty in the board's words", () => {
     assert.deepEqual(TIMELINE_EMPTY, { today: "No reminders today", up: "No reminders coming up" });
-    assert.equal(nothingOn("2026-12-01"), "Nothing on Tue 1 Dec");
-    assert.equal(nothingOn("2026-11-16"), "Nothing on Mon 16 Nov");
   });
 });
 
