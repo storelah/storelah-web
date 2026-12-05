@@ -157,6 +157,7 @@ Every entry of `CONTRACTS` in `api/contracts.ts`, in its order (§4.1 first, the
 | `me` | GET | `/api/me` | none | `MeResponse` |  |
 | `meConsent` (P1, T14b) | POST | `/api/me/consent` | none | `Ok` |  |
 | `meTour` | POST | `/api/me/tour` | none | `Ok` |  |
+| `meExpensesOffer` | POST | `/api/me/expenses-offer` | none | `Ok` |  |
 | `deleteUser` | POST | `/api/auth/delete-user` | `DeleteUserRequest` | `Json` |  |
 | `apps` | GET | `/api/apps` | none | `AppsResponse` |  |
 | `app` | GET | `/api/apps/[slug]` | none | `AppBundleResponse` |  |

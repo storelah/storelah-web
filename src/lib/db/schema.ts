@@ -565,6 +565,11 @@ export const authUsers = pgTable("auth_users", {
    */
   tourSeenAt: timestamp("tour_seen_at", { withTimezone: true }),
   /**
+   * When this user answered the phone's "Set up Expenses" popup, Set up now or Later (round 93; POST
+   * /api/me/expenses-offer). Null = not yet: an account without Expenses, an existing one included, is offered it once.
+   */
+  expensesOfferedAt: timestamp("expenses_offered_at", { withTimezone: true }),
+  /**
    * The user's own workspace: everything they create lives in this tenant, so RLS shows each user only their own
    * apps, entries and conversations. Created on first admitted access (src/lib/db/tenant.ts), so null until then.
    * One user, one tenant, enforced here: the tenant is the isolation boundary (RLS compares rows with it), so two users

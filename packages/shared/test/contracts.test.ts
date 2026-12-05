@@ -244,10 +244,12 @@ const FIXTURES: { [K in ContractName]: { request?: RequestOf<K>; query?: QueryOf
       usage: [{ quota: "build", label: "App builds", used: 1, limit: 20, resetsAt: at }],
       aiConsentAt: null,
       tourSeenAt: null,
+      expensesOfferedAt: null,
     },
   },
   meConsent: { response: { ok: true } },
   meTour: { response: { ok: true } },
+  meExpensesOffer: { response: { ok: true } },
   deleteUser: { request: {}, response: { success: true } },
   apps: { response: { apps: [{ ...app, collections: [collection] }] } },
   app: {
