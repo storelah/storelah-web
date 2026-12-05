@@ -4,16 +4,22 @@
 // Its example rows live only on the phone (./store.ts) and only while it runs: their ids carry EXAMPLE_PREFIX, so the
 // API client refuses any request about one (lib/api/client.ts) and nothing about them ever reaches the server.
 import type { TableRow } from "@storelah/shared/records/component-data";
+import { EXPENSES_SLUG } from "@storelah/shared/templates/expenses";
 
-import { EXPENSES_TEMPLATE, needsExpensesSetUp, TODO_TEMPLATE } from "@/features/home/set-up";
+/** Expenses' template (its slug is the older "personal-finance", as `lookOf` keys it) and To-do's. */
+export const EXPENSES_TEMPLATE = EXPENSES_SLUG;
+export const TODO_TEMPLATE = "todo" as const;
+
+/** Whether the account has Expenses: an app made from its template. */
+export const hasExpenses = (apps: readonly { templateSlug?: string | null }[]): boolean =>
+  apps.some((a) => a.templateSlug === EXPENSES_TEMPLATE);
 
 /** One step's card: its title, the one line under it ("" for none), and whether it is the last (Connect · Later). */
 export type TourStep = { title: string; line: string; last?: true };
 
-/** The five beats (COPY.md 1; the board's ONB_STEPS). Never "onboarding", "tour" or "setup" on screen. */
+/** The five beats (COPY.md 1; the board's ONB_STEPS), with both apps on Home. Never "onboarding", "tour" or "setup". */
 export const TOUR_STEPS: readonly TourStep[] = [
   { title: "Just say it", line: "Tap the mic, or hold it, and talk." },
-  // "here", not "ready" (round 93, 6 Dec): a new account's Expenses is its Set up poster until it is set up.
   { title: "To-do and Expenses are here", line: "" },
   { title: "Not right? Say the fix", line: "Tap the row, then Edit. Or fix it by hand." },
   { title: "Tap an app to see everything", line: "Swipe sideways for the next app." },
@@ -22,6 +28,19 @@ export const TOUR_STEPS: readonly TourStep[] = [
 
 /** The beats by what they point at, in TOUR_STEPS' order. */
 export const STEP = { mic: 0, apps: 1, fix: 2, open: 3, ai: 4 } as const;
+
+/**
+ * Beat `step`'s words for Home's apps. Both choices on the "Set up Expenses" popup make Expenses, so Home normally has
+ * both; with To-do alone (Set up now, then the setup left unfinished: the popup doesn't come back) beat 2 says "To-do is
+ * here" and beat 4 has no next app to swipe to (round 93, 6 Dec).
+ */
+export function tourStep(step: number, expenses: boolean): TourStep {
+  const words = TOUR_STEPS[step];
+  if (expenses) return words;
+  if (step === STEP.apps) return { ...words, title: "To-do is here" };
+  if (step === STEP.open) return { ...words, line: "" };
+  return words;
+}
 
 /** The page dots' one label (COPY.md 1, "What VoiceOver hears"). */
 export const stepLabel = (step: number): string => `Step ${step + 1} of ${TOUR_STEPS.length}`;
@@ -34,7 +53,7 @@ export const TOUR_APPS: readonly string[] = [TODO_TEMPLATE, EXPENSES_TEMPLATE] s
 
 /**
  * Whether the tour can start over Home: it has To-do (round 93, 6 Dec: a new account starts with it). Expenses is
- * always beside it then, its own poster or, until it is set up, its Set up poster (features/home/set-up.ts).
+ * normally beside it, made by either answer to the "Set up Expenses" popup, which is answered first.
  */
 export const tourCanStart = (apps: readonly { templateSlug?: string | null }[]): boolean =>
   apps.some((a) => a.templateSlug === TODO_TEMPLATE);
@@ -126,11 +145,11 @@ export function exampleRow(
 }
 
 /**
- * Which of TOUR_SAY's lines beat 1's mic says for these apps: both, or only To-do's while Expenses is its Set up poster
- * ("Lunch 12" would have no app to land in).
+ * Which of TOUR_SAY's lines beat 1's mic says for these apps: both, or only To-do's on a Home without Expenses ("Lunch
+ * 12" would have no app to land in).
  */
 export const tourLines = (apps: readonly { templateSlug?: string | null }[]): readonly number[] => {
-  const expenses = !needsExpensesSetUp(apps);
+  const expenses = hasExpenses(apps);
   return TOUR_SAY.flatMap((line, i) => (expenses || line.template !== EXPENSES_TEMPLATE ? [i] : []));
 };
 

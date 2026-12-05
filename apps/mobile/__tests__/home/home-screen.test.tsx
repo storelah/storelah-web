@@ -489,16 +489,11 @@ describe("Home", () => {
     expect(screen.queryByTestId("home-open")).toBeNull();
     expect(screen.queryByTestId("home-back")).toBeNull();
     expect(screen.queryByText("Entries")).toBeNull();
-    // One poster an app, then the Templates tile; a dot each. No app here is Expenses, so its Set up poster leads (round 93).
+    // One poster an app, then the Templates tile; a dot each.
     expect(screen.getByTestId("home-poster-money")).toBeOnTheScreen();
     expect(screen.getByTestId("home-poster-todos")).toBeOnTheScreen();
     const dots = within(screen.getByTestId("home-shelf-dots"));
-    expect(dots.getAllByRole("tab").map((t) => t.props.accessibilityLabel)).toEqual([
-      "Expenses",
-      "Money",
-      "To-dos",
-      "Templates",
-    ]);
+    expect(dots.getAllByRole("tab").map((t) => t.props.accessibilityLabel)).toEqual(["Money", "To-dos", "Templates"]);
     // A poster opens the app's page (v88): Home stays on the Shelf, and no tap reaches the app's Home page.
     act(() => {
       fireEvent(screen.getByTestId("home-poster-money"), "accessibilityAction", {
@@ -594,17 +589,18 @@ describe("Home", () => {
     back();
     expect(screen.queryByTestId("home-poster-todos")).toBeNull();
     const dots = within(screen.getByTestId("home-shelf-dots"));
-    expect(dots.getAllByRole("tab").map((t) => t.props.accessibilityLabel)).toEqual(["Expenses", "Money", "Templates"]);
+    expect(dots.getAllByRole("tab").map((t) => t.props.accessibilityLabel)).toEqual(["Money", "Templates"]);
   });
 
-  it("with no apps Home is the Shelf alone: Expenses' Set up poster and the Templates tile, no reminders line, no list", async () => {
+  it("with no apps Home is the Shelf alone: the Templates tile, no reminders line, no dots and no list", async () => {
     show();
     act(() => client?.setQueryData(qk.apps, { apps: [] }));
     await waitFor(() => expect(screen.getByTestId("home-apps-page")).toBeOnTheScreen());
     expect(screen.queryByTestId("home-pager")).toBeNull();
     expect(screen.getByRole("button", { name: "Templates, ready-made apps" })).toBeOnTheScreen();
     expect(screen.queryByTestId("home-reminders-line")).toBeNull();
-    expect(screen.getAllByTestId(/^home-poster-/).map((p) => p.props.testID)).toEqual(["home-poster-setup"]);
+    expect(screen.queryByTestId("home-shelf-dots")).toBeNull();
+    expect(screen.queryByTestId(/^home-poster-/)).toBeNull();
     expect(screen.queryByText("Recently added")).toBeNull();
   });
 

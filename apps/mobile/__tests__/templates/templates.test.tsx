@@ -80,7 +80,6 @@ function template(over: Partial<Template> = {}): Template {
     isDefault: true,
     isMine: false,
     status: "published",
-    adoptCount: 12,
     collections: seeded.spec.collections.length,
     components: seeded.spec.components.length,
     componentTypes: [],
@@ -151,14 +150,12 @@ describe("gallery", () => {
     slug: "exercise",
     name: "Exercise",
     description: "Workouts and personal bests",
-    adoptCount: 14,
   });
-  const todos = template({ slug: "todo-list", name: "To-dos", description: "Tasks by due date", adoptCount: 1 });
+  const todos = template({ slug: "todo-list", name: "To-dos", description: "Tasks by due date" });
   const booth = template({
     slug: "personal-finance",
     name: "Finance",
     description: "Spending against a budget",
-    adoptCount: 0,
   });
   // A default left out of the gallery, and someone else's published template.
   const hidden = template({ slug: "habit-tracker", name: "Habit tracker" });
@@ -228,7 +225,7 @@ describe("gallery", () => {
   });
 
   it("leaves an empty description out of a card's label", async () => {
-    const plain = template({ slug: "personal-finance", name: "Expenses", description: "", adoptCount: 32 });
+    const plain = template({ slug: "personal-finance", name: "Expenses", description: "" });
     fetchMock.mockResolvedValue(json(200, { templates: [plain], mine: [] }));
     show(<Gallery />);
     await screen.findByText("Expenses");
@@ -297,10 +294,10 @@ describe("template page and actions", () => {
   });
 
   it("offers Use this template on Expenses, and Open Expenses once it is set up, which opens theirs", async () => {
-    const expenses = template({ slug: "personal-finance", name: "Expenses", spec: EXPENSES_V2, adoptCount: 40 });
+    const expenses = template({ slug: "personal-finance", name: "Expenses", spec: EXPENSES_V2 });
     open(expenses);
     await screen.findByTestId("template-use");
-    // The design's byline, not the stored count.
+    // The design's byline: no count (none is sent since round 93).
     expect(screen.getByText("Storelah · New")).toBeOnTheScreen();
     expect(screen.queryByText(/uses?$/)).toBeNull();
     client.clear();
@@ -351,7 +348,7 @@ describe("template page and actions", () => {
   });
 
   it("tells anyone's template by its good-for line, with nothing to say", async () => {
-    const t = template({ slug: "budget", isDefault: false, authorName: "Ada", adoptCount: 3 });
+    const t = template({ slug: "budget", isDefault: false, authorName: "Ada" });
     open(t);
     await screen.findByText("Ada · New");
     // The good-for line is the paragraph, the description the line under the byline.
@@ -362,7 +359,7 @@ describe("template page and actions", () => {
   });
 
   it("tells a template with no good-for line by its description, said once", async () => {
-    open(template({ slug: "plain", isDefault: false, authorName: "Ada", adoptCount: 3, goodFor: "" }));
+    open(template({ slug: "plain", isDefault: false, authorName: "Ada", goodFor: "" }));
     await screen.findByText("Ada · New");
     expect(screen.getAllByText("Track it")).toHaveLength(1);
     expect(within(screen.getByTestId("template-story")).getByText("Track it")).toBeOnTheScreen();

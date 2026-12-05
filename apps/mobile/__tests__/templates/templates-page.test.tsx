@@ -32,7 +32,6 @@ const template = (slug: string, name: string, description: string) => ({
   isDefault: true,
   status: "published",
   authorName: "Storelah",
-  adoptCount: 3,
   category: "money",
 });
 

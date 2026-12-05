@@ -1,7 +1,7 @@
 // A template in the gallery (web src/components/templates/TemplateCard.tsx): its name in large type, one small line
 // on what it is for, a picture of its Overview drawn from sample entries, and a meta row with who made it on the left
 // (Storelah's avatar, its name and the verified badge for one of its own; someone's initial and name, never a badge,
-// for theirs) and how often it was used on the right ("14 uses", or "Draft"). The whole card opens the template's page.
+// for theirs) and "New" (or "Draft") on the right. The whole card opens the template's page.
 import { memo } from "react";
 import { StyleSheet, View } from "react-native";
 
@@ -19,7 +19,7 @@ import { TemplatePreview, THUMB_ASPECT } from "./TemplatePreview";
 const AVATAR = 20;
 
 /** The line under a template's name on its page: "Storelah · New", "Ada · New" or "Draft by Ada". */
-export function bylineOf(t: Pick<Template, "isDefault" | "authorName" | "status" | "adoptCount">): string {
+export function bylineOf(t: Pick<Template, "isDefault" | "authorName" | "status">): string {
   return sharedByline(t);
 }
 

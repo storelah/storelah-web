@@ -22,6 +22,7 @@ export const routes = {
   me: () => "/api/me",
   meConsent: () => "/api/me/consent",
   meTour: () => "/api/me/tour",
+  meExpensesOffer: () => "/api/me/expenses-offer",
   prereleasePass: () => "/api/prerelease/pass",
   waitlist: () => "/api/waitlist",
   activity: () => "/api/activity",

@@ -290,7 +290,7 @@ describe("Storelah's templates only: the seed leaves Expenses and To-do on the g
     assert.ok(await lib.getTemplate("todo", tenantId));
   });
 
-  test("every row stays: the removed ones as drafts with their adoption count, the tenant's as it was", async () => {
+  test("every row stays: the removed ones as drafts, the tenant's as it was", async () => {
     const rows = await lib.db.select().from(lib.t.templates).where(lib.inArray(lib.t.templates.slug, [...lib.ALL_TEMPLATES.map((d) => d.slug), mineSlug]));
     assert.equal(rows.length, lib.ALL_TEMPLATES.length + 1);
     const bySlug = new Map(rows.map((r) => [r.slug, r]));
@@ -298,7 +298,6 @@ describe("Storelah's templates only: the seed leaves Expenses and To-do on the g
     const [todo] = await lib.db.select().from(lib.t.templates).where(lib.eq(lib.t.templates.slug, "todo"));
     assert.deepEqual([todo?.tenantId, todo?.status, todo?.name], [null, "published", "To-do"]);
     for (const d of lib.REMOVED_TEMPLATES) assert.equal(bySlug.get(d.slug)?.status, "draft", d.slug);
-    assert.ok((bySlug.get("exercise")?.adoptCount ?? 0) >= 1);
     assert.deepEqual([bySlug.get(mineSlug)?.tenantId, bySlug.get(mineSlug)?.status], [tenantId, "published"]);
   });
 

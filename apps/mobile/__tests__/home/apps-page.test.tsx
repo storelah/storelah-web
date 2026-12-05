@@ -18,8 +18,6 @@ import { TO_DO_SPEC, TODO_NOTIFY } from "@storelah/shared/templates/todo";
 import { contrast } from "@storelah/shared/theme/palettes";
 
 import { AppsPage } from "@/features/home/AppsPage";
-import { SET_UP_SLUG } from "@/features/home/set-up";
-import { endTour, startTour } from "@/features/onboarding/store";
 import { RecentLine } from "@/features/home/RecentlyAdded";
 import { REMINDERS_LINE, RemindersLine } from "@/features/home/RemindersLine";
 import { SHELF } from "@/features/home/layout";
@@ -645,7 +643,7 @@ describe("the shelf", () => {
     expect(mockPush).toHaveBeenLastCalledWith("/templates");
   });
 
-  it("with one app deleted, and with none: the posters left, then Expenses' Set up poster and the tile, no line", () => {
+  it("with one app deleted, and with none: the posters left, then only the Templates tile with no line and no dots", () => {
     const view = renderPage([], { money: false, apps: [APPS[0]] });
     expect(screen.getByTestId("home-poster-finance")).toBeOnTheScreen();
     expect(screen.queryByTestId("home-poster-todo")).toBeNull();
@@ -653,10 +651,9 @@ describe("the shelf", () => {
     view.unmount();
     renderPage([], { money: false, now: false, apps: [] });
     expect(screen.getByTestId("home-templates-tile")).toBeOnTheScreen();
-    // No app: only Expenses' Set up poster (round 93) before the tile.
-    expect(screen.getAllByTestId(/^home-poster-/).map((p) => p.props.testID)).toEqual(["home-poster-setup"]);
+    expect(screen.queryByTestId(/^home-poster-/)).toBeNull();
     expect(screen.queryByTestId("home-reminders-line")).toBeNull();
-    expect(screen.getAllByRole("tab").map((t) => t.props.accessibilityLabel)).toEqual(["Expenses", "Templates"]);
+    expect(screen.queryByTestId("home-shelf-dots")).toBeNull();
     expect(screen.queryByText("Recently added")).toBeNull();
   });
 
@@ -1086,95 +1083,5 @@ describe("Recently added", () => {
     expect(await screen.findByTestId("home-recent-none-title")).toHaveTextContent("Nothing added yet");
     expect(screen.queryByTestId("home-recent-none-action")).toBeNull();
     expect(screen.queryByTestId("home-recent-more")).toBeNull();
-  });
-});
-
-describe("Expenses' Set up poster (round 93: a new account starts with To-do)", () => {
-  const TODO_ONLY = [APPS[1]];
-  // Expenses' template as GET /api/templates/personal-finance gives it, read while the poster shows: its setup starts
-  // at "salary".
-  beforeEach(() => {
-    const read = globalThis.fetch;
-    globalThis.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
-      /\/api\/templates\/personal-finance$/.test(String(input))
-        ? json({
-            template: { slug: "personal-finance", name: "Expenses", spec: EXPENSES_V2 },
-            yours: null,
-            warnings: [],
-          })
-        : read(input, init),
-    ) as unknown as typeof fetch;
-  });
-  afterEach(() => endTour());
-
-  it('leads the shelf while the account has no Expenses: its poster, "Set up" and no +, one of the dots', () => {
-    renderPage([], { money: false, apps: TODO_ONLY });
-    const row = screen.getByTestId("home-shelf-row");
-    const posters = within(row).getAllByTestId(/^home-poster-(setup|todo)$/);
-    expect(posters.map((p) => p.props.testID)).toEqual(["home-poster-setup", "home-poster-todo"]);
-    const setUp = screen.getByTestId("home-poster-setup");
-    expect(StyleSheet.flatten(setUp.props.style)).toMatchObject({
-      width: SHELF.poster,
-      height: SHELF.height,
-      borderRadius: SHELF.radius,
-      backgroundColor: EXPENSES_POSTER.bg,
-    });
-    expect(within(setUp).getByText("Set up")).toBeOnTheScreen();
-    // Its name on the pill, which VoiceOver skips (the poster's button names it).
-    expect(within(setUp).getByText("Expenses", { includeHiddenElements: true })).toBeTruthy();
-    // Its figure in the poster's ink at the figure's size, and no label under it.
-    expect(StyleSheet.flatten(within(setUp).getByText("Set up").props.style)).toMatchObject({
-      color: EXPENSES_POSTER.ink,
-      fontSize: 51,
-    });
-    expect(within(setUp).queryByText(/spent|left|this week/)).toBeNull();
-    expect(screen.queryByTestId(/^home-poster-add-(wait-)?setup/)).toBeNull();
-    expect(setUp.props.accessibilityLabel).toBe("Set up Expenses");
-    expect(setUp.props.accessibilityHint).toBe("Opens its setup");
-    expect(screen.getAllByRole("tab").map((t) => t.props.accessibilityLabel)).toEqual([
-      "Expenses",
-      "To-do",
-      "Templates",
-    ]);
-  });
-
-  it("absent once the account has Expenses, while the apps are read, and when they failed to load", async () => {
-    const view = renderPage([], { money: false });
-    expect(screen.queryByTestId("home-poster-setup")).toBeNull();
-    view.unmount();
-    // Read, never kept: no Set up poster flashes before the apps are here.
-    globalThis.fetch = jest.fn(() => new Promise<Response>(() => {})) as unknown as typeof fetch;
-    const reading = renderPage([], { money: false, apps: null });
-    expect(screen.getByTestId("home-shelf-loading", { includeHiddenElements: true })).toBeOnTheScreen();
-    expect(screen.queryByTestId("home-poster-setup")).toBeNull();
-    reading.unmount();
-    globalThis.fetch = jest.fn(async () => json({ error: "down" }, 500)) as unknown as typeof fetch;
-    renderPage([], { money: false, now: false, apps: null });
-    await waitFor(() => expect(screen.getByTestId("home-apps-list-error")).toBeOnTheScreen());
-    expect(screen.queryByTestId("home-poster-setup")).toBeNull();
-  });
-
-  it("a tap opens Expenses' setup at its first step, as its template page's Use this template does", async () => {
-    renderPage([], { money: false, apps: TODO_ONLY });
-    await waitFor(() => expect(client.getQueryData(qk.template("personal-finance"))).toBeDefined());
-    fireEvent.press(screen.getByTestId("home-poster-setup"));
-    expect(mockPush).toHaveBeenLastCalledWith("/setup/personal-finance/salary");
-  });
-
-  it("during the first-open tour a tap does nothing; a glide finds its poster past it, and it", async () => {
-    renderPage([], { money: false, apps: TODO_ONLY });
-    await waitFor(() => expect(client.getQueryData(qk.template("personal-finance"))).toBeDefined());
-    startTour({ lines: [] });
-    fireEvent.press(screen.getByTestId("home-poster-setup"));
-    expect(mockPush).not.toHaveBeenCalled();
-    // A glide to an app goes past the Set up poster to the app's own; the tour's glide to the Set up poster reaches it.
-    act(() => useHomeStore.getState().landOn("todo"));
-    await waitFor(() =>
-      expect(screen.getByTestId("home-shelf-dot-1").props.accessibilityState).toMatchObject({ selected: true }),
-    );
-    act(() => useHomeStore.getState().landOn(SET_UP_SLUG));
-    await waitFor(() =>
-      expect(screen.getByTestId("home-shelf-dot-0").props.accessibilityState).toMatchObject({ selected: true }),
-    );
   });
 });

@@ -991,7 +991,7 @@ unchanged for old builds. The new route needs its row in `docs/architecture/mobi
   opens its own today): the app with `template_slug`, `template_revision` and `config`; tables with their rules; components with
   `$answers` filled in; `setup.writes`. With an engine, also `engine_state`, the source and its first step, one Salary row dated
   her last payday with its posting and notice, and `next_due`.
-- `countAdoption` and `invalidateTenantSchema` run after commit.
+- `invalidateTenantSchema` runs after commit (nothing counts adoptions since round 93).
 - A replayed `clientKey` returns the same app, by a partial unique on `(tenant_id, client_key)`.
 - One app per template (the owner's decisions of 2026-11-04 for Expenses and 2026-11-06 for To-do), set up or adopted. A
   tenant that already has an app made from the template is refused with 409 "You already have Expenses. Open it from

@@ -3,7 +3,6 @@ import type { ResponseOf } from "@storelah/shared/api/contracts";
 import { guardApi } from "@/lib/access";
 import { currentTenantId } from "@/lib/db/tenant";
 import { jsonObject } from "@/lib/route-checks";
-import { templatesChanged } from "@/lib/templates/cache";
 import { badRequest, SLUG } from "@/lib/templates/http";
 import { setupTemplate } from "@/lib/templates/setup";
 
@@ -21,7 +20,5 @@ export async function POST(req: Request, ctx: RouteContext<"/api/templates/[slug
   const body = ((await jsonObject(req)) ?? {}) as { answers?: unknown; clientKey?: unknown };
   const result = await setupTemplate(await currentTenantId(), slug, body);
   if (!result.ok) return NextResponse.json({ error: result.error, ...(result.step ? { step: result.step } : {}), ...(result.slug ? { slug: result.slug } : {}) }, { status: result.status });
-  // The adoption count on the gallery cards went up.
-  if (!result.replayed) templatesChanged();
   return NextResponse.json({ slug: result.slug, name: result.name } satisfies ResponseOf<"templateSetup">, { status: result.replayed ? 200 : 201 });
 }

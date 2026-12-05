@@ -22,5 +22,6 @@ export function meBody(access: Extract<Access, { signedIn: true }>, { gate, usag
     usage: access.admitted ? usage.map((u) => ({ ...u, resetsAt: u.resetsAt.toISOString() })) : [],
     aiConsentAt: access.aiConsentAt == null ? null : new Date(access.aiConsentAt).toISOString(),
     tourSeenAt: access.tourSeenAt == null ? null : new Date(access.tourSeenAt).toISOString(),
+    expensesOfferedAt: access.expensesOfferedAt == null ? null : new Date(access.expensesOfferedAt).toISOString(),
   };
 }

@@ -13,7 +13,7 @@ import { randomUUID } from "node:crypto";
 import { audit } from "@storelah/shared/money/audit";
 import { today as figures } from "@storelah/shared/money/values";
 import type { TemplateSpec } from "@storelah/shared/templates/spec";
-import { AINA_ANSWERS, EXPENSES_V2 } from "../../packages/shared/test/expenses-v2";
+import { AINA_ANSWERS, EXPENSES_LATER, EXPENSES_V2 } from "../../packages/shared/test/expenses-v2";
 
 const url = process.env.TEST_DATABASE_URL;
 const skip = url ? false : "set TEST_DATABASE_URL to a migrated throwaway Postgres to run it";
@@ -129,6 +129,19 @@ describe("setting up a template", { skip }, () => {
     assert.deepEqual([now.moneyIn, now.commitments, now.keepAmount, now.free], [330_000, 203_000, 25_400, 101_600]);
     // No earlier rows or months.
     assert.equal(now.key, 0);
+  });
+
+  test("Later on the phone's popup (round 93): a real Expenses from EXPENSES_LATER, RM 3,000 on the 25th, nothing out or kept", async () => {
+    const { tenantId, slug } = await fresh();
+    const made = await setUp(tenantId, slug, EXPENSES_LATER);
+    assert.ok(made.ok && !made.replayed, JSON.stringify(made));
+    const facts = (await lib.loadMoney(tenantId, made.slug, TODAY))!;
+    assert.deepEqual(audit(facts), []);
+    assert.deepEqual(facts.moneyIn.map((r) => [r.what, r.amount, r.date]), [["Salary", 300_000, "2026-10-25"]]);
+    assert.equal(facts.sources[0].nextNatural, "2026-11-25");
+    assert.deepEqual([facts.commitments.length, facts.plan.map((p) => p.save)], [0, [0]]);
+    const now = figures(facts);
+    assert.deepEqual([now.moneyIn, now.commitments, now.keepAmount, now.free], [300_000, 0, 0, 300_000]);
   });
 
   for (const stage of STAGES) {

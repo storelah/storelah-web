@@ -11,12 +11,8 @@
 // The Templates tile is the soft grey with "Templates" over "Ready-made apps" and a quiet chevron disc; it opens the
 // Templates page.
 //
-// While the account has no Expenses, the shelf leads with Expenses' own poster saying "Set up" where a figure goes, with
-// no "+" and no label (round 93, the founder's 6 Dec "To-do in, Expenses after setup"; ./set-up.ts): it opens Expenses'
-// setup, and once set up the real poster takes its place.
-//
 // The dots follow the shelf (the poster nearest the middle, the first and last at the ends) and a tap on one moves the
-// shelf to its poster. With no poster there is only the tile, and no dots.
+// shelf to its poster. With no app there is only the tile, and no dots.
 //
 // A capture lands on its poster (board v92, round 69): once its app is decided the shelf glides to that poster (the Home
 // store's `glide`), and each poster is where the capture's chip is tossed (a `poster` bin target, aimed at its figure),
@@ -36,7 +32,6 @@ import Svg, { Path } from "react-native-svg";
 import { mixHex } from "@storelah/shared/theme/chart";
 
 import { BinTarget } from "@/features/capture/BinTarget";
-import { TourSpot } from "@/features/onboarding/spots";
 import { useHomeStore } from "@/store/home";
 import { iconStroke } from "@/ui/Icon";
 import { PaletteRings } from "@/ui/PaletteRings";
@@ -46,7 +41,6 @@ import { Text } from "@/ui/Text";
 import { FONTS, lookOf, ON_POSTER, POSTER_RINGS_AT, RINGS, useShelfInk, type Poster, type ShelfInk } from "@/ui/tokens";
 
 import { SHELF, shelfAt, shelfOffsets } from "./layout";
-import { SET_UP, SET_UP_SLUG } from "./set-up";
 
 export const TEMPLATES_TILE = { title: "Templates", sub: "Ready-made apps" };
 /** A figure longer than this is set smaller (`.po-big.long`: 34 for 51). */
@@ -106,9 +100,6 @@ export function Glyph({
   );
 }
 
-/** A template's Set up poster (./set-up.ts): its look, its name, and the setup it opens. */
-export type SetUpPoster = { templateSlug: string; name: string; onPress: () => void };
-
 /** What VoiceOver reads for a poster: "Open Expenses, RM 9.50 spent today". */
 export const posterLabel = (app: ShelfApp): string =>
   [`Open ${app.name}`, [app.figure, app.caption].filter(Boolean).join(" ")].filter(Boolean).join(", ");
@@ -139,7 +130,18 @@ const PosterCard = memo(function PosterCard({
         style={[styles.poster, { backgroundColor: poster.bg }]}
         testID={`home-poster-${app.slug}`}
       >
-        <PosterFace poster={poster} name={app.name} />
+        {/* Outermost first: the rings are kept from the centre outwards. */}
+        <PaletteRings colors={[...poster.rings].reverse()} radii={RINGS.poster} at={POSTER_RINGS_AT} />
+        {/* The poster's button names the app: the pill isn't read twice. */}
+        <View
+          style={[styles.pill, { backgroundColor: poster.chip }]}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          <Text variant="badge" style={{ color: poster.chipInk }} numberOfLines={1}>
+            {app.name}
+          </Text>
+        </View>
         <View ref={figure} collapsable={false} style={styles.figureBox}>
           {app.figure ? (
             <Text
@@ -188,52 +190,6 @@ const PosterCard = memo(function PosterCard({
   );
 });
 
-/** A poster's rings and its name on the dark pill, behind what it says at its foot. */
-function PosterFace({ poster, name }: { poster: Poster; name: string }) {
-  return (
-    <>
-      {/* Outermost first: the rings are kept from the centre outwards. */}
-      <PaletteRings colors={[...poster.rings].reverse()} radii={RINGS.poster} at={POSTER_RINGS_AT} />
-      {/* The poster's button names the app: the pill isn't read twice. */}
-      <View
-        style={[styles.pill, { backgroundColor: poster.chip }]}
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-      >
-        <Text variant="badge" style={{ color: poster.chipInk }} numberOfLines={1}>
-          {name}
-        </Text>
-      </View>
-    </>
-  );
-}
-
-/** The Set up poster: the template's own poster with "Set up" where the figure goes; it opens the template's setup. */
-function SetUpCard({ setUp }: { setUp: SetUpPoster }) {
-  const poster = lookOf(setUp.templateSlug).poster;
-  return (
-    // The first-open tour points at it beside To-do's poster (round 93).
-    <TourSpot name={SET_UP_SLUG}>
-      <PressableScale
-        onPress={setUp.onPress}
-        scale={POSTER_PRESS}
-        accessibilityRole="button"
-        accessibilityLabel={SET_UP.label(setUp.name)}
-        accessibilityHint={SET_UP.hint}
-        style={[styles.poster, { backgroundColor: poster.bg }]}
-        testID="home-poster-setup"
-      >
-        <PosterFace poster={poster} name={setUp.name} />
-        <View style={styles.figureBox}>
-          <Text variant="hero" style={{ color: poster.ink }} numberOfLines={1}>
-            {SET_UP.figure}
-          </Text>
-        </View>
-      </PressableScale>
-    </TourSpot>
-  );
-}
-
 /** The last tile: the soft grey, "Templates" over "Ready-made apps", a chevron disc at its foot. */
 function TemplatesTile({ ink, onPress }: { ink: ShelfInk; onPress: () => void }) {
   return (
@@ -261,8 +217,6 @@ function TemplatesTile({ ink, onPress }: { ink: ShelfInk; onPress: () => void })
 export type ShelfProps = {
   /** The apps, in the person's order; null while they're read (a poster's block stands in). */
   apps: readonly ShelfApp[] | null;
-  /** A template still to set up: its Set up poster leads the shelf. */
-  setUp?: SetUpPoster | null;
   /** The apps' figures are still being read. */
   waiting: boolean;
   /** A poster: the app's page. */
@@ -271,21 +225,17 @@ export type ShelfProps = {
   onTemplates: () => void;
 };
 
-export function Shelf({ apps, setUp = null, waiting, onOpen, onTemplates }: ShelfProps) {
+export function Shelf({ apps, waiting, onOpen, onTemplates }: ShelfProps) {
   const ink = useShelfInk();
   const { width } = useWindowDimensions();
   const reduced = useReducedMotion();
   const scroll = useRef<ScrollView>(null);
   const [at, setAt] = useState(0);
-  // The Set up poster, one poster per app (one block while the apps are read), then the Templates tile.
-  const posters = (setUp ? 1 : 0) + (apps?.length ?? (apps ? 0 : 1));
+  // One poster per app (one block while the apps are read), then the Templates tile.
+  const posters = apps?.length ?? (apps ? 0 : 1);
   const widths = useMemo(() => [...Array.from({ length: posters }, () => SHELF.poster), SHELF.tile], [posters]);
   const offsets = useMemo(() => shelfOffsets(widths, width), [widths, width]);
-  const setUpName = setUp?.name;
-  const names = useMemo(
-    () => [...(setUpName ? [setUpName] : []), ...(apps ?? []).map((a) => a.name), TEMPLATES_TILE.title],
-    [setUpName, apps],
-  );
+  const names = useMemo(() => [...(apps ?? []).map((a) => a.name), TEMPLATES_TILE.title], [apps]);
   const onScroll = useCallback(
     (e: NativeSyntheticEvent<NativeScrollEvent>) => {
       const next = shelfAt(e.nativeEvent.contentOffset.x, widths, width);
@@ -302,9 +252,7 @@ export function Shelf({ apps, setUp = null, waiting, onOpen, onTemplates }: Shel
   const glideTo = useRef<(slug: string) => void>(() => {});
   useEffect(() => {
     glideTo.current = (slug: string) => {
-      // The Set up poster leads the row: the apps' posters come after it.
-      const found = apps?.findIndex((a) => a.slug === slug) ?? -1;
-      const i = setUp && slug === SET_UP_SLUG ? 0 : found < 0 ? -1 : found + (setUp ? 1 : 0);
+      const i = apps?.findIndex((a) => a.slug === slug) ?? -1;
       if (i >= 0) go(i);
     };
   });
@@ -339,7 +287,6 @@ export function Shelf({ apps, setUp = null, waiting, onOpen, onTemplates }: Shel
         contentContainerStyle={styles.row}
         testID="home-shelf-row"
       >
-        {setUp ? <SetUpCard setUp={setUp} /> : null}
         {apps ? (
           apps.map((app) => <PosterCard key={app.slug} app={app} waiting={waiting} onOpen={onOpen} />)
         ) : (
@@ -348,7 +295,7 @@ export function Shelf({ apps, setUp = null, waiting, onOpen, onTemplates }: Shel
         <TemplatesTile ink={ink} onPress={onTemplates} />
       </ScrollView>
       {/* One dot a poster and the tile's; with only the tile there is nothing to move between. */}
-      {posters > 0 && apps ? (
+      {apps?.length ? (
         <View style={styles.dots} accessibilityRole="tablist" accessibilityLabel="Apps" testID="home-shelf-dots">
           {names.map((name, i) => (
             <PressableScale
