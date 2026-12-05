@@ -10,6 +10,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { DockOrb, DockOverlay, DockProvider } from "@/features/capture/Dock";
 import { DockVeil } from "@/features/capture/Veil";
 import {
+  addedAt,
   EXAMPLE_PREFIX,
   isExampleId,
   namesExample,
@@ -195,6 +196,9 @@ describe("the example rows", () => {
     expect(dentist).toMatchObject({ template: "todo", table: "personal", row: { data: { time: "16:00" } } });
     // Each one just after the last, so they lead Recently added in the order they came.
     expect(dentist.row.createdAt! > lunch.row.createdAt!).toBe(true);
+    // A row added minutes into the tour says it was added then, not when the tour started.
+    expect(addedAt(3, 0, 600_000)).toBe(600_000);
+    expect(addedAt(3, 600_000, 600_000)).toBe(603_000);
   });
 
   test("Continue before both are said saves them all the same; beat 3 adds the 6 am row, its Edit fixes it to 6 pm", () => {

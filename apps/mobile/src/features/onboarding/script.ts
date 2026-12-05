@@ -93,17 +93,20 @@ export function namesExample(path: string, body?: unknown): boolean {
 export type ExampleRow = { template: ExampleTemplate; table: string; row: TableRow; said?: number };
 
 /**
- * Example row number `n` (1, 2, 3 …) with `data`: added `n` seconds after `startedAt` (ms), so each one leads Recently
- * added in the order it came, as the board's onbNow does.
+ * When example row number `n` (1, 2, 3 …) was added: now, and at least `n` seconds after the tour started (ms), so each
+ * one leads Recently added in the order it came, as the board's onbNow does.
  */
+export const addedAt = (n: number, startedAt: number, now: number): number => Math.max(now, startedAt + n * 1000);
+
+/** Example row number `n`, added `at` (ms), with the line's values for `today`. */
 export function exampleRow(
   n: number,
   line: { template: ExampleTemplate; table: string; data: (today: string) => Record<string, unknown> },
   today: string,
-  startedAt: number,
+  addedMs: number,
   said?: number,
 ): ExampleRow {
-  const at = new Date(startedAt + n * 1000).toISOString();
+  const at = new Date(addedMs).toISOString();
   const row = {
     id: `${EXAMPLE_PREFIX}${n}`,
     seq: 0,

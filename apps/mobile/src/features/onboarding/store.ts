@@ -9,6 +9,7 @@ import { useDockTargetStore } from "@/store/dock-target";
 import { washRows } from "@/store/recent-wash";
 
 import {
+  addedAt,
   exampleRow,
   isExampleId,
   nextLine,
@@ -50,7 +51,7 @@ function stopTyping() {
 function say(i: number) {
   const s = useTour.getState();
   const made = s.made + 1;
-  const row = exampleRow(made, TOUR_SAY[i], localToday(), s.startedAt, i);
+  const row = exampleRow(made, TOUR_SAY[i], localToday(), addedAt(made, s.startedAt, Date.now()), i);
   useTour.setState({ rows: [...s.rows, row], made });
   washRows([row.row.id]);
 }
@@ -71,7 +72,7 @@ export function nextBeat(): void {
     // Beat 3's row came out wrong (6 am): it leads Recently added, washed in as a new row is.
     const now = useTour.getState();
     const made = now.made + 1;
-    const row = exampleRow(made, TOUR_FIX, localToday(), now.startedAt);
+    const row = exampleRow(made, TOUR_FIX, localToday(), addedAt(made, now.startedAt, Date.now()));
     useTour.setState({ rows: [...now.rows, row], made });
     washRows([row.row.id]);
   }
