@@ -236,7 +236,7 @@ describe("templates", () => {
     ]);
   });
 
-  it("adopt refreshes the apps, Home and the lists", async () => {
+  it("adopt refreshes the apps and Home, and leaves the lists (no adoption count since round 93)", async () => {
     const { client, wrapper } = setup();
     client.setQueryData(qk.apps, { apps: [] });
     client.setQueryData(qk.homeNow, { day: "2026-12-02", entries: [], cards: [] });
@@ -249,7 +249,7 @@ describe("templates", () => {
     expect(call(0)).toMatchObject({ path: "/api/templates/gym/adopt", method: "POST" });
     expect(client.getQueryState(qk.apps)?.isInvalidated).toBe(true);
     expect(client.getQueryState(qk.homeNow)?.isInvalidated).toBe(true);
-    expect(client.getQueryState(qk.templateList())?.isInvalidated).toBe(true);
+    expect(client.getQueryState(qk.templateList())?.isInvalidated).toBe(false);
   });
 
   it("setup reads Home again while Home stays mounted under it, so the new app's poster has its card", async () => {
