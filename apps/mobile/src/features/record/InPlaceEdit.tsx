@@ -225,6 +225,7 @@ export function InPlaceEdit({
   const lateInk = useShelfInk().lateInk;
   const currency = useCurrency();
   const { add, when, target, values, set, setValues, setProblem, problem, check, save, busy, negative, signed } = form;
+  const { dayLimits } = form;
   const [panel, setPanel] = useState<Panel>(null);
   // The rule's words show once something has been changed (board svCheck on input); Done is off while one breaks. A row
   // that already broke one when it opened (a title past its length, a spend with no day or a later one) says why at
@@ -431,6 +432,7 @@ export function InPlaceEdit({
         <DatePopup
           value={values[panel.field] || null}
           today={today}
+          {...dayLimits(panel.field)}
           onPick={(day) => {
             change(panel.field, day);
             setPanel(null);

@@ -929,13 +929,16 @@ export function WhenField({
 
 /**
  * A date: a field showing it ("24 Nov 2026"), opening the month popup (ui/DatePopup.tsx, round 93: one Pick a day, as
- * the board's From, Until and a spend's date); `ongoing` adds the chip that clears it.
+ * the board's From, Until and a spend's date), its days outside `min` and `max` not to be picked; `ongoing` adds the
+ * chip that clears it.
  */
 export function DateField({
   label,
   value,
   around,
   onChange,
+  min,
+  max,
   ongoing = false,
   bad = false,
   testID,
@@ -944,6 +947,8 @@ export function DateField({
   value: Ymd | null;
   around: Ymd;
   onChange: (date: Ymd | null) => void;
+  min?: Ymd;
+  max?: Ymd;
   ongoing?: boolean;
   bad?: boolean;
   testID: string;
@@ -973,6 +978,8 @@ export function DateField({
         <DatePopup
           value={value}
           today={around}
+          min={min}
+          max={max}
           onPick={(day) => {
             setOpen(false);
             onChange(day);

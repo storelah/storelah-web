@@ -235,6 +235,29 @@ test("Edit spend's Category is its badge: its menu ticks Food, and the pick is w
   });
 });
 
+test("a spend's day picks only today or earlier, back to the first pay month's start (round 93, the board's popup)", async () => {
+  draw("e1");
+  fireEvent.press(screen.getByTestId("row-preview-edit"));
+  fireEvent.press(screen.getByTestId("row-date"));
+  const day = (d: string) => screen.getByTestId(`row-date-calendar-${d}`);
+  expect(screen.getByTestId("row-date-calendar-month")).toHaveTextContent("November 2026");
+  // Today's the last day it takes: tomorrow is greyed and does nothing, and › doesn't go past today's month.
+  expect(day("2026-11-15").props.accessibilityState).toMatchObject({ disabled: false });
+  expect(day("2026-11-16").props.accessibilityState).toMatchObject({ disabled: true });
+  fireEvent.press(day("2026-11-16"));
+  expect(screen.getByTestId("row-date-calendar")).toBeTruthy();
+  expect(screen.getByTestId("row-date-calendar-later").props.accessibilityState).toMatchObject({ disabled: true });
+  // Back to Aina's first pay month, from 25 June: nothing before it, and ‹ stops there.
+  for (let i = 0; i < 5; i++) fireEvent.press(screen.getByTestId("row-date-calendar-earlier"));
+  expect(screen.getByTestId("row-date-calendar-month")).toHaveTextContent("June 2026");
+  await waitFor(() => expect(day("2026-06-24").props.accessibilityState).toMatchObject({ disabled: true }));
+  expect(day("2026-06-25").props.accessibilityState).toMatchObject({ disabled: false });
+  expect(screen.getByTestId("row-date-calendar-earlier").props.accessibilityState).toMatchObject({ disabled: true });
+  fireEvent.press(day("2026-06-25"));
+  expect(screen.queryByTestId("row-date-calendar")).toBeNull();
+  expect(screen.getByLabelText("When, Thu 25 Jun")).toBeTruthy();
+});
+
 test("the add form filled with a whole spoken sentence keeps all of it, and Save says it runs past What's limit", async () => {
   draw("e1");
   const said = "Blood pressure 120 over 80 this morning";
