@@ -3,6 +3,13 @@
 import { WEEKDAYS } from "@storelah/shared/format";
 import { monthShort, yearOf, type Ymd } from "@storelah/shared/money/ymd";
 
+/**
+ * A stored time a clock can show, else none: "06:86", saved by older builds, reads as no time, so When offers one to
+ * pick (round 93). The 00–23:00–59 test is shared `clockTime`'s.
+ */
+export const realTime = (time: string | null): string | null =>
+  time && /^([01]?\d|2[0-3]):[0-5]\d$/.test(time) ? time : null;
+
 /** A wall-clock "HH:MM" as "8:00 pm". */
 export function whenTime(time: string): string {
   const [h, m] = time.split(":").map(Number);
@@ -19,7 +26,8 @@ export function whenDay(date: Ymd, today: Ymd): string {
 
 /** The When row's value: "No date", "Tue, 24 Nov" or "Tue, 24 Nov, 8:00 pm". A time with no day is today's. */
 export function whenWords(date: Ymd | null, time: string | null, today: Ymd): string {
-  if (!date && !time) return "No date";
+  const at = realTime(time);
+  if (!date && !at) return "No date";
   const day = whenDay(date ?? today, today);
-  return time ? `${day}, ${whenTime(time)}` : day;
+  return at ? `${day}, ${whenTime(at)}` : day;
 }

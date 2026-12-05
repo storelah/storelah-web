@@ -206,6 +206,19 @@ test("Due date's Today and Tomorrow pick the day; the time's remove keeps it; No
   expect(screen.queryByTestId("row-when-panel")).toBeNull();
 });
 
+test("a stored time no clock can show (06:86, from older builds) reads as none in place, with a time to add", async () => {
+  const rows = (row: object) => ({ pages: [{ rows: [row], nextCursor: null }], pageParams: [null] });
+  const odd = { ...callMum, id: "p4", data: { what: "Call Mum", date: "2026-11-15", time: "06:86", done: false } };
+  draw("personal", { kind: "row", id: "p4" }, (c) => c.setQueryData(qk.collectionRows("col-personal"), rows(odd)));
+  await edit();
+  expect(screen.getByLabelText("Due date, Sun, 15 Nov")).toBeTruthy();
+  expect(screen.queryByText(/6:86/)).toBeNull();
+  fireEvent.press(screen.getByTestId("row-when"));
+  expect(screen.queryByTestId("row-when-time-value")).toBeNull();
+  fireEvent.press(screen.getByTestId("row-when-time-add"));
+  expect(screen.getByLabelText("Due date, Sun, 15 Nov, 9:00 am")).toBeTruthy();
+});
+
 test("Notes is a few lines right after What, never needed, and saved when typed", async () => {
   const onClose = draw("personal", { kind: "add" });
   expect(screen.getByText("Notes")).toBeTruthy();

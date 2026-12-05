@@ -49,7 +49,7 @@ import { COLORS, FONTS, useLook, useTheme, useThemedStyles, type ThemeLook } fro
 
 import { amountText, DAY_CHOICES, DAY_LABELS, dayIndex, withCommas } from "./flow";
 import { ON_BRAND, useFlowText } from "./parts";
-import { whenDay, whenTime, whenWords } from "./when";
+import { realTime, whenDay, whenTime, whenWords } from "./when";
 import { Wheel } from "./Wheel";
 
 /** Whether a Drawer is drawn inside a DrawerShell that is already up. */
@@ -731,7 +731,7 @@ export const WHEN_PANEL = { row: 48, gap: 12, mark: 20, lineFrom: 32 };
  */
 export function WhenPanel({
   date,
-  time,
+  time: stored,
   around,
   onChange,
   onClose,
@@ -750,6 +750,8 @@ export function WhenPanel({
   const theme = useTheme();
   const themed = useThemedStyles(makeWhenThemed);
   const grey = theme.secondaryText;
+  // One no clock can show is none: Time offers Add, and a day picked goes without it.
+  const time = realTime(stored);
   const tomorrow = addDays(around, 1);
   const chosen = !date ? "none" : date === around ? "today" : date === tomorrow ? "tomorrow" : "day";
   const [calendar, setCalendar] = useState(false);
@@ -895,6 +897,8 @@ export function WhenField({
   const t = useTheme();
   const themed = useThemedStyles(makeThemed);
   const shown = whenWords(date, time, around);
+  // A time with no day is today's; one no clock can show is none, so it dates nothing.
+  const at = realTime(time);
   return (
     <View style={styles.field}>
       <FieldLabel label={label} />
@@ -915,8 +919,8 @@ export function WhenField({
       </Pressable>
       {open ? (
         <WhenPanel
-          date={date ?? (time ? around : null)}
-          time={time}
+          date={date ?? (at ? around : null)}
+          time={at}
           around={around}
           onChange={onChange}
           onClose={() => setOpen(false)}
