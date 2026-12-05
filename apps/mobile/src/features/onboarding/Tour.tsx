@@ -37,8 +37,11 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 
+import { CHANGED } from "@/features/capture/CaptureEndings";
+import { markChange } from "@/features/capture/change-wash";
 import { SHELF } from "@/features/home/layout";
 import { DOCK_HEIGHT, dockBottom } from "@/features/shell/FloatingTabBar";
+import { useUndo } from "@/features/shell/UndoRing";
 import { useApps } from "@/lib/api/queries/apps";
 import { qk } from "@/lib/api/queries/keys";
 import { useSession } from "@/lib/auth/session";
@@ -51,10 +54,10 @@ import { Text } from "@/ui/Text";
 import { FONTS, useShelfInk, useTheme } from "@/ui/tokens";
 import type { WindowRect } from "@/ui/Menu";
 
-import { nextLine, STEP, stepLabel, TOUR_STEPS, type ExampleTemplate } from "./script";
+import { nextLine, STEP, stepLabel, TOUR_FIX, TOUR_STEPS, type ExampleTemplate } from "./script";
 import { markTourSeen, sendTourSeen, tourUnsent, useTourDue } from "./seen";
 import { measureSpots } from "./spots";
-import { endTour, fixRowId, nextBeat, startTour, useTour } from "./store";
+import { endTour, fixRowId, nextBeat, startTour, undoFix, useTour } from "./store";
 
 /** The card and the cut-out (board `onb.css`). */
 export const TOUR = {
@@ -154,6 +157,24 @@ function TourLayer({ userId }: { userId: string }) {
   const rows = useTour((s) => s.rows);
   const focused = useHomeStore((s) => s.focused);
   const apps = useApps().data?.apps;
+
+  // Beat 3's fix is a change as a voice edit's is (CaptureEndings): its values washed in the preview, and "Changed" on
+  // the undo ring, whose Undo puts 6 am back. The ring goes with the tour.
+  useEffect(() => {
+    const off = useTour.subscribe((now, was) => {
+      const id = fixRowId(now.rows);
+      const after = now.rows.find((r) => r.row.id === id)?.row;
+      const before = was.rows.find((r) => r.row.id === id)?.row;
+      if (!id || !after || !before || after === before || after.data.time === before.data.time) return;
+      if (after.data.time !== TOUR_FIX.fixed.time) return;
+      markChange(id, before.data);
+      useUndo.getState().offerUndo(CHANGED, undoFix);
+    });
+    return () => {
+      off();
+      useUndo.getState().withdraw(undoFix);
+    };
+  }, []);
 
   // The tour ends: seen (here at once, then on the account), its rows and words gone, and Home in front again.
   const end = useCallback(

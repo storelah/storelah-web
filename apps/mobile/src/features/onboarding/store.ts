@@ -138,6 +138,18 @@ export function heard(send: boolean, recordId: string | null): void {
   if (line != null) say(line);
 }
 
+/** The ring's Undo of beat 3's fix: the row says 6 am again. */
+export function undoFix(): void {
+  const s = useTour.getState();
+  const id = fixRowId(s.rows);
+  if (!s.on || !id) return;
+  useTour.setState({
+    rows: s.rows.map((r) =>
+      r.row.id === id ? { ...r, row: { ...r.row, data: TOUR_FIX.data(String(r.row.data.date)) } } : r,
+    ),
+  });
+}
+
 /** The example row `id`, while the tour has it on Home; else undefined. */
 export const useExampleRow = (id: string) =>
   useTour((s) => (s.on ? s.rows.find((r) => r.row.id === id)?.row : undefined));

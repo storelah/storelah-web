@@ -30,6 +30,8 @@ import { useRecordRow } from "@/lib/api/queries/rows";
 import { useDockStore } from "@/store/dock";
 import { useDockTargetStore } from "@/store/dock-target";
 import { useHomeStore } from "@/store/home";
+import { useChangeWash } from "@/features/capture/change-wash";
+import { useUndo } from "@/features/shell/UndoRing";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 type Me = {
@@ -364,6 +366,27 @@ describe("the tour over Home", () => {
     expect(useHomeStore.getState().glide?.slug).toBe("expenses");
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(mockQueue.submit).not.toHaveBeenCalled();
+  });
+
+  test("beat 3's fix says Changed on the undo ring, whose Undo puts 6 am back; ending takes the ring away", async () => {
+    renderHost();
+    await act(async () => fireEvent.press(screen.getByTestId("tour-continue")));
+    await act(async () => fireEvent.press(screen.getByTestId("tour-continue")));
+    const id = fixRowId(useTour.getState().rows)!;
+    useDockTargetStore.setState({ changing: id });
+    act(() => listen());
+    act(() => heard(true, id));
+    const time = () => useTour.getState().rows.find((r) => r.row.id === id)?.row.data.time;
+    expect(time()).toBe("18:00");
+    expect(useUndo.getState().offer?.what).toBe("Changed");
+    expect(useChangeWash.getState().mark).toMatchObject({ recordId: id, before: { time: "06:00" } });
+    act(() => useUndo.getState().take());
+    expect(time()).toBe("06:00");
+    act(() => heard(true, id));
+    expect(useUndo.getState().offer).not.toBeNull();
+    await act(async () => fireEvent.press(screen.getByTestId("tour-skip")));
+    expect(useUndo.getState().offer).toBeNull();
+    expect(fetchSpy.mock.calls.map((c) => c[0])).toEqual([expect.stringMatching(/\/api\/me\/tour$/)]);
   });
 
   test("leaving the app ends it: its rows never outlive it", async () => {
