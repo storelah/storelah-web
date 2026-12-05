@@ -1,12 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react-native";
 import { useEffect, type ReactElement, type ReactNode } from "react";
 import { RefreshControl, Switch } from "react-native";
 import type { SharedValue } from "react-native-reanimated";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import AppScreen from "../../app/(tabs)/apps/[slug]";
-import { parseView } from "@/features/app/AppPage";
+import { parseView, SKELETON_HOLD_MS, usePageSkeleton } from "@/features/app/AppPage";
 import { qk } from "@/lib/api/queries/keys";
 import { useSession } from "@/lib/auth/session";
 import { HomeShownContext } from "@/features/shell/home-shown";
@@ -160,11 +160,13 @@ function Page() {
     </SafeAreaProvider>
   );
 }
-function show() {
+/** `seed`: what the cache already holds when the page opens (Home's apps list, an app opened before). */
+function show(seed?: (client: QueryClient) => void) {
   // gcTime Infinity on both: a finished mutation's garbage-collection timer would otherwise keep jest running.
   client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { gcTime: Infinity } },
   });
+  seed?.(client);
   return render(<Page />);
 }
 
@@ -475,6 +477,108 @@ describe("app page frame", () => {
     mockParams = { slug: "gym", view: "data" };
     rerender(<Page />);
     await screen.findByText("Bench");
+  });
+
+  describe("its skeleton (round 93, board v120 pgSk)", () => {
+    // A To-do: a template (the band, the big switch) with lists, so its Overview's shape is To-do's.
+    const todoApp = {
+      slug: "todo",
+      name: "To-do",
+      templateSlug: "todo",
+      config: { layout: { fixed: true, lists: ["sets"] } },
+    };
+    const todo = bundle(todoApp);
+    /** Home's apps list, which named the app before its page opened. */
+    const listed = (c: QueryClient) => c.setQueryData(qk.apps, { apps: [todo.app] });
+    const wait = (ms: number) => act(() => new Promise<void>((done) => setTimeout(done, ms)));
+    beforeEach(() => {
+      mockParams = { slug: "todo" };
+    });
+
+    it("opens on the page's own shape in bars, one busy Loading, under its real band and switch", async () => {
+      respond(200, todo);
+      show(listed);
+      const bars = screen.getByTestId("app-skeleton");
+      expect(bars).toHaveProp("accessibilityLabel", "Loading");
+      expect(bars).toHaveProp("accessibilityState", { busy: true });
+      expect(screen.queryByTestId("app-loading")).toBeNull();
+      // Real at once, from the list: the band's name and the Overview | Data switch.
+      expect(screen.getByTestId("app-bar-title")).toHaveTextContent("To-do");
+      expect(screen.getByTestId("app-view-switch")).toBeTruthy();
+      // The content takes the bars' place once its cards are here.
+      await screen.findByText("This week", {}, OVERVIEW_WAIT);
+      expect(screen.queryByTestId("app-skeleton")).toBeNull();
+    });
+
+    it("stays while the page slides in, past its data and its 300 ms", async () => {
+      respond(200, todo);
+      show(listed);
+      act(() => mockEmit("transitionStart", { closing: false }));
+      await waitFor(() => expect(client.getQueryData(qk.appData("todo", []))).toBeDefined(), OVERVIEW_WAIT);
+      await wait(SKELETON_HOLD_MS + 50);
+      expect(screen.getByTestId("app-skeleton")).toBeTruthy();
+      act(() => mockEmit("transitionEnd", { closing: false }));
+      await screen.findByText("This week", {}, OVERVIEW_WAIT);
+      expect(screen.queryByTestId("app-skeleton")).toBeNull();
+    });
+
+    it("never shows for a page whose data is cached: the content at once", () => {
+      respond(200, todo);
+      show((c) => {
+        listed(c);
+        c.setQueryData(qk.app("todo"), todo);
+        c.setQueryData(qk.appData("todo", []), OVERVIEW);
+      });
+      expect(screen.getByText("This week")).toBeTruthy();
+      expect(screen.queryByTestId("app-skeleton")).toBeNull();
+    });
+
+    it("has no shape for an app that is not a template's: the loading placeholder, as before", () => {
+      respond(200, bundle());
+      mockParams = { slug: "gym" };
+      show();
+      expect(screen.getByTestId("app-loading")).toBeTruthy();
+      expect(screen.queryByTestId("app-skeleton")).toBeNull();
+    });
+
+    describe("usePageSkeleton", () => {
+      beforeEach(() => jest.useFakeTimers());
+      afterEach(() => jest.useRealTimers());
+      const hook = (ready: boolean, moving: boolean) =>
+        renderHook((p: { ready: boolean; moving: boolean }) => usePageSkeleton(p.ready, p.moving), {
+          initialProps: { ready, moving },
+        });
+
+      it("holds the bars 300 ms past their first frame, then fades the content in once", () => {
+        const { result, rerender } = hook(false, false);
+        expect(result.current).toEqual({ on: true, fading: false });
+        act(() => jest.advanceTimersByTime(100));
+        rerender({ ready: true, moving: false });
+        act(() => jest.advanceTimersByTime(SKELETON_HOLD_MS - 110));
+        expect(result.current.on).toBe(true);
+        act(() => jest.advanceTimersByTime(20));
+        expect(result.current).toEqual({ on: false, fading: true });
+        act(() => jest.advanceTimersByTime(300));
+        expect(result.current).toEqual({ on: false, fading: false });
+      });
+
+      it("waits for the push to end, however long the data has been here", () => {
+        const { result, rerender } = hook(false, true);
+        rerender({ ready: true, moving: true });
+        act(() => jest.advanceTimersByTime(2000));
+        expect(result.current.on).toBe(true);
+        rerender({ ready: true, moving: false });
+        act(() => jest.advanceTimersByTime(0));
+        expect(result.current).toEqual({ on: false, fading: true });
+      });
+
+      it("a page ready on its first frame never shows it, nor fades", () => {
+        const { result, rerender } = hook(true, true);
+        expect(result.current).toEqual({ on: false, fading: false });
+        rerender({ ready: true, moving: false });
+        expect(result.current).toEqual({ on: false, fading: false });
+      });
+    });
   });
 
   it("says when the app is not there", async () => {
