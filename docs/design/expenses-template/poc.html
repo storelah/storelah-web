@@ -3603,6 +3603,55 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   </div>
   <aside class="panel" aria-label="Controls">
     <h1>Storelah templates</h1>
+    <!-- round 91: every flow of the app, each started where it begins -->
+    <div class="flows" role="group" aria-labelledby="flows-k">
+      <span class="k fl-h" id="flows-k">Flows to test</span>
+      <span class="k fl-g">Home</span>
+      <button type="button" class="fl" data-flow="home" aria-pressed="false"><b>Home</b><small>Tap a poster to open its app, or the reminders line</small></button>
+      <button type="button" class="fl" data-flow="h-search" aria-pressed="false"><b>Search Recently added</b><small>Tap the search in Recently added and type “rice”</small></button>
+      <button type="button" class="fl" data-flow="h-row" aria-pressed="false"><b>A row&#x27;s preview</b><small>Read it, open View info, then expand to edit</small></button>
+      <button type="button" class="fl" data-flow="h-exp" aria-pressed="false"><b>Expand a preview</b><small>Tap a row, then expand: it opens in its app, editing</small></button>
+      <button type="button" class="fl" data-flow="h-ptr" aria-pressed="false"><b>Pull to refresh</b><small>Drag the page down past the spinner, let go</small></button>
+      <button type="button" class="fl" data-flow="h-skel" aria-pressed="false"><b>Opening an app</b><small>Tap a poster, or swipe between app pages</small></button>
+      <button type="button" class="fl" data-flow="h-tpls" aria-pressed="false"><b>Templates</b><small>Tap Templates under the posters, open one</small></button>
+      <span class="k fl-g">Account</span>
+      <button type="button" class="fl" data-flow="acct" aria-pressed="false"><b>Settings</b><small>Open Connected AIs and Licences; Back goes Home</small></button>
+      <button type="button" class="fl" data-flow="look" aria-pressed="false"><b>Appearance</b><small>Tap Appearance, pick Dark, Light or System</small></button>
+      <button type="button" class="fl" data-flow="signin" aria-pressed="false"><b>Sign in</b><small>Continue, type any code, agree, land on Home</small></button>
+      <button type="button" class="fl" data-flow="delacct" aria-pressed="false"><b>Delete account</b><small>Type DELETE, tap Delete Account</small></button>
+      <span class="k fl-g">Capture</span>
+      <button type="button" class="fl" data-flow="rec" aria-pressed="false"><b>Tap to record</b><small>Tap the mic, say something, watch it land in its app</small></button>
+      <button type="button" class="fl" data-flow="hold" aria-pressed="false"><b>Hold to talk</b><small>Hold the mic, let go to send</small></button>
+      <button type="button" class="fl" data-flow="change" aria-pressed="false"><b>A change</b><small>Tap the mic; Chicken rice changes to 15</small></button>
+      <button type="button" class="fl" data-flow="none" aria-pressed="false"><b>Fits no app</b><small>Tap the mic, then pick where it goes</small></button>
+      <button type="button" class="fl" data-flow="voice" aria-pressed="false"><b>Edit by voice</b><small>Tap Edit (the mic), say the change</small></button>
+      <span class="k fl-g">Weekly limit</span>
+      <button type="button" class="fl" data-flow="q-hit" aria-pressed="false"><b>Mic at the limit</b><small>Tap the mic; the upgrade sheet opens</small></button>
+      <button type="button" class="fl" data-flow="q-else" aria-pressed="false"><b>Refused recording</b><small>Tap the mic and send; the limit card shows</small></button>
+      <span class="k fl-g">Notifications</span>
+      <button type="button" class="fl" data-flow="n-today" aria-pressed="false"><b>Today</b><small>Swipe a card left to Done, tap the ring to undo</small></button>
+      <button type="button" class="fl" data-flow="n-up" aria-pressed="false"><b>Coming up</b><small>Tap the calendar, pick a day</small></button>
+      <button type="button" class="fl" data-flow="n-pick" aria-pressed="false"><b>A picked day</b><small>Pick an empty day, scroll, then tap × under its date</small></button>
+      <button type="button" class="fl" data-flow="n-up-done" aria-pressed="false"><b>Done from Coming up</b><small>Swipe a to-do left to Done, tap the ring to undo</small></button>
+      <button type="button" class="fl" data-flow="n-stat" aria-pressed="false"><b>A card&#x27;s preview</b><small>Tap any card; it opens here, expand goes to its app</small></button>
+      <span class="k fl-g">Expenses</span>
+      <button type="button" class="fl" data-flow="e-tpl" aria-pressed="false"><b>Template page</b><small>Read it, then start it</small></button>
+      <button type="button" class="fl" data-flow="setup" aria-pressed="false"><b>Setup</b><small>Go through every step to the end</small></button>
+      <button type="button" class="fl" data-flow="overview" aria-pressed="false"><b>Overview</b><small>Change the pay month, open a breakdown, tap a day</small></button>
+      <button type="button" class="fl" data-flow="e-daily" aria-pressed="false"><b>Daily spending</b><small>Pick Full month, First days or New account below</small></button>
+      <button type="button" class="fl" data-flow="data" aria-pressed="false"><b>Data</b><small>Switch tabs, tap a row, Edit it</small></button>
+      <button type="button" class="fl" data-flow="e-set" aria-pressed="false"><b>Settings</b><small>Change payday, salary, commitments or savings</small></button>
+      <button type="button" class="fl" data-flow="e-day" aria-pressed="false"><b>A spend&#x27;s day</b><small>Tap its day, pick another, Done, then Undo</small></button>
+      <button type="button" class="fl" data-flow="e-del" aria-pressed="false"><b>Delete the app</b><small>Tap Delete app, then Delete</small></button>
+      <span class="k fl-g">To-do</span>
+      <button type="button" class="fl" data-flow="t-tpl" aria-pressed="false"><b>Template page</b><small>Read it, then start it</small></button>
+      <button type="button" class="fl" data-flow="td-app" aria-pressed="false"><b>Overview</b><small>Tick a to-do, then Undo; flip weeks and months</small></button>
+      <button type="button" class="fl" data-flow="td-data" aria-pressed="false"><b>Data</b><small>Switch Work and Personal, tap a row</small></button>
+      <button type="button" class="fl" data-flow="td-empty" aria-pressed="false"><b>Empty</b><small>Nothing yet; add the first with +</small></button>
+      <button type="button" class="fl" data-flow="t-view" aria-pressed="false"><b>A to-do&#x27;s preview</b><small>Tap Edit to say a change; expand to edit by hand</small></button>
+      <button type="button" class="fl" data-flow="t-day" aria-pressed="false"><b>Pick a day</b><small>Another day opens the month; pick one, Done, then Undo</small></button>
+      <button type="button" class="fl" data-flow="t-swipe" aria-pressed="false"><b>Close a drawer</b><small>Swipe the day&#x27;s drawer down from its top, or tap outside</small></button>
+    </div>
     <div class="jump">
       <span class="k">Home</span>
       <button type="button" data-jump="apps">Apps</button>
@@ -3643,6 +3692,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       <span class="k" id="qdemo-k">Entries this week</span>
       <button type="button" data-q="under" aria-pressed="true">Under 200</button>
       <button type="button" data-q="hit" aria-pressed="false">200 used</button>
+      <button type="button" data-q="else" aria-pressed="false">Used up elsewhere</button>
     </div>
     <!-- round 80, item 4: reseeds Expenses so Daily spending shows a full month, a new account's first days or its first day -->
     <div class="capdemo spdata" role="group" aria-labelledby="spdata-k">
@@ -3906,6 +3956,209 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
 #display .tdsum button { height: 26px; padding: 0 7px; border-radius: 8px; line-height: 26px; }
 #display .tdsum .pmst.spot { margin: -1px -5px; padding: 1px 5px; border-radius: 8px; }
 </style>
+<style>
+/* ROUND 91 (5 Dec; founder: "show the entire app flows into the artifact so i can test") */
+
+/* The panel's "Flows to test": first in the panel, grouped as the jumps are; each flow a button as the jumps' (.jump
+   button), its name over one grey line of what to try. */
+.flows { display: grid; gap: 6px; }
+.flows .fl-h { font-size: 13px; line-height: 18px; color: var(--ink); font-weight: 600; }
+.flows .fl-g { margin-top: 8px; }
+.flows .fl { display: grid; gap: 2px; text-align: left; border: 1px solid var(--line-strong); background: var(--bg); border-radius: 12px; padding: 8px 12px; color: var(--ink); cursor: pointer; }
+.flows .fl b { font-size: 14px; line-height: 20px; font-weight: 500; }
+.flows .fl small { font-size: 12px; line-height: 16px; color: var(--ink-3); }
+.flows .fl:hover { border-color: var(--brand-ink); }
+.flows .fl:hover b { color: var(--brand-ink); }
+.flows .fl[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+
+/* Account Settings and its pages: the Templates page's header (back, large title), then the board's list rows. */
+#display .acp { gap: 16px; padding-bottom: 40px; }
+#display .acp .list { padding: 0 16px; }
+#display .acp .ac-row { min-height: 52px; padding: 8px 0; box-sizing: border-box; }
+#display .acp .ac-row:last-child, #display .acp .ac-card { border-bottom: 0; }
+#display .acp .ac-t { display: grid; gap: 1px; min-width: 0; }
+#display .acp .ac-t small { font: 400 13px/18px var(--font); color: var(--ink-3); }
+#display .acp .ac-row .x { flex: none; }
+#display .acp .ac-row.del { color: var(--c-over-ink); }
+#display .ac-card { display: grid; gap: 8px; padding: 16px; border-radius: 20px; }
+#display .acp .list.ac-card, #display .au .list.ac-card { padding: 16px; }
+#display .ac-prof { display: flex; align-items: center; gap: 12px; }
+#display .ac-prof .ac-who { flex: 1; text-align: left; }
+#display .ac-av { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 32px; background: var(--surface-2); font: 600 22px/28px var(--font); color: var(--ink-2); }
+#display .ac-who { display: grid; gap: 2px; min-width: 0; }
+#display .ac-who b { font: 600 20px/26px var(--font); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#display .ac-who small { font: 400 13px/18px var(--font); color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#display .ac-h { margin: 0; font: 600 20px/26px var(--font); letter-spacing: -.2px; color: var(--ink); }
+#display .ac-wk { gap: 8px; }
+#display .ac-qh { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font: 400 16px/22px var(--font); color: var(--ink); }
+#display .ac-qn { font: 500 14px/20px var(--font); font-variant-numeric: tabular-nums; color: var(--ink-2); }
+#display .ac-qn.bad { color: var(--c-over-ink); }
+#display .ac-bar { height: 8px; border-radius: 999px; background: var(--line-strong); overflow: hidden; }
+#display .ac-bar i { display: block; height: 100%; border-radius: 999px; background: var(--brand); }
+#display .ac-bar.full i { background: var(--c-over); }
+#display .ac-q small { font: 400 13px/18px var(--font); color: var(--ink-3); }
+#display .ac-p { margin: 0; font: 400 16px/22px var(--font); color: var(--ink-2); }
+#display .ac-meta { margin: 0; font: 400 13px/18px var(--font); color: var(--ink-3); overflow-wrap: anywhere; }
+#display .ac-lic { display: grid; gap: 2px; }
+#display .ac-lic h2 { margin: 0; font: 600 17px/22px var(--font); color: var(--ink); }
+#display .ac-way b { font: 400 16px/22px var(--font); color: var(--ink); }
+#display .ac-way small { font: 400 13px/18px var(--font); color: var(--ink-2); }
+#display .ac-way small + b { margin-top: 8px; }
+#display .ac-link { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+#display .ac-url { flex: 1; min-width: 0; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font: 400 13px/18px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#display .ac-none { font: 400 16px/22px var(--font); color: var(--ink-3); }
+#display .ac-card:has(> .ac-who) { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+#display .ac-card:has(> .ac-who) .ac-who b { font: 400 16px/22px var(--font); }
+#display .ac-btn { height: 48px; margin-top: 4px; font-size: 17px; }
+#display .ac-2 { height: 40px; padding: 0 16px; border-radius: 999px; background: var(--surface-2); color: var(--ink); font: 500 15px/20px var(--font); }
+#display .ac-red { background: var(--c-over); color: #ffffff; }
+#display .ac-btn:disabled { opacity: .4; cursor: default; }
+#display .ac-lbl { font: 500 14px/20px var(--font); color: var(--ink); margin-bottom: -8px; }
+#display .ac-in { height: 48px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--bg); font: 400 17px/22px var(--font); color: var(--ink); box-sizing: border-box; width: 100%; }
+#display .ac-in::placeholder { color: var(--ink-3); }
+#display .ac-in:focus { outline: none; border-color: var(--brand-ink); }
+#display .al-btns.ac-one { grid-template-columns: 1fr; }
+
+/* Sign in, the invite code and consent (app/(auth)): no back, no dock or tabs. */
+#display .au { gap: 16px; padding-bottom: 32px; }
+#display .au .t-title { margin: 0; }
+#display .au-in { justify-content: space-between; padding-bottom: 40px; }
+#display .au-hero { flex: 1; display: grid; align-content: center; gap: 8px; }
+#display .au-acts { display: grid; gap: 8px; }
+#display .au-apple { height: 48px; border-radius: 14px; background: #000000; color: #ffffff; font: 500 17px/22px var(--font); gap: 8px; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) #display .au-apple { background: #ffffff; color: #000000; } }
+:root[data-theme="dark"] #display .au-apple { background: #ffffff; color: #000000; }
+#display .au-note { margin: 0; text-align: center; font: 400 13px/18px var(--font); color: var(--ink-3); }
+#display .au-wide { width: 100%; height: 48px; border-radius: 14px; font-size: 17px; }
+#display .au-ghost { height: 44px; border-radius: 14px; font: 500 17px/22px var(--font); color: var(--brand-ink); }
+#display .au-div { width: 100%; height: 1px; border: 0; margin: 4px 0; background: var(--line); }
+#display .au-list p { margin: 0; font: 400 16px/22px var(--font); color: var(--ink); }
+#display .au-list p b { font-weight: 600; }
+#display .au-ban { display: grid; gap: 2px; padding: 12px 14px; border-radius: 14px; background: var(--surface); font: 400 14px/20px var(--font); color: var(--ink-2); }
+#display .au-ban b { font-weight: 600; color: var(--ink); }
+#display .au-ban.bad b { color: var(--c-over-ink); }
+#display .au-ban[hidden] { display: none; }
+
+/* The refused recording: one short card in the capture card's shell, over the dock. "Weekly limit reached" 17 regular in
+   the card's ink, the brand Upgrade on the same line (JobCardStack.tsx QuotaCard: row, centred, 12 above). */
+#display .mic-job.cj-quota { display: flex; align-items: center; gap: 16px; padding: 12px 12px 12px 18px; border-radius: 24px; }
+#display .mic-job.cj-quota .cj-said { flex: 1; min-width: 0; font: 400 17px/22px var(--font); color: var(--ink); }
+#display .cjq-up { flex: none; height: 40px; padding: 0 18px; border-radius: 999px; background: var(--brand); color: var(--on-brand); font: 600 16px/20px var(--font); }
+</style>
+<style>
+/* ROUND 92 (5 Dec, founder's comment on a to-do's preview: "View info ... taking too much width and distraction. The
+   edit should be within that. Instead make a circular mic icon that also says <mic/> Edit"):
+   - the foot holds ONE action on the leading side: a round pill, the mic and "Edit" (a change by voice), 44 tall,
+     fully round, in the app's default grey (recording, it turns brand and reads "Send", as before);
+   - View info is quieter: 13/18 regular in the tertiary ink, its chevron 14;
+   - the manual edit lives inside View info, under the details: a small grey pill, the pencil and "Edit manually". */
+#display .sv81 .sv-foot { justify-content: flex-start; }
+#display .sv81 .sv-foot .sv-vmic { flex: 0 0 auto; height: 44px; padding: 0 18px 0 14px; border-radius: 22px; gap: 6px; }
+#display .sv81 .sv-more { font: 400 13px/18px var(--font); color: var(--ink-3); gap: 2px; }
+#display .sv81 .sv-more svg { width: 14px; height: 14px; }
+#display .sv81 .sv-extra .sv-man { justify-self: start; display: inline-flex; align-items: center; gap: 6px; height: 36px; margin-top: 6px; padding: 0 14px 0 12px; border-radius: 18px; background: var(--surface); color: var(--ink); font: 500 15px/20px var(--font); }
+#display .sv81 .sv-extra .sv-man svg { width: 16px; height: 16px; }
+#display .sv81 .sv-extra .sv-man:focus-visible, #display .sv81 .sv-foot .sv-vmic:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
+</style>
+<style>
+/* ROUND 93 (6 Dec, the founder's list) */
+
+/* 1. Notifications' title in the app pages' name type (.abar .aname: 700 28/34, -0.56), left, scrolling with the page;
+   the Pick a day button level with its middle. */
+#display .n-top .t-display { align-self: center; margin: 0; font: 700 28px/34px var(--font); letter-spacing: -.56px; }
+
+/* 4. A picked day on Coming up: the soft grey selected look (--surface, no shadow, no ring); the white tile is today's
+   only. Its flash on arrival keeps the same grey. */
+#view .n-tl2 .n-list.n61l .n-node.on:not(.now), #view .n-tl2 .n-list.n61l .n-grp.n-pick .n-node:not(.now) { background: var(--surface); box-shadow: none; }
+#view .n-tl2 .n-list.n61l .n-node.on:not(.now) .n-num, #view .n-tl2 .n-list.n61l .n-grp.n-pick .n-node:not(.now) .n-num { color: var(--ink); }
+#view .n-tl2 .n-list.n61l .n-node.on:not(.now) .n-mon, #view .n-tl2 .n-list.n61l .n-grp.n-pick .n-node:not(.now) .n-mon { color: var(--ink-3); }
+/* an empty picked day: one quiet line, level with its tile (the tile is 52 tall) */
+#view .n-tl2 .n61l .n-grp > .n-none.n-free-l { grid-column: 2; align-self: start; display: flex; align-items: center; min-height: 52px; margin: 0; font: 400 16px/22px var(--font); color: var(--ink-3); }
+/* the pick clears in one step: a small grey round x under the picked tile (Expenses' "Clear the day", .dcap-x) */
+#view .n-tl2 .n61l .n-grp:has(> .n-clr) { min-height: 92px; }
+#view .n-tl2 .n61l .n-clr { position: absolute; z-index: 1; left: 10px; top: 60px; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: var(--surface); color: var(--ink-2); cursor: pointer; }
+#view .n-tl2 .n61l .n-clr::after { content: ""; position: absolute; inset: -10px; }
+#view .n-tl2 .n61l .n-clr:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
+#view .n-tl2 .n-list.n61l > .n-grp:has(> .n-clr)::before { top: 92px; }
+
+/* 5. Pick a day: a centred popup in the alert's frame (radius 28, the scrim, the alert's motion), wide enough for the
+   month grid's 44 pt days. A month flipped inside it doesn't replay the entrance. */
+#display .alert.n-pop { width: 345px; padding: 14px 16px 16px; gap: 0; text-align: left; }
+#display .alert.n-pop.still { animation: none; }
+#display .alert.n-pop .n-cal { padding-bottom: 0; }
+/* dark: the popup is --surface (as the alert), so its round buttons take the next grey up to show */
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) #display .alert.n-pop :is(.x-btn, .wk-sw button:not([disabled])) { background: var(--surface-2); } }
+:root[data-theme="dark"] #display .alert.n-pop :is(.x-btn, .wk-sw button:not([disabled])) { background: var(--surface-2); }
+/* its month in the alert's title type (600 17/22), on one line beside the arrows and Close */
+#display .alert.n-pop .n-mh h2 { font: 600 17px/22px var(--font); letter-spacing: normal; white-space: nowrap; }
+
+/* 2. An app page opening: its own shape in skeleton bars for a beat, under the real title, buttons and switch. */
+#display .abody.pg-sk-on { position: relative; }
+#display .abody.pg-sk-on > :not(.pg-sk):not(.pg-seg) { visibility: hidden; }
+#display .pg-sk { position: absolute; z-index: 1; display: grid; align-content: start; gap: 0; pointer-events: none; }
+#display .pg-sk .sk { border-radius: 6px; }
+#display .pg-sk .r { display: flex; align-items: center; gap: 12px; }
+#display .pg-sk .hr { height: 1px; margin: 20px 0; background: var(--line); }
+#display .pg-sk .sk.c { flex: none; border-radius: 50%; }
+#display .pg-sk .sk.grow { flex: 1 1 auto; }
+#display .pg-sk .row { display: flex; align-items: center; gap: 16px; height: 52px; border-bottom: 1px solid var(--line); }
+#display .pg-sk .wk { display: grid; grid-template-columns: repeat(7, 1fr); justify-items: center; gap: 8px 0; margin-top: 14px; }
+#display .pg-sk .grid7 { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 14px; }
+#display .pg-sk .grid7 .sk { height: 46px; border-radius: 8px; }
+#display .pg-sk .ring { flex: none; width: 116px; height: 116px; border-radius: 50%; box-sizing: border-box; border: 22px solid var(--sk); }
+#display .pg-sk .leg { flex: 1 1 auto; display: grid; gap: 16px; }
+#display .pg-fade { animation: pgfade .2s ease-out; }
+@keyframes pgfade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #display .pg-fade { animation: none; } }
+
+/* 3. Pull to refresh (Home, Notifications, Templates, an app page's Overview and Data): UIRefreshControl's look, a small
+   activity spinner (eight spokes) in ink-3 centred above the content; its spokes come in as the page is pulled, it
+   turns while the page holds, then the page springs back. */
+#display .ptr { position: absolute; z-index: 6; left: 50%; top: 0; width: 22px; height: 22px; margin-left: -11px; color: var(--ink-3); pointer-events: none; opacity: 0; }
+#display .ptr svg { display: block; width: 22px; height: 22px; }
+#display .ptr rect { opacity: 0; }
+#display .ptr.spin svg { animation: ptrspin .8s steps(8) infinite; }
+@keyframes ptrspin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { #display .ptr.spin svg { animation: none; } }
+#display.ptr-drag, #display.ptr-drag * { user-select: none; -webkit-user-select: none; }
+#display.ptr-on .view { background: var(--bg); }
+
+/* 9. The preview's expand: the same grey round button as Close, beside it (Lucide maximize-2 at Close's size and
+   stroke). View info holds details only. */
+#display .sv81 .sv-tb { display: flex; align-items: center; gap: 12px; flex: none; }
+#display .sv81 .sv-exp { flex: none; }
+#display .sv81 .sv-exp:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
+
+/* 10. Low priority on a row reads as a quiet grey badge; High keeps the To-do colour. */
+#display .pri-b.low { color: var(--ink-2); }
+</style>
+<style>
+/* ROUND 93, second pass */
+
+/* Date marks in every month grid (founder, 1 Dec, over round 66's soft blue): today is its number in 600, underlined
+   2 pt; the picked day sits on the soft grey disc (--surface) with its number in ink; no blue or accent on a date.
+   Notifications' rail keeps today's white tile and the picked day's grey tile. */
+#display .n-cal .cal-grid .cd.cd.now .n, #display .n-cal .cal-grid:has(.cd.on) .cd.cd.now:not(.on) .n { background: none; box-shadow: none; color: var(--ink); font-weight: 600; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; text-decoration-skip-ink: none; }
+#display .n-cal .cal-grid .cd.cd.on .n, #display .n-cal .cal-grid .cd.cd.on.now .n { background: var(--surface); box-shadow: none; color: var(--ink); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) #display .alert.n-pop .n-cal .cal-grid .cd.cd.on .n { background: var(--surface-2); } }
+:root[data-theme="dark"] #display .alert.n-pop .n-cal .cal-grid .cd.cd.on .n { background: var(--surface-2); }
+#display :is(#cal-card, #td-cal-card) .cal-grid .cd.cd.cd.sel .n { z-index: 0; color: var(--ink); }
+#display :is(#cal-card, #td-cal-card) .cal-grid .cd.cd.cd.sel .n::before { content: ""; position: absolute; z-index: -1; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; background: var(--surface); box-shadow: none; }
+
+/* #6 the date popup over an open sheet or card: above the sheet's layer; its fields read as fields, not pickers */
+#display .dp-ov { z-index: 30; }
+#display input[data-dpick] { cursor: pointer; }
+#display input[data-dpick]::-webkit-calendar-picker-indicator { display: none; }
+</style>
+<style>
+/* round 93, pass 2: a swiped-open Notifications card keeps its place and width. The page's "Open" pill rule (.open,
+   grid-column 3, a pill's fill and height) also matched the open swipe row, so the row jumped to a third column and
+   its neighbours shrank (on Today since round 88; on Coming up now that to-dos swipe there too). */
+#view .n-tl2 .n61l .n-sw.open { grid-column: auto; justify-self: stretch; display: grid; align-items: stretch; gap: 0; height: auto; padding: 0; border-radius: 0; background: none; box-shadow: none; font: inherit; color: inherit; }
+#view .n-tl2 .n61l .n-sw.open:active { background: none; }
+/* while it slides, the card goes under its own left edge, as a list row does, instead of over the day beside it */
+#view .n-tl2 .n61l .n-sw:is(.drag, .open) { overflow: clip; border-radius: 16px; }
+</style>
 <script>
 (() => {
   "use strict";
@@ -4021,6 +4274,8 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     plusCircle: svg(22, `<circle cx="12" cy="12" r="9.25"/><path d="M12 8v8M8 12h8"/>`, 1.8),
     claude: (w = 16) => `<svg width="${w}" height="${w}" viewBox="0 0 24 24" aria-hidden="true"><g transform="translate(12 12)" fill="#D97757">${Array.from({ length: 12 }, (_, k) => `<rect x="-1.25" y="-11" width="2.5" height="8.5" rx="1.25" transform="rotate(${k * 30})"/>`).join("")}</g></svg>`,
     close: (c = 16) => svg(c, `<path d="M18 6 6 18M6 6l12 12"/>`, 2),
+    // round 93: a preview's expand, Lucide's "maximize-2" at Close's size and stroke
+    expand: svg(16, `<path d="M15 3h6v6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/><path d="M9 21H3v-6"/>`, 2),
     // round 81: Edit's pencil, Lucide's "pencil"
     pen: svg(18, `<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>`, 1.7),
     tick: svg(14, `<path d="M5 12.5 10 17 19 7"/>`, 2.6),
@@ -4141,7 +4396,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     ["personal", "Badminton with the gang", "low", -4, "20:00", true, -5, "12:30"],
     ["personal", "Pay the TNB bill", "high", -2, null, true, -6, "20:15"],
     ["personal", "Return the library books", "normal", -1, null, true, -3, "19:02"],
-    ["personal", "Buy groceries", "normal", 0, null, false, 0, "09:02"],
+    ["personal", "Buy groceries", "low", 0, null, false, 0, "09:02"],
     ["personal", "Call Mum", "normal", 0, "20:00", false, -1, "08:40"],
     ["personal", "Collect parcel at Pos Laju", "normal", 1, null, false, -1, "13:18"],
     ["personal", "Dentist", "normal", 4, "15:00", false, -2, "11:05"],
@@ -4173,9 +4428,9 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
       entries: SEED.map(([d, what, amount, cat, at], i) => ({ seq: i + 1, date: addDays(SEED_START, d), what, amount, cat, at, note: SPEND_NOTES[`${d}|${what}`] || "" })),
       pastDaily: pastDaily(),
       firstO: -4, firstMonth: false, calO: 0, calDay: null, cur: "MYR",
-      stack: ["template"], nav: "apps", tab: "overview", dtab: 0, sheet: null, draft: null,
+      stack: ["home"] /* round 91: the board opens on Home */, nav: "apps", tab: "overview", dtab: 0, sheet: null, draft: null,
       search: { open: false, q: "" },
-      homeApp: "apps", dfLoad: true, todayTiles: ["td-over", "td-due", "exp-spent"], upShow: {}, dfSnooze: new Set(), dfLast: null, wDone: new Set(), quotaHit: false /* round 88: the panel's Entries this week */, wHist: [], wOpen: false, wStory: 0, wSkip: [], wFront: null, tdM: tdFresh(), tdE: { ...tdFresh(), items: [], created: TODAY }, tdWho: "todo", todoDone: new Set(), salMonth: 4, claude: false, dayO: 0, dayPick: null, showIncome: true, calItem: null,
+      homeApp: "apps", dfLoad: true, todayTiles: ["td-over", "td-due", "exp-spent"], upShow: {}, dfSnooze: new Set(), dfLast: null, wDone: new Set(), quotaElse: false /* round 91 */, quotaHit: false /* round 88: the panel's Entries this week */, wHist: [], wOpen: false, wStory: 0, wSkip: [], wFront: null, tdM: tdFresh(), tdE: { ...tdFresh(), items: [], created: TODAY }, tdWho: "todo", todoDone: new Set(), salMonth: 4, claude: false, dayO: 0, dayPick: null, showIncome: true, calItem: null,
       // Apps deleted from their Settings (back with Undo, a reload or Start over); when Aina made Expenses; Notifications'
       // tab and the day picked in it.
       gone: new Set(), created: new Date(2026, 5, 25), nTab: "today", nDay: null,
@@ -4669,8 +4924,11 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     if (x.done) return "Done";
     if (!x.date) return "";
     if (day0(x.date) < day0(TODAY)) return "Overdue";
-    return dayFirst("Due", x.date, x.time ? clk(...x.time.split(":").map(Number)) : "");
+    return dueOn(x.date, x.time ? clk(...x.time.split(":").map(Number)) : "");
   }
+  // round 93 (#9): one due wording outside Notifications: "Due today", "Due tomorrow, 3 pm", "Due 3 Dec"; a day past
+  // reads as its date ("Due 13 Nov" on a done to-do), never "last Friday"; an open one past its day says "Overdue"
+  const dueOn = (d, t) => { const n = Math.round((day0(d) - day0(TODAY)) / DAY); return `Due ${n === 0 ? "today" : n === 1 ? "tomorrow" : `${d.getDate()} ${MON[d.getMonth()]}`}${t ? `, ${t}` : ""}`; };
   // a template with no poster of its own takes storelah's blue
   const POSTER0 = { bg: "#185aff", ink: "#ffffff", chip: "#000c3e", chipInk: "#ffffff", btn: "#000c3e", rings: ["#dbe6ff", "#a9c2ff", "#6f97ff", "#3b72ff"] };
   const TEMPLATES = [
@@ -4693,7 +4951,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
           out.push({ key: "exp-plan", rank: 1, title: `${CUR()}${Math.max(1, Math.round(over)).toLocaleString("en")} over plan so far`, when: "Plan", t: "Over plan so far", r: `${CUR()}${Math.max(1, Math.round(over)).toLocaleString("en")}`, view, open: () => showIn({ app: "expenses", spot: "plan" }) });
         }
         const bills = (calItems(0).get(isoOf(TODAY)) || []).filter((i) => i.type === "out");
-        out.push(...bills.map((i, k) => ({ key: `bill${k}`, rank: 2.5, name: i.what, title: `${i.what} ${CUR()}${rmShort(Math.abs(i.amount))}`, when: "Commitments · leaves today", t: `${i.what} leaves today`, r: `${CUR()}${rmShort(Math.abs(i.amount))}`, view: "View commitment", open: () => showIn({ app: "expenses", day: isoOf(TODAY), name: i.what }) })));
+        out.push(...bills.map((i, k) => ({ key: `bill${k}`, rank: 2.5, name: i.what, cseq: i.c ? i.c.seq : null, title: `${i.what} ${CUR()}${rmShort(Math.abs(i.amount))}`, when: "Commitments · leaves today", t: `${i.what} leaves today`, r: `${CUR()}${rmShort(Math.abs(i.amount))}`, view: "View commitment", open: () => showIn({ app: "expenses", day: isoOf(TODAY), name: i.what }) })));
         return out;
       },
       notes: (push) => { const T = isoOf(TODAY), end = addDays(TODAY, 14);
@@ -4735,8 +4993,8 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
         const short = (d) => `${d.getDate()} ${MONTH[d.getMonth()].slice(0, 3)}`;
         const it = (x, rank, when, late) => ({ key: `td${x.id}`, rank, id: x.id, tick: x.id, title: x.what, when, r: dueWord(x), late, view: "View to-do", open: () => showIn({ app: "todo", id: x.id }) });
         const today = of("today"), out = of("overdue").map((x) => it(x, 0, "Overdue", true));
-        if (today.length) out.push(...today.map((x) => it(x, 2, x.time ? `Due today, ${tdTime(x.time)}` : "Due today")));
-        else out.push(...of("tomorrow").map((x) => it(x, 3, x.time ? `Tomorrow, ${tdTime(x.time)}` : "Due tomorrow")));
+        if (today.length) out.push(...today.map((x) => it(x, 2, dueWord(x))));
+        else out.push(...of("tomorrow").map((x) => it(x, 3, dueWord(x))));
         return out;
       },
       notes: (push) => { const T = isoOf(TODAY), end = addDays(TODAY, 14);
@@ -5065,7 +5323,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   // bare: the week's list, which shows only what to do (founder, 16 Nov: no "Work · Task" under each); its tree shows
   // the lists and types as headings instead, and a day only where a set spans days.
   function tdRow(x, withList, listCap, dayCap, bare) {
-    const type = !bare && tdPri(x) === "high" ? "High priority" : "", dayW = dayCap && x.date ? (tdSame(x.date, TODAY) ? "Today" : tdSame(x.date, addDays(TODAY, 1)) ? "Tomorrow" : `${WD[x.date.getDay()]} ${x.date.getDate()} ${MON[x.date.getMonth()]}`) : "";
+    const type = !bare && tdPri(x) !== "normal" ? `${tdPriWord(x)} priority` : "", dayW = dayCap && x.date ? (tdSame(x.date, TODAY) ? "Today" : tdSame(x.date, addDays(TODAY, 1)) ? "Tomorrow" : `${WD[x.date.getDay()]} ${x.date.getDate()} ${MON[x.date.getMonth()]}`) : "";
     const cap = listCap && !bare ? `${TD_LISTS[x.list]}${type ? ` · ${type}` : ""}` : [dayW, type].filter(Boolean).join(" · ");
     const tags = `${withList ? `<i class="tag ${x.list}">${TD_LISTS[x.list]}</i>` : ""}${cap ? `<span class="cap">${cap}</span>` : ""}`;
     return `<div class="trow ${x.done ? "done" : ""}" role="button" tabindex="0" data-act="td-edit" data-id="${x.id}">
@@ -5078,7 +5336,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   // of row by row view"; "This separator doesnt feel seamless"): the small ring, the title on one line, the time on the
   // right. One list in time order, those with no time last, no headings between them. The day's sheet, the week's day
   // and the week's sets all use it.
-  const tdLine = (x) => `<div class="tl-row ${x.done ? "done" : ""}" role="button" tabindex="0" data-act="td-edit" data-id="${x.id}"><button type="button" class="w-tick ${x.done ? "on" : ""}" data-act="td-tick" data-id="${x.id}" aria-pressed="${x.done}" aria-label="${x.done ? "Mark not done" : "Mark done"}: ${esc(x.what)}"><i aria-hidden="true">${I.tick}</i></button><span class="tt">${esc(x.what)}</span>${tdPri(x) === "high" || x.time ? `<span class="tl-end">${tdPri(x) === "high" ? `<i class="pri-b">High</i>` : ""}${x.time ? `<span class="w-r">${tdTime(x.time)}</span>` : ""}</span>` : ""}</div>`;
+  const tdLine = (x) => `<div class="tl-row ${x.done ? "done" : ""}" role="button" tabindex="0" data-act="td-edit" data-id="${x.id}"><button type="button" class="w-tick ${x.done ? "on" : ""}" data-act="td-tick" data-id="${x.id}" aria-pressed="${x.done}" aria-label="${x.done ? "Mark not done" : "Mark done"}: ${esc(x.what)}"><i aria-hidden="true">${I.tick}</i></button><span class="tt">${esc(x.what)}</span>${tdPri(x) !== "normal" || x.time ? `<span class="tl-end">${tdPri(x) !== "normal" ? `<i class="pri-b ${tdPri(x)}">${tdPriWord(x)} priority</i>` : ""}${x.time ? `<span class="w-r">${tdTime(x.time)}</span>` : ""}</span>` : ""}</div>`;
   const tdLines = (xs) => `<div class="tl-list">${xs.slice().sort(tdByWhen).map(tdLine).join("")}</div>`;
   // Card 1: the week as a table, four a row, Monday first (today reads "Today"), each day with how many Work and
   // Personal to-dos are still to do, "Free", or a tick when all are done. Under it the day picked, today by default, folding
@@ -5169,7 +5427,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     xs.forEach((x) => { const g = days[days.length - 1]; if (g && tdSame(g.day, x.date)) g.xs.push(x); else days.push({ day: x.date, xs: [x] }); });
     const head = `<span class="dn"><b class="${s === "overdue" ? "over" : ""}">${TD_SETS[s]}</b><small>${left ? tdToDos(left) : "All done"}</small></span>${I.chevD}`;
     const oneDay = s === "today" || s === "tomorrow";
-    return `<div class="dhrow"><button type="button" class="dhead" data-act="td-set-fold" aria-expanded="${open}">${head}</button>${open && days.length ? tdSortBtn() : ""}</div>${open ? `<div class="dbody">${days.length ? S.td.group ? tdTree(xs, !oneDay) : days.map((g) => `${oneDay ? "" : `<div class="tsec">${word(g.day)}</div>`}${tdLines(g.xs)}`).join("") : esBox({ title: s === "overdue" ? "Nothing overdue" : s === "week" ? "Nothing more this week" : s === "upcoming" ? "Nothing coming up" : `Nothing due ${s}` })}</div>` : ""}`;
+    return `<div class="dhrow"><button type="button" class="dhead" data-act="td-set-fold" aria-expanded="${open}">${head}</button>${open && days.length ? tdSortBtn() : ""}</div>${open ? `<div class="dbody">${days.length ? S.td.group ? tdTree(xs, !oneDay) : days.map((g) => `${oneDay ? "" : `<div class="tsec">${word(g.day)}</div>`}${tdLines(g.xs)}`).join("") : esBox({ title: s === "overdue" ? "No overdue to-dos" : s === "week" ? "No more to-dos this week" : s === "upcoming" ? "No to-dos coming up" : `No to-dos ${s}` })}</div>` : ""}`;
   }
   // Above the week on To-do's page and Home: "You have 1 overdue item and 4 due today.", each count a button that shows
   // its set in the week's fold (on Home, on To-do's page). None today: tomorrow's; none tomorrow: the rest of this week's;
@@ -5193,7 +5451,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   // offers "Add a to-do" set to that date (writing.md: an empty state gives a next step and a button to take it).
   function tdFree(day, inSheet) {
     const n = Math.round((day0(day) - day0(TODAY)) / DAY), past = n < 0, none = !S.td.items.length;
-    const title = none ? "No to-dos yet" : n === 0 ? "You're free today" : n === 1 ? "You're free tomorrow" : past ? (inSheet ? "Nothing was due" : `Nothing was due on ${esDay(day)}`) : inSheet ? "You're free" : `Nothing on ${esDay(day)}`;
+    const title = none ? "Nothing to do yet" : "No to-dos"; // round 93: one pattern; the day is on show beside it
     return esBox({ title, act: past ? "" : `data-act="td-add-day" data-d="${isoOf(day)}"`, label: "Add a to-do" });
   }
   function tdWeekCard(preview) {
@@ -5266,7 +5524,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   const tdNow = () => tdAt(TODAY, CLOCK);
   // when a to-do was added: read-only, so relative (round 44)
   const tdAgo = (d) => relWhen(d);
-  const tdDue = (d) => `Due ${tdSame(d, TODAY) ? "today" : tdSame(d, addDays(TODAY, 1)) ? "tomorrow" : `${ord(d.getDate())} ${MON[d.getMonth()]}`}`;
+  const tdDue = (d) => day0(d) < day0(TODAY) ? "Overdue" : dueOn(d); // round 93: the one due wording
   function tdRecentRow(x) {
     const due = x.date ? tdDue(x.date) : "";
     return `<div class="trow rrow ${x.done ? "done" : ""}" role="button" tabindex="0" data-act="td-edit" data-id="${x.id}" aria-label="${esc([x.what, `added ${tdAgo(x.added)}`, due && `${due}${x.time ? ` at ${tdTime(x.time)}` : ""}`].filter(Boolean).join(", "))}">
@@ -5319,9 +5577,9 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     const xs = S.td.items.filter((x) => x.list === list && (!q || x.what.toLowerCase().includes(q))).sort((a, b) => (a.done - b.done) || tdByWhen(a, b));
     const cols = ["What", "Priority", "Due date", "Done"], widths = [200, 96, 176, 64];
     const when = (x) => (x.date ? `${x.date.getDate()} ${MON[x.date.getMonth()]}${x.time ? `, ${tdTime(x.time)}` : ""}` : "");
-    const cells = (x) => [x.what, tdPriWord(x), when(x)];
+    const cells = (x) => [x.what, tdPri(x) === "normal" ? "" : tdPriWord(x), when(x)]; // round 93: Normal, an empty cell
     return `<div class="utabs" role="tablist">${Object.entries(TD_LISTS).map(([k, v]) => `<button type="button" role="tab" data-act="td-dtab" data-l="${k}" aria-selected="${list === k}">${v}<span class="tcount">${S.td.items.filter((x) => x.list === k).length}</span></button>`).join("")}</div>
-      <div class="ltab" id="td-ltab"><div class="lwrap"><table class="ltable tdt" style="width:${widths.reduce((a, b) => a + b, 0)}px"><colgroup>${widths.map((w) => `<col style="width:${w}px">`).join("")}</colgroup><thead><tr>${cols.map((c, j) => `<th class="${j === 0 ? "pin" : ""}">${c}</th>`).join("")}</tr></thead><tbody>${dataSlice(dataRows = xs.map((x) => `<tr data-act="td-edit" data-id="${x.id}" tabindex="0">${cells(x).map((c, j) => `<td class="${j === 0 ? "pin" : ""}">${esc(c)}</td>`).join("")}<td class="dn">${x.done ? I.tick : ""}</td></tr>`), `td-${list}`, q)}</tbody></table>${xs.length ? "" : q ? esBox({ title: `No matches for “${esc(S.td.q.trim())}”`, act: 'data-act="es-tdq"', label: "Clear search", icon: false }) : esBox({ title: `No ${TD_LISTS[list]} to-dos yet`, act: 'data-act="td-add-day"', label: "Add a to-do" })}</div>${dataMoreHtml(`td-${list}`, q)}</div>`;
+      <div class="ltab" id="td-ltab"><div class="lwrap"><table class="ltable tdt" style="width:${widths.reduce((a, b) => a + b, 0)}px"><colgroup>${widths.map((w) => `<col style="width:${w}px">`).join("")}</colgroup><thead><tr>${cols.map((c, j) => `<th class="${j === 0 ? "pin" : ""}">${c}</th>`).join("")}</tr></thead><tbody>${dataSlice(dataRows = xs.map((x) => `<tr data-act="td-edit" data-id="${x.id}" tabindex="0">${cells(x).map((c, j) => `<td class="${j === 0 ? "pin" : ""}">${esc(c)}</td>`).join("")}<td class="dn">${x.done ? I.tick : ""}</td></tr>`), `td-${list}`, q)}</tbody></table>${xs.length ? "" : q ? esBox({ title: `No matches for “${esc(S.td.q.trim())}”`, act: 'data-act="es-tdq"', label: "Clear search", icon: false }) : esBox({ title: `Nothing in ${TD_LISTS[list]} yet`, act: 'data-act="td-add-day"', label: "Add a to-do" })}</div>${dataMoreHtml(`td-${list}`, q)}</div>`;
   }
   // To-do's settings, behind its gear, in the same grouped rows as Expenses' settings, each group under its title as
   // About is (round 38): Lists, its two lists by name (founder, 18 Nov: no counts), each opening Data on that list;
@@ -5355,19 +5613,22 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   // primary action), so the button tapped becomes Done where it was. `rows` are text lines, `badges` [words, late].
   const svBadge = (o) => { const t = tplOf(o.app); return t ? appBadge(t) : `<span class="rr-b">${esc(o.appName)}</span>`; };
   const SV_MIC = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8.25" y="2.25" width="7.5" height="13.5" rx="3.75"/><path d="M5.25 12a6.75 6.75 0 0 0 13.5 0M12 18.75v3"/></svg>`;
-  const svMore = (more, open) => (more.length ? `<button type="button" class="sv-more" data-act="sv-more" aria-expanded="${open}">${open ? "Hide info" : "View info"}${I.chevD}</button><div class="sv-extra" ${open ? "" : "hidden"}>${more.map(([k, v]) => `<p>${k}: ${esc(v)}</p>`).join("")}</div>` : "");
+  // Round 92 (founder: "manual edit button within view info content collapsed"): View info also holds the manual edit.
+  const svMore = (more, open, edit = "") => (more.length || edit ? `<button type="button" class="sv-more" data-act="sv-more" aria-expanded="${open}">${open ? "Hide info" : "View info"}${I.chevD}</button><div class="sv-extra" ${open ? "" : "hidden"}>${more.map(([k, v]) => `<p>${k}: ${esc(v)}</p>`).join("")}${edit}</div>` : "");
   function viewSheet(o) {
     const open = !!(S.sheet && S.sheet.more), lines = (o.rows || []).filter(Boolean), badges = (o.badges || []).filter((b) => b && b[0]);
-    const mic = o.voice ? `<button type="button" class="sv-b sv-vmic" data-act="sv-voice" data-id="${o.voice}" aria-label="Edit by voice">${SV_MIC}<span class="stopsq" aria-hidden="true"></span><span class="sv-bl">Edit by voice</span></button>` : "";
-    const edit = o.edit && o.edit.trim() !== "hidden" ? `<button type="button" class="sv-b sv-edit" ${o.edit}>${I.pen}<span class="sv-bl">Edit</span></button>` : "";
+    const mic = o.voice ? `<button type="button" class="sv-b sv-vmic" data-act="sv-voice" data-id="${o.voice}" aria-label="Edit by voice">${SV_MIC}<span class="stopsq" aria-hidden="true"></span><span class="sv-bl">Edit</span></button>` : "";
+    // Round 93 (founder: "expand ... opens that item where it lives, with its manual editor"): beside Close, the same
+    // grey round button; View info is details only.
+    const exp = o.expand ? `<button type="button" class="x-btn sv-exp" data-act="sv-expand" ${o.expand}>${I.expand}</button>` : "";
     return `<div class="scrim" data-act="close"></div>
       <div class="sheet-up read sv sv-card sv81 ${o.theme || ""}" role="dialog" aria-modal="true" aria-label="${o.label}">
-        <div class="sv-top">${svBadge(o)}<button type="button" class="x-btn sv-x" data-act="close" aria-label="Close">${I.close(16)}</button></div>
+        <div class="sv-top">${svBadge(o)}<span class="sv-tb">${exp}<button type="button" class="x-btn sv-x" data-act="close" aria-label="Close">${I.close(16)}</button></span></div>
         <div class="sv-head">${o.tick || ""}<span class="t-title ${o.done ? "done" : ""}">${esc(o.title)}</span>${o.amount ? `<span class="ev-amt">${o.amount}</span>` : ""}</div>
         ${lines.map((t) => `<p class="sv-note">${esc(t)}</p>`).join("")}
         ${badges.length ? `<div class="sv-badges">${badges.map(([t, late, cls]) => `<span class="tbadge ${late ? "late" : ""} ${cls || ""}">${esc(t)}</span>`).join("")}</div>` : ""}
         ${svMore(o.more || [], open)}
-        ${mic || edit ? `<div class="sv-foot">${mic}${edit}</div>` : ""}
+        ${mic ? `<div class="sv-foot">${mic}</div>` : ""}
       </div>`;
   }
   // round 76: changing an item by voice, from its preview's mic (or the dock's "A change"). The dock mic's own flow:
@@ -5381,7 +5642,7 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
   // the words a preview shows that a change can move: the badges and the amount
   const VOICE_SEL = ".sv-badges .tbadge, .sv-head .ev-amt";
   const voiceTexts = (html) => { const t = document.createElement("template"); t.innerHTML = html; return [...t.content.querySelectorAll(VOICE_SEL)].map((b) => b.textContent); };
-  const voiceMic = (on) => display.querySelectorAll(".sv-vmic").forEach((b) => { b.classList.toggle("rec", on); b.setAttribute("aria-label", on ? "Stop and send" : "Edit by voice"); const l = b.querySelector(".sv-bl"); if (l) l.textContent = on ? "Send" : "Edit by voice"; });
+  const voiceMic = (on) => display.querySelectorAll(".sv-vmic").forEach((b) => { b.classList.toggle("rec", on); b.setAttribute("aria-label", on ? "Stop and send" : "Edit by voice"); const l = b.querySelector(".sv-bl"); if (l) l.textContent = on ? "Send" : "Edit"; });
   function svVoice(key) {
     if (MIC.phase === "rec") return micStop();
     if (MIC.phase !== "idle" || !voiceOf(key)) return;
@@ -5426,13 +5687,15 @@ table.ltable { table-layout: fixed; border-collapse: separate; border-spacing: 0
     const x = S.td.items.find((y) => y.id === sh.seq);
     if (!x) return "";
     const late = !x.done && x.date && isoOf(x.date) < isoOf(TODAY);
-    const day = x.date ? tdDayWord(x.date) : "", due = !x.date ? "" : late ? `Overdue since ${x.date.getDate()} ${MON[x.date.getMonth()]}` : `Due ${/^To/.test(day) ? day.toLowerCase() : day}${x.time ? `, ${tdTime(x.time)}` : ""}`;
+    const day = x.date ? tdDayWord(x.date) : "", due = !x.date ? "" : late ? "Overdue" : dueOn(x.date, x.time ? clk(...x.time.split(":").map(Number)) : ""); // round 93: one due wording
     return viewSheet({
       theme: "td-theme", app: "todo", appName: "To-do", label: `To-do: ${esc(x.what)}`, title: x.what, done: x.done,
       tick: `<button type="button" class="tick" data-act="td-view-tick" data-id="${x.id}" aria-pressed="${x.done}" aria-label="${x.done ? "Mark not done" : "Mark done"}">${I.tick}</button>`,
       edit: `data-act="td-edit-open" data-id="${x.id}"`,
+      expand: `data-k="td" data-id="${x.id}" aria-label="Open in To-do"`,
       rows: [x.notes],
-      badges: [[due, late], [TD_LISTS[x.list]], [`${tdPriWord(x)} priority`, false, `pri-${tdPri(x)}`]],
+      // round 93: Normal shows nothing; Low and High say so
+      badges: [[due, late], [TD_LISTS[x.list]], [tdPri(x) === "normal" ? "" : `${tdPriWord(x)} priority`, false, `pri-${tdPri(x)}`]],
       // round 76: the mic beside Edit changes it by voice
       voice: `td:${x.id}`,
       more: [["Added", tdAgo(x.added)], ["Last edited", tdAgo(x.edited || x.added)]],
@@ -5494,7 +5757,7 @@ ${tdWhenPanel(x)}</div>`;
   const tdWhenPanel = (x) => `<div class="when-panel wp58" id="td-when-panel" hidden>
             <button type="button" class="wp-row" data-act="td-when-today" data-wp="today" aria-pressed="false">${WP_I.today}<span class="wp-l">Today</span><span class="wp-v">${WD[TODAY.getDay()]}</span><span class="wp-ok">${I.tick}</span></button>
             <button type="button" class="wp-row" data-act="td-when-tomorrow" data-wp="tomorrow" aria-pressed="false">${WP_I.tom}<span class="wp-l">Tomorrow</span><span class="wp-v">${WD[addDays(TODAY, 1).getDay()]}</span><span class="wp-ok">${I.tick}</span></button>
-            <label class="wp-row wp-in" data-wp="day">${WP_I.day}<span class="wp-l">Another day</span><span class="wp-v" id="wp-day-v"></span><span class="wp-ok">${I.tick}</span><span class="wp-go">${WP_I.go}</span><input id="td-date" type="date" value="${x && x.date ? isoOf(x.date) : ""}" aria-label="Another day"></label>
+            <label class="wp-row wp-in" data-wp="day">${WP_I.day}<span class="wp-l">Another day</span><span class="wp-v" id="wp-day-v"></span><span class="wp-ok">${I.tick}</span><span class="wp-go">${WP_I.go}</span><input id="td-date" type="date" readonly data-dpick value="${x && x.date ? isoOf(x.date) : ""}" aria-label="Another day"></label>
             <div class="wp-row wp-time" id="td-time-line">${WP_I.time}<span class="wp-l">Time</span><label class="wp-in wp-tv" id="wp-tv"><span class="wp-v" id="wp-time-v"></span><input id="td-time" type="time" value="${x && x.time ? x.time : ""}" aria-label="Time"></label><button type="button" class="wp-x" id="wp-time-x" data-act="td-when-notime" aria-label="Remove the time">${WP_I.x}</button><button type="button" class="wp-add" id="wp-time-add" data-act="td-when-time">Add</button></div>
             <button type="button" class="wp-row" data-act="td-when-clear" data-wp="none" aria-pressed="false">${WP_I.none}<span class="wp-l">No date</span><span class="wp-ok">${I.tick}</span></button>
           </div>`;
@@ -5505,7 +5768,8 @@ ${tdWhenPanel(x)}</div>`;
     const time = $("td-time").value || null;
     if (time && !date) date = TODAY;
     const id = S.sheet.seq, dr = S.td.draft, fields = { list: dr.list, what, pri: dr.pri || "normal", date, time, notes: ($("td-notes")?.value || "").trim() };
-    if (id) Object.assign(S.td.items.find((y) => y.id === id), fields);
+    const was = id ? S.td.items.find((y) => y.id === id) : null, old = was ? { list: was.list, what: was.what, pri: was.pri, date: was.date, time: was.time, notes: was.notes } : null;
+    if (id) Object.assign(was, fields);
     else S.td.items.push({ id: S.td.items.reduce((m, y) => Math.max(m, y.id), 0) + 1, done: false, added: tdAt(TODAY, CLOCK), ...fields });
     // added in Settings after Data's +: back to Data, on the list it went to, the new row marked (review 1)
     if (!id && S.td.hubFrom && S.td.tab === "settings" && S.stack[S.stack.length - 1] === "todo") {
@@ -5518,7 +5782,7 @@ ${tdWhenPanel(x)}</div>`;
     // Edited from its preview: back to the preview, showing the change.
     S.sheet = id && S.sheet.from === "view" ? { type: "td-view", seq: id, more: S.sheet.more } : null;
     render();
-    toast(id ? "Saved" : `Saved to ${TD_LISTS[dr.list]}`);
+    if (id) edUndoSet(was, old); else toast(`Saved to ${TD_LISTS[dr.list]}`); // round 93: a hand edit, "Changed" with Undo
   }
   // The week's pager: its arrows step a week and the page eases to fit a day opened. It takes no swipe, so a swipe on it
   // moves Home to the next app.
@@ -5719,6 +5983,7 @@ ${tdWhenPanel(x)}</div>`;
       x.done = !x.done; td.undo = x.done ? x.id : null;
       render();
       overlay.innerHTML = tdView(S.sheet);
+      if (x.done) undoRing("Done", "tdv-undo"); else undoGone(); // round 93: a tick in the preview is undoable too
       if (x.done) play(overlay.querySelector(".sv-head .tick"), [{ transform: "scale(.7)" }, { transform: "scale(1.15)" }, { transform: "none" }], { duration: 260, easing: "ease-out" });
     }
     else if (act === "td-group") { td.group = !td.group; tdWeekPaint(); }
@@ -5830,7 +6095,7 @@ ${tdWhenPanel(x)}</div>`;
       const r = all.find((y) => y.key != null && y.key === x.key);
       if (r) return r;
       const amt = (x.r || "").startsWith(CUR()) ? x.r : "";
-      return { app: x.app, key: x.key, day: TODAY, iso: T, at: "08:00", sent: "", title: x.t || x.title, value: x.late ? x.r || amt : amt, amt, late: !!x.late, status: !x.late && (x.rank ?? 2) <= 1, line: "", open: { fn: x.open } };
+      return { app: x.app, key: x.key, day: TODAY, iso: T, at: "08:00", sent: "", title: x.t || x.title, value: x.late ? x.r || amt : amt, amt, late: !!x.late, status: !x.late && (x.rank ?? 2) <= 1, line: "", open: x.cseq ? { sheet: { type: "n-commit", seq: x.cseq } } : { sheet: { type: "n-stat", seq: x.key } } };
     });
   }
 
@@ -6087,7 +6352,7 @@ ${tdWhenPanel(x)}</div>`;
         // and it shows done after. Nothing else"): a Today card swipes left to one Done; Done clears it as Home's feed
         // does (a to-do is ticked off too) and raises the undo ring.
         const card = `<button type="button" class="nrow n61" data-nday="${gi}" data-act="n-open" data-i="${i}" aria-label="${esc(`${HOME_NAME[r.app]}, ${said}`)}"><span class="rr-1">${tplOf(r.app) ? appBadge(tplOf(r.app)) : `<span class="rr-b">${HOME_NAME[r.app]}</span>`}${v ? `<span class="rr-v${r.late ? " late" : ""}">${esc(v)}</span>` : ""}</span><span class="rr-t">${esc(r.title)}</span>${r.line && !amt ? `<span class="rr-2 n-x">${esc(r.line)}</span>` : ""}</button>`;
-        return tab === "today" && r.key != null ? `<div class="n-sw" data-key="${esc(r.key)}"><button type="button" class="n-done" data-act="n-done" data-key="${esc(r.key)}" tabindex="-1">Done</button>${card}</div>` : card;
+        return r.key != null && (tab === "today" || r.app === "todo") ? `<div class="n-sw" data-key="${esc(r.key)}"><button type="button" class="n-done" data-act="n-done" data-key="${esc(r.key)}" tabindex="-1">Done</button>${card}</div>` : card;
       };
       const head = (iso) => { const d = dateOfIso(iso), diff = Math.round((d - TODAY) / DAY); return diff === -1 ? "Yesterday" : diff === 1 ? "Tomorrow" : `${WD[d.getDay()]} ${d.getDate()} ${MON[d.getMonth()]}`; };
       const stop = (g) => `<section class="n-day" data-nday="${g.iso}" aria-label="${head(g.iso)}"><h2 class="n-dh">${head(g.iso)}</h2>${g.rows.length ? `<div class="n-list">${g.rows.map(row).join("")}</div>` : `<p class="n-none">Nothing on this day</p>`}</section>`;
@@ -6111,8 +6376,11 @@ ${tdWhenPanel(x)}</div>`;
           // pass 3 (S1): over the circle the weekday ("TUE"); pass 5: the month moves to its own row (below)
           const lab = WD[d.getDay()];
           const node = `<span class="n-node${now ? " now" : ""}${on ? " on" : ""}" aria-hidden="true"><span class="n-mon">${lab}</span><span class="n-num">${d.getDate()}</span></span>`;
-          const body = g.rows.length ? `<div class="n-cards">${g.rows.map((r) => row(r, g.iso)).join("")}</div>` : esBox({ title: `Nothing on ${esDay(d)}`, act: S.gone.has("todo") ? "" : `data-act="td-add-day" data-d="${g.iso}"`, label: "Add a to-do", cls: "es-n" });
-          return `<div class="n-grp${now ? " now" : ""}${g.rows.length ? "" : " n-free"}" role="group" aria-label="${esc(g.rows.length ? name : `Nothing on ${name}`)}" data-nday="${g.iso}">${node}${body}</div>`;
+          // round 93 (founder: an empty picked day was "squeezed and mis-centred"): one quiet line level with its tile, no
+          // art, no date (the tile shows it); under the picked tile a small x clears the pick
+          const body = g.rows.length ? `<div class="n-cards">${g.rows.map((r) => row(r, g.iso)).join("")}</div>` : `<p class="n-none n-free-l">No reminders</p>`;
+          const clr = on ? `<button type="button" class="n-clr" data-act="n-clear" aria-label="Clear the day">${I.close(14)}</button>` : "";
+          return `<div class="n-grp${now ? " now" : ""}${g.rows.length ? "" : " n-free"}" role="group" aria-label="${esc(g.rows.length ? name : `${name}, no reminders`)}" data-nday="${g.iso}">${node}${clr}${body}</div>`;
         };
         // pass 5 (reviewer: "DEC · TUE" broke the gutter): where the month changes from the date before (for the first date,
         // from today's month), a month row: "December", or "January 2027" in another year
@@ -6121,7 +6389,7 @@ ${tdWhenPanel(x)}</div>`;
       };
       const groups = tab === "today"
         ? (mine.length ? `<section class="n-day" aria-label="Today">${tline(mine.slice().sort(latest))}</section>` : esBox({ title: "No reminders today" }))
-        : mine.length || (S.nDay && S.nDay > T) ? `<section class="n-day" aria-label="Coming up">${tline(mine.slice().sort(soonest))}</section>` : esBox({ title: "Nothing coming up", act: S.gone.has("todo") ? "" : 'data-act="td-add-day"', label: "Add a to-do" });
+        : mine.length || (S.nDay && S.nDay > T) ? `<section class="n-day" aria-label="Coming up">${tline(mine.slice().sort(soonest))}</section>` : esBox({ title: "No reminders coming up" });
       return `<div class="scr notif">${notifTex()}
         <div class="n-top"><h1 class="t-display">Notifications</h1><button type="button" class="glassbtn" data-act="n-cal" aria-label="Pick a day">${I.cal}</button></div>
         <div class="n-seg"><div class="seg2" role="tablist" aria-label="Notifications">${[["today", "Today"], ["up", "Coming up"]].map(([k, l]) => `<button type="button" role="tab" data-act="n-tab" data-tab="${k}" aria-selected="${tab === k}">${l}</button>`).join("")}</div></div>
@@ -6154,7 +6422,7 @@ ${tdWhenPanel(x)}</div>`;
     $("f-day-wrap").classList.remove("bad");
   }
   // A field for an end date: empty means it carries on.
-  const endsField = (id, until) => `<div class="field"><span class="lbl-sm">Until</span><input id="${id}" type="date" value="${until ? isoOf(until) : ""}"><div class="chips" role="group" aria-label="Until"><button type="button" data-act="until-clear" data-for="${id}" aria-pressed="${!until}">Ongoing</button></div></div>`;
+  const endsField = (id, until) => `<div class="field"><span class="lbl-sm">Until</span><input id="${id}" type="date" readonly data-dpick value="${until ? isoOf(until) : ""}"><div class="chips" role="group" aria-label="Until"><button type="button" data-act="until-clear" data-for="${id}" aria-pressed="${!until}">Ongoing</button></div></div>`;
   // What lands and leaves in a pay month, by date: the rows in Money in, what is still to land, and the commitments.
   function calItems(o) {
     const a = payStart(o), b = payEnd(o), map = new Map();
@@ -6236,10 +6504,10 @@ ${tdWhenPanel(x)}</div>`;
     const its = (map.get(key) || []).map((it, k) => [it, k]), outs = its.filter(([it]) => it.type === "out");
     const ins = its.filter(([it]) => it.type !== "out");
     const items = (ins.length ? moneyCard(ins, day) : "") + (outs.length ? commitCard(outs, day) : "");
-    if (!canSpend(day)) return items || esBox({ title: "Nothing due" });
+    if (!canSpend(day)) return items || esBox({ title: "No commitments" });
     const v = spentOn(day);
     // round 75 (v97): a day with nothing on it at all is the empty state; today's adds a spend
-    if (!items && !(v > 0)) return sameDay(day, TODAY) ? esBox({ title: "Nothing spent yet", act: 'data-act="es-spend"', label: "Add a spend" }) : esBox({ title: "Nothing spent" });
+    if (!items && !(v > 0)) return sameDay(day, TODAY) ? esBox({ title: "Nothing spent yet", act: 'data-act="es-spend"', label: "Add a spend" }) : esBox({ title: "No spending" });
     return `${items}${v > 0
       ? spentCard(day, v)
       : `<div class="r quiet"><span>${sameDay(day, TODAY) ? "Nothing spent yet" : "Nothing spent"}</span></div>`}`;
@@ -6334,7 +6602,7 @@ ${tdWhenPanel(x)}</div>`;
       const n = current(), pace = n.pool - n.plan * (n.L - todayI()), over = n.hist - pace;
       status = Math.round(n.limit) >= Math.round(n.plan) ? `<span class="pmst good">You're on track</span>` : `<span class="pmst warn">${CUR()}${Math.max(1, Math.round(over)).toLocaleString("en")} over plan so far</span>`;
     }
-    return `<p class="tdsum"><span>${o === 0 ? "This pay month" : `${MONTH[b.getMonth()]}'s pay month`}</span>${dates}<span>${o === 0 ? "you've spent" : "you spent"}</span>${end(amount)}${status}</p>`;
+    return `<p class="tdsum"><span>${o === 0 ? `This ${MON[b.getMonth()]} pay month` : `${MONTH[b.getMonth()]}'s pay month`}</span>${dates}<span>${o === 0 ? "you've spent" : "you spent"}</span>${end(amount)}${status}</p>`;
   }
   function pmHead() {
     return `<section class="pm" id="pm-head" aria-label="Pay month">${pmSum(S.calO)}</section>`;
@@ -6636,7 +6904,7 @@ ${tdWhenPanel(x)}</div>`;
       return sheetFrame(x ? "Edit additional income" : "Additional income", `
         <div class="field"><span class="lbl-sm">What</span><input id="f-what" maxlength="32" placeholder="Bonus" autocomplete="off" value="${x ? esc(x.what) : ""}"></div>
         <div class="field"><span class="lbl-sm">${x && x.amount < 0 ? "Taken off" : "Amount"}</span><label class="money-field small" id="f-amt-wrap"><span class="cur-sym">${curOf().sym}</span><input id="f-amt" data-money="int" inputmode="numeric" autocomplete="off" aria-label="Amount in ${curOf().unit}" value="${x ? rm(Math.abs(x.amount)) : ""}"></label></div>
-        <div class="field"><span class="lbl-sm">Date</span><input id="f-date" type="date" ${S.firstO === 0 ? `min="${isoOf(payStart(0))}"` : ""} max="${isoOf(today())}" value="${isoOf(x ? x.date : today())}"></div>${x ? editedField(editedWord(x, x.date)) : ""}`, !!x);
+        <div class="field"><span class="lbl-sm">Date</span><input id="f-date" type="date" readonly data-dpick ${S.firstO === 0 ? `min="${isoOf(payStart(0))}"` : ""} max="${isoOf(today())}" value="${isoOf(x ? x.date : today())}"></div>${x ? editedField(editedWord(x, x.date)) : ""}`, !!x);
     },
     // A spend or a money-in row, read first: Close and Edit on top, what and how much, then its details.
     "entry-view"(sh) {
@@ -6644,7 +6912,7 @@ ${tdWhenPanel(x)}</div>`;
       if (!x) return "";
       const amt = `${x.amount < 0 ? "−" : ""}${CUR()}${rm2(Math.abs(x.amount))}`;
       return viewSheet({
-        app: "expenses", appName: "Expenses", label: `${money ? "Additional income" : "Spend"}: ${esc(x.what)}`, title: x.what, amount: amt, edit: `data-act="ev-edit"`,
+        app: "expenses", appName: "Expenses", label: `${money ? "Additional income" : "Spend"}: ${esc(x.what)}`, title: x.what, amount: amt, edit: `data-act="ev-edit"`, expand: `data-k="${money ? "money" : "spend"}" data-id="${x.seq}" aria-label="Open in Expenses"`,
         rows: money ? [] : [x.note],
         badges: money ? [[dayWordY(x)]] : [[x.cat], [dayWordY(x)]],
         // round 76: a spend's preview has the mic beside Edit, as a to-do's
@@ -6684,7 +6952,7 @@ ${tdWhenPanel(x)}</div>`;
         <div class="field"><span class="lbl-sm">What</span><input id="f-what" maxlength="24" placeholder="Tutoring" autocomplete="off"></div>
         <div class="field"><span class="lbl-sm">Amount</span><label class="money-field small" id="f-amt-wrap"><span class="cur-sym">${curOf().sym}</span><input id="f-amt" data-money="int" inputmode="numeric" autocomplete="off" aria-label="Amount in ${curOf().unit}"></label></div>
         <div class="field"><span class="lbl-sm">On</span><select id="f-day" aria-label="Day of the month">${dayOptions(15)}</select></div>
-        <div class="field"><span class="lbl-sm">From</span><input id="f-from" type="date" ${S.firstO === 0 ? `min="${isoOf(payStart(0))}"` : ""} value="${isoOf(TODAY)}"></div>`, false, "monthly-save");
+        <div class="field"><span class="lbl-sm">From</span><input id="f-from" type="date" readonly data-dpick ${S.firstO === 0 ? `min="${isoOf(payStart(0))}"` : ""} value="${isoOf(TODAY)}"></div>`, false, "monthly-save");
     },
     // A commitment in setup: added from the list's last row, or opened from its own row to change or remove. Enter
     // moves through the fields; on the last one it adds (or saves).
@@ -6809,7 +7077,7 @@ ${tdWhenPanel(x)}</div>`;
     const n = current(), perDayPlan = freeFor(o) / L;
     const row = (k, note, v) => `<div class="mrow"><span class="k"><b>${k}</b><small>${note}</small></span><span class="v">${v}</span></div>`;
     const money = `${S.showIncome ? `${CUR()}${rm(income)}` : `${CUR()}<i class="skel small" role="img" aria-label="Amount hidden"></i>`}<button type="button" class="eye-btn" data-act="eye" aria-pressed="${S.showIncome}" aria-label="${S.showIncome ? "Hide the amount" : "Show the amount"}">${S.showIncome ? I.eye : I.eyeOff}</button>`;
-    const spentNote = o < 0 ? `In ${MONTH[b.getMonth()]}` : o === 0 ? "So far this pay month" : "Nothing yet";
+    const spentNote = o < 0 ? `In ${MONTH[b.getMonth()]}` : o === 0 ? `So far this ${MON[b.getMonth()]} pay month` : "Nothing yet";
     const second = o === 0
       ? `<div class="mtile"><span>Now a day</span><b class="${n.limit <= 0.004 ? "bad" : ""}">${CUR()}${rm(n.limit)}</b><small>To stay on track</small></div>`
       : o < 0 ? `<div class="mtile"><span>Spent a day</span><b>${CUR()}${rm(f.spent / L)}</b><small>On average</small></div>` : "";
@@ -6871,7 +7139,7 @@ ${tdWhenPanel(x)}</div>`;
     const c = S.commits.find((x) => x.seq === sh.seq);
     if (!c) return "";
     const u = commitUntil(c);
-    return viewSheet({ app: "expenses", appName: "Expenses", label: `Commitment: ${esc(c.what)}`, title: c.what, amount: `${CUR()}${rm2(c.amount)}`, edit: "hidden",
+    return viewSheet({ app: "expenses", appName: "Expenses", label: `Commitment: ${esc(c.what)}`, title: c.what, amount: `${CUR()}${rm2(c.amount)}`, edit: "hidden", expand: `data-k="commit" data-id="${c.seq}" aria-label="Open in Expenses"`,
       rows: [], badges: [[c.day === "last" ? "Last day each month" : `Day ${c.day} each month`], [`From ${MON[c.from.getMonth()]} ${c.from.getFullYear()}`], [u ? `Until ${MON[u.getMonth()]} ${u.getFullYear()}` : "Ongoing"]], more: [] });
   };
   // Notifications' day picker: a month as the app's calendars draw it, a dot under each day that has something, today
@@ -6884,11 +7152,10 @@ ${tdWhenPanel(x)}</div>`;
     for (let i = (a.getDay() + 6) % 7; i > 0; i--) cells.push(`<span class="cd out" aria-hidden="true"></span>`);
     for (let d = a; d.getMonth() === a.getMonth(); d = addDays(d, 1)) {
       const iso = isoOf(d), on = iso === S.nDay, gone = iso < isoOf(TODAY);
-      cells.push(`<button type="button" class="cd ${sameDay(d, TODAY) ? "now" : ""} ${on ? "on" : ""}${gone ? " gone" : ""}" data-act="n-day" data-d="${iso}" aria-pressed="${on}"${gone ? " disabled" : ""}${sameDay(d, TODAY) ? ' aria-current="date"' : ""} aria-label="${WEEKDAY[d.getDay()]} ${d.getDate()} ${MONTH[d.getMonth()]}${sameDay(d, TODAY) ? ", today" : ""}${has.has(iso) ? ", has notifications" : ""}"><span class="n">${d.getDate()}</span><span class="cm" aria-hidden="true">${has.has(iso) ? `<i class="ndot"></i>` : ""}</span></button>`);
+      cells.push(`<button type="button" class="cd ${sameDay(d, TODAY) ? "now" : ""} ${on ? "on" : ""}${gone ? " gone" : ""}" data-act="n-day" data-d="${iso}" aria-pressed="${on}"${gone ? " disabled" : ""}${sameDay(d, TODAY) ? ' aria-current="date"' : ""} aria-label="${WEEKDAY[d.getDay()]} ${d.getDate()} ${MONTH[d.getMonth()]}${sameDay(d, TODAY) ? ", today" : ""}${has.has(iso) ? ", has reminders" : ""}"><span class="n">${d.getDate()}</span><span class="cm" aria-hidden="true">${has.has(iso) ? `<i class="ndot"></i>` : ""}</span></button>`);
     }
     return `<div class="scrim" data-act="close"></div>
-      <div class="sheet-up read n-pick" role="dialog" aria-modal="true" aria-label="Pick a day">
-        <span class="grab" aria-hidden="true"></span>
+      <div class="alert n-pop${sh.mo != null ? " still" : ""}" role="dialog" aria-modal="true" aria-label="Pick a day">
         <div class="n-cal">
           <div class="n-mh"><h2 class="t-title" aria-live="polite">${MONTH[a.getMonth()]} ${a.getFullYear()}</h2><span class="n-btns"><span class="wk-sw"><button type="button" data-act="n-mo" data-k="${k - 1}" aria-label="Earlier month" ${k <= lo ? "disabled" : ""}>${I.back}</button><button type="button" data-act="n-mo" data-k="${k + 1}" aria-label="Later month" ${k >= hi ? "disabled" : ""}>${I.chevR(20)}</button></span><button type="button" class="x-btn" data-act="close" aria-label="Close">${I.close(16)}</button></span></div>
           <div class="cal-wd" aria-hidden="true">${[1, 2, 3, 4, 5, 6, 0].map((w) => `<span>${WD[w]}</span>`).join("")}</div>
@@ -6923,7 +7190,7 @@ ${tdWhenPanel(x)}</div>`;
   // a badge that opens a list: the field's own chips, which the dropdown turns into the badge and its menu
   const ipPick = (name, act, key, opts, on, extra = "") => `<span class="field" ${extra}><div class="chips" role="group" aria-label="${name}">${opts.map(([k, l]) => `<button type="button" data-act="${act}" data-${key}="${k}" aria-pressed="${k === on}">${l}</button>`).join("")}</div></span>`;
   // the day a spend or money in landed, as its badge: the day's word and a chevron over the date picker
-  const ipDay = (d) => { const w = dayWordY({ date: d }); return `<label class="sv-bdg sv-date"><span id="f-date-v">${esc(w)}</span><input id="f-date" type="date" ${S.firstO === 0 ? `min="${isoOf(payStart(0))}"` : ""} max="${isoOf(today())}" value="${isoOf(d)}" aria-label="Day, ${esc(w)}"></label>`; };
+  const ipDay = (d) => { const w = dayWordY({ date: d }); return `<label class="sv-bdg sv-date"><span id="f-date-v">${esc(w)}</span><input id="f-date" type="date" readonly data-dpick ${S.firstO === 0 ? `min="${isoOf(payStart(0))}"` : ""} max="${isoOf(today())}" value="${isoOf(d)}" aria-label="Day, ${esc(w)}"></label>`; };
   // a spend or money in, from its preview
   function ipEntry(sh) {
     const money = sh.type === "add-money", x = (money ? S.money : S.entries).find((y) => y.seq === sh.seq);
@@ -7211,7 +7478,7 @@ ${tdWhenPanel(x)}</div>`;
     if (!sw) return;
     const key = sw.dataset.key, x = wItem(key);
     const go = () => {
-      const td = x && x.tick != null ? S.td.items.find((y) => y.id === x.tick) : null;
+      const td = x && x.tick != null ? S.td.items.find((y) => y.id === x.tick) : /^td\d+$/.test(key) ? S.td.items.find((y) => y.id === Number(key.slice(2))) : null;
       if (td) td.done = true;
       S.wDone.add(key); S.wHist.push({ kind: "done", keys: [key], todo: td ? td.id : null });
       render(); wToast("Done");
@@ -7598,8 +7865,9 @@ ${tdWhenPanel(x)}</div>`;
         }
         const note = ($("f-note")?.value || "").trim();
         const edited = e.what !== what || e.amount !== amount || e.cat !== sheetState.cat || note !== (e.note || "") || date.getTime() !== e.date.getTime() ? { date: TODAY, at: CLOCK } : e.edited;
+        const old = { what: e.what, amount: e.amount, cat: e.cat, note: e.note, date: e.date, edited: e.edited };
         Object.assign(e, { what, amount, cat: sheetState.cat, note, date, fresh: true, edited });
-        return done("Saved");
+        done(""); return edUndoSet(e, old); // round 93: "Changed" with Undo
       }
       const seq = nextSeq(S.entries);
       S.entries.push({ seq, date: TODAY, at: CLOCK, what, amount: Math.round(amt * 100) / 100, cat: sheetState.cat, note: ($("f-note")?.value || "").trim(), fresh: true });
@@ -7618,9 +7886,10 @@ ${tdWhenPanel(x)}</div>`;
     if (editing) {
       const x = S.money.find((m) => m.seq === editing), amount = x.amount < 0 ? -amt : amt;
       const edited = x.what !== what || x.amount !== amount || x.date.getTime() !== date.getTime() ? { date: TODAY, at: CLOCK } : x.edited;
+      const old = { what: x.what, amount: x.amount, date: x.date, edited: x.edited, of: x.of };
       if (x.of && !sameDay(x.date, date)) delete x.of;
       Object.assign(x, { what, amount, date, fresh: true, edited });
-      return done(said);
+      done(""); return edUndoSet(x, old); // round 93: "Changed" with Undo
     }
     S.money.push({ seq: nextSeq(S.money), date, at: CLOCK, what, amount: amt, by: "you", kind: "once", edited: { date: TODAY, at: CLOCK }, fresh: true });
     return done(said);
@@ -7638,6 +7907,7 @@ ${tdWhenPanel(x)}</div>`;
     const v = S.sheet && S.sheet.from === "view" && S.sheet.seq ? S.sheet : null; S.sheet = v ? { type: "entry-view", kind: v.type === "add-money" ? "money" : "spend", seq: v.seq, more: v.more } : null; render(); toast(msg); }
   let toastTimer;
   function toast(msg, undo = false) {
+    if (!msg) return; // round 93: an edit's undo ring speaks instead
     const t = $("toast");
     if (undo) return undoRing(msg, "undo");
     t.textContent = msg;
@@ -7778,11 +8048,356 @@ ${tdWhenPanel(x)}</div>`;
   }
   // round 76: the background is still, so nothing is mounted
   function texMount() {}
+  // ---- ROUND 93 (6 Dec) ------------------------------------------------------------------------------------------
+  // 2. An app page opening (Home's poster, showIn(), a swipe or a dot between app pages): the title, its buttons and the
+  // Overview | Data switch are real at once; below them the page's own shape in skeleton bars for a beat (the slide
+  // takes 220 to 260 ms of it), then the content fades in. A spot on a row waits for the content (spotIn).
+  var pgLastPid = null, pgSkUntil = 0, pgSkT = 0;
+  const PG_SK_MS = 500;
+  const pgSkLeft = () => Math.max(0, pgSkUntil - performance.now());
+  const skB = (w, h, cls = "", st = "") => `<i class="sk ${cls}" style="width:${typeof w === "number" ? `${w}px` : w};height:${h}px;${st}"></i>`;
+  const skSq = () => skB(32, 32, "", "border-radius:10px");
+  function skExp() {
+    return `${skB(262, 22)}${skB(178, 22, "", "margin-top:10px")}${skB(190, 22, "", "margin-top:10px")}<i class="hr"></i>${skB(150, 14)}
+      <div class="r" style="margin-top:22px"><i class="ring"></i><div class="leg">${[64, 84, 76, 40].map((w) => `<div class="r">${skB(10, 10, "c")}${skB(w, 14)}<span class="grow"></span>${skB(44, 14)}</div>`).join("")}</div></div><i class="hr"></i>
+      <div class="r">${skB(70, 14)}<span class="grow"></span>${skSq()}${skSq()}</div>${skB("100%", 32, "", "margin-top:14px;border-radius:10px")}<div class="grid7">${'<i class="sk"></i>'.repeat(21)}</div>`;
+  }
+  function skTodo() {
+    return `${skB(320, 22)}<i class="hr"></i>${skB(76, 14)}<div class="r" style="margin-top:22px">${skB(70, 14)}<span class="grow"></span>${skSq()}${skSq()}</div>
+      <div class="wk">${skB(24, 12).repeat(7)}${skB(30, 30, "c").repeat(7)}</div>
+      <div style="margin-top:14px">${[190, 90, 120, 130].map((w) => `<div class="row">${skB(20, 20, "c")}${skB(w, 16)}<span class="grow"></span>${skB(36, 14)}</div>`).join("")}</div>`;
+  }
+  function skData() {
+    return `<div class="r">${skB(84, 30, "", "border-radius:999px").repeat(3)}</div><div style="margin-top:12px">${[150, 110, 170, 90, 140, 120, 160, 100].map((w) => `<div class="row" style="gap:24px">${skB(w, 14)}<span class="grow"></span>${skB(48, 14)}${skB(64, 14)}</div>`).join("")}</div>`;
+  }
+  function pgSkHook(route, dir) {
+    const pid = route === "todo" ? `todo:${S.tdWho}` : route, was = pgLastPid;
+    pgLastPid = pid;
+    if (!/^(fwd|next|prev)$/.test(dir || "") || (route !== "app" && route !== "todo") || pid === was || pageTab() === "settings") return;
+    pgSk(route);
+  }
+  function pgSk(route) {
+    pgSkEnd(true);
+    const body = view.querySelector(".scr.apage > .abody");
+    if (!body) return;
+    body.classList.add("pg-sk-on");
+    body.setAttribute("aria-busy", "true");
+    const seg = body.querySelector(":scope > .pg-seg"), first = [...body.children].find((c) => c !== seg), cs = getComputedStyle(body);
+    const sk = document.createElement("div");
+    sk.className = "pg-sk";
+    sk.setAttribute("role", "status");
+    sk.setAttribute("aria-label", "Loading");
+    sk.style.top = `${first ? first.offsetTop : seg ? seg.offsetTop + seg.offsetHeight + 16 : 16}px`;
+    sk.style.left = cs.paddingLeft;
+    sk.style.right = cs.paddingRight;
+    sk.innerHTML = pageTab() === "data" ? skData() : route === "todo" ? skTodo() : skExp();
+    body.appendChild(sk);
+    pgSkUntil = performance.now() + PG_SK_MS;
+    pgSkT = setTimeout(() => pgSkEnd(false), PG_SK_MS);
+  }
+  function pgSkEnd(quiet) {
+    clearTimeout(pgSkT);
+    const body = view.querySelector(".abody.pg-sk-on");
+    if (!body) return;
+    body.classList.remove("pg-sk-on");
+    body.removeAttribute("aria-busy");
+    const sk = body.querySelector(":scope > .pg-sk");
+    if (sk) sk.remove();
+    if (quiet) return;
+    const kids = [...body.children].filter((c) => !c.classList.contains("pg-seg"));
+    kids.forEach((c) => c.classList.add("pg-fade"));
+    setTimeout(() => kids.forEach((c) => c.classList.remove("pg-fade")), 260);
+  }
+
+  // 3. Pull to refresh, iOS's UIRefreshControl: at the page's top, a pull down moves the page (with iOS's rubber band)
+  // and brings in a small eight-spoke spinner above it, a spoke at a time; let go past 64 and the page holds at 60 while
+  // the spinner turns (800 ms), then springs back. Short of 64 it springs back at once. Reduce Motion: no glide and no
+  // turning. Home, Notifications, Templates and an app page's Overview and Data (the pages the app refreshes, and Home);
+  // on an app page its band stays, as a navigation bar does, and the page under it moves.
+  const PTR_T = 64, PTR_HOLD = 60, PTR_MS = 800;
+  let ptr = null, ptrBusy = false, ptrSwallow = 0;
+  const ptrEl = document.createElement("div");
+  ptrEl.className = "ptr";
+  ptrEl.setAttribute("aria-hidden", "true");
+  ptrEl.innerHTML = `<svg viewBox="0 0 24 24" fill="currentColor">${Array.from({ length: 8 }, (_, k) => `<rect x="10.75" y="1.5" width="2.5" height="6.5" rx="1.25" transform="rotate(${k * 45} 12 12)"/>`).join("")}</svg>`;
+  display.appendChild(ptrEl);
+  const ptrO = (k) => 1 - ((8 - k) % 8) * 0.09;
+  const ptrTop = (p, d) => `${p.edge + Math.max(0, (d + p.pad) / 2 - 11)}px`;
+  function ptrRoute() {
+    if (S.sheet || ptrBusy) return null;
+    const r = routeNow();
+    if (r === "home" || r === "notifications" || r === "templates") return r;
+    return (r === "app" || r === "todo") && pageTab() !== "settings" ? r : null;
+  }
+  function ptrStart(x, y, target) {
+    ptr = null;
+    const r = ptrRoute();
+    if (!r || view.scrollTop > 0 || (target && target.closest && target.closest('input, textarea, select, [contenteditable="true"], [contenteditable="plaintext-only"]'))) return;
+    const scr = view.firstElementChild, page = r === "app" || r === "todo";
+    const el = page ? scr && scr.querySelector(":scope > .abody") : scr;
+    if (!el) return;
+    const dr = display.getBoundingClientRect(), bar = page ? scr.querySelector(":scope > .abar") : null;
+    const edge = bar ? bar.getBoundingClientRect().bottom - dr.top : 54;
+    const c = page ? el.firstElementChild : r === "home" ? scr.querySelector(".hhead") : r === "notifications" ? scr.querySelector(".n-top") : scr.firstElementChild;
+    const pad = Math.max(0, (c ? c.getBoundingClientRect().top - dr.top : edge) - edge);
+    ptr = { x0: x, y0: y, el, edge, pad, d: 0, on: false };
+  }
+  function ptrPaint(p, d) {
+    p.el.style.transform = `translateY(${d}px)`;
+    const n = Math.ceil(8 * Math.min(1, d / PTR_T));
+    ptrEl.querySelectorAll("rect").forEach((rc, k) => { rc.style.opacity = k < n ? ptrO(k) : 0; });
+    ptrEl.style.top = ptrTop(p, d);
+    ptrEl.style.opacity = d > 4 ? Math.min(1, d / 32) : 0;
+  }
+  function ptrMove(x, y) {
+    const p = ptr;
+    if (!p) return false;
+    const dy = y - p.y0, dx = x - p.x0;
+    if (!p.on) {
+      if (Math.abs(dx) > 10 && Math.abs(dx) > dy) { ptr = null; return false; }
+      if (dy < 8 || view.scrollTop > 0) { if (dy < -4) ptr = null; return false; }
+      p.on = true;
+      p.y0 = y;
+      display.classList.add("ptr-drag", "ptr-on");
+      p.el.style.transition = "none";
+      ptrEl.style.transition = "none";
+    }
+    const f = Math.max(0, y - p.y0), H = view.clientHeight;
+    p.d = (1 - 1 / ((f * 0.55) / H + 1)) * H;
+    ptrPaint(p, p.d);
+    return true;
+  }
+  function ptrGlide(p, to, ms) {
+    const ease = "cubic-bezier(.2, .8, .2, 1)";
+    p.el.style.transition = reduce ? "none" : `transform ${ms}ms ${ease}`;
+    p.el.style.transform = `translateY(${to}px)`;
+    ptrEl.style.transition = reduce ? "none" : `top ${ms}ms ${ease}, opacity ${to ? 120 : 200}ms ease`;
+    ptrEl.style.top = ptrTop(p, to);
+    if (!to) ptrEl.style.opacity = 0;
+  }
+  function ptrEnd() {
+    const p = ptr;
+    ptr = null;
+    if (!p || !p.on) return;
+    ptrSwallow = performance.now() + 400; // the click that ends a drag is not a tap
+    display.classList.remove("ptr-drag");
+    ptrBusy = true;
+    if (p.d < PTR_T) return ptrBack(p);
+    ptrEl.querySelectorAll("rect").forEach((rc, k) => { rc.style.opacity = ptrO(k); });
+    ptrEl.classList.add("spin");
+    ptrEl.removeAttribute("aria-hidden");
+    ptrEl.setAttribute("role", "status");
+    ptrEl.setAttribute("aria-label", "Refreshing");
+    ptrGlide(p, PTR_HOLD, 200);
+    ptrEl.style.opacity = 1;
+    setTimeout(() => ptrBack(p), PTR_MS);
+  }
+  function ptrBack(p) {
+    ptrGlide(p, 0, 320);
+    setTimeout(() => {
+      p.el.style.transition = "";
+      p.el.style.transform = "";
+      ptrEl.classList.remove("spin");
+      ptrEl.removeAttribute("role");
+      ptrEl.removeAttribute("aria-label");
+      ptrEl.setAttribute("aria-hidden", "true");
+      ptrEl.style.transition = "";
+      ptrEl.style.opacity = 0;
+      display.classList.remove("ptr-on");
+      ptrBusy = false;
+    }, reduce ? 0 : 340);
+  }
+  view.addEventListener("pointerdown", (e) => { if (e.pointerType === "mouse" && !e.button) ptrStart(e.clientX, e.clientY, e.target); });
+  window.addEventListener("pointermove", (e) => { if (ptr && e.pointerType === "mouse") ptrMove(e.clientX, e.clientY); });
+  window.addEventListener("pointerup", (e) => { if (ptr && e.pointerType === "mouse") ptrEnd(); });
+  view.addEventListener("touchstart", (e) => { if (e.touches.length === 1) ptrStart(e.touches[0].clientX, e.touches[0].clientY, e.target); else ptr = null; }, { passive: true });
+  view.addEventListener("touchmove", (e) => { if (ptr && ptrMove(e.touches[0].clientX, e.touches[0].clientY) && e.cancelable) e.preventDefault(); }, { passive: false });
+  view.addEventListener("touchend", () => { if (ptr) ptrEnd(); });
+  view.addEventListener("touchcancel", () => { if (ptr) ptrEnd(); });
+  display.addEventListener("click", (e) => { if (performance.now() < ptrSwallow) { ptrSwallow = 0; e.stopPropagation(); e.preventDefault(); } }, true);
+
+  // 9. A preview's expand (beside Close): the item where it lives, its manual editor open (To-do's edit form, Expenses'
+  // row editor, a commitment's own sheet in Settings' checked steps). Away from its app: showIn() (the page slides in,
+  // its skeleton, the row brought into view), then the editor once the page has filled in. On its own app's page: the
+  // editor at once, in place of the preview.
+  function svExpand(a) {
+    const k = a.dataset.k, id = Number(a.dataset.id), more = S.sheet && S.sheet.more, r = routeNow();
+    const later = (ok, sh, day) => setTimeout(() => { if (S.sheet || !ok()) return; if (day) S.calDayBack = day; S.sheet = sh; render(); }, pgSkLeft() + (reduce ? 0 : 120));
+    // pass 2: a Notifications status card's Expand goes where Home's message goes (its app's page, at the spot)
+    if (k === "feed") { const x = wFeed().find((y) => y.key === a.dataset.key); S.sheet = null; if (x && x.open) x.open(); else render(); return; }
+    if (k === "td") {
+      if (!S.td.items.some((y) => y.id === id)) return;
+      const ed = { type: "td-item", seq: id, from: "view", more };
+      if (S.nav !== "notifications" && r === "todo") { S.sheet = ed; render(); return; }
+      showIn({ app: "todo", id });
+      later(() => routeNow() === "todo", ed);
+      return;
+    }
+    if (k === "commit") {
+      if (!S.commits.some((c) => c.seq === id)) return;
+      S.sheet = null; S.nav = "apps"; S.stack = ["home", "app"]; S.tab = "settings"; S.search = { open: false, q: "" };
+      pickChange("commits");
+      const i = S.draft && S.draft.commits ? S.draft.commits.findIndex((c) => c.seq === id) : -1;
+      if (i >= 0) later(() => routeNow() === "commits", { type: "commit", seq: i + 1 });
+      return;
+    }
+    const money = k === "money", x = (money ? S.money : S.entries).find((y) => y.seq === id);
+    if (!x) return;
+    const ed = { type: money ? "add-money" : "add-spend", seq: id, from: "view", more };
+    if (S.nav !== "notifications" && r === "app") { S.sheet = ed; render(); return; }
+    const day = isoOf(money ? x.date : entryDate(x));
+    showIn({ app: "expenses", day, name: x.what, edit: true });
+    later(() => routeNow() === "app", ed, day);
+  }
+
+  // ---- ROUND 93, second pass (item 6: one behaviour for one job) ------------------------------------------------------
+  // #5 Every change ends in the undo ring: a hand edit saved from the editor says "Changed", as a voice edit does, and
+  // its Undo puts the old values back; a tick inside the preview says "Done", as a tick in a list does.
+  function edUndoSet(x, old) { S.edUndo = { x, old }; undoRing("Changed", "ed-undo"); }
+  function edUndoRun() {
+    const u = S.edUndo;
+    S.edUndo = null;
+    undoGone();
+    if (!u) return;
+    Object.assign(u.x, u.old);
+    const top = view.scrollTop;
+    render();
+    view.scrollTop = top;
+    if (S.sheet && /^(td-view|entry-view)$/.test(S.sheet.type)) overlay.innerHTML = SHEETS[S.sheet.type](S.sheet);
+  }
+  function tdvUndo() {
+    const x = S.td.items.find((y) => y.id === S.td.undo);
+    if (x) x.done = false;
+    S.td.undo = null;
+    undoGone();
+    render();
+    if (S.sheet && S.sheet.type === "td-view") overlay.innerHTML = SHEETS["td-view"](S.sheet);
+  }
+
+  // #2 + #11 Every Notifications card opens a preview card in place. A status reminder (over or near today's limit,
+  // over plan, a stub template's item) reads its line with its app's badge; it can't be changed, so it has no foot; its
+  // Expand goes where Home's message goes. A bill leaving today opens its commitment's preview.
+  SHEETS["n-stat"] = (sh) => {
+    const x = wFeed().find((y) => y.key === sh.seq);
+    if (!x) return "";
+    const line = x.r && !String(x.title).includes(x.r) ? x.r : "";
+    return viewSheet({ app: x.app, appName: HOME_NAME[x.app] || "", label: esc(x.title), title: x.title, rows: [line], expand: `data-k="feed" data-key="${esc(x.key)}" aria-label="Open in ${esc(HOME_NAME[x.app] || "its app")}"` });
+  };
+
+  // #6 One date picker: every "pick a day" (To-do's Another day, a spend's day in place, Money in's date, a monthly
+  // pay's From, an Until) opens the centred month popup (Notifications' Pick a day) over whatever is open, instead of the
+  // phone's own date input. The input stays as the value's holder (read-only, so the phone's picker never opens); a pick
+  // sets it and tells its listeners, then the popup closes. Days outside the field's min and max can't be picked.
+  let dp = null;
+  const dpKey = (iso) => { const [y, m] = iso.split("-").map(Number); return y * 12 + m - 1; };
+  function dpOpen(inp) {
+    const base = inp.value ? dateOfIso(inp.value) : TODAY;
+    dp = { inp, k: base.getFullYear() * 12 + base.getMonth() };
+    dpDraw(true);
+  }
+  function dpDraw(first) {
+    const { inp, k } = dp, v = inp.value, min = inp.min || "", max = inp.max || "", T = isoOf(TODAY);
+    const lo = min ? dpKey(min) : -Infinity, hi = max ? dpKey(max) : Infinity;
+    const a = new Date(Math.floor(k / 12), k % 12, 1), cells = [];
+    for (let i = (a.getDay() + 6) % 7; i > 0; i--) cells.push(`<span class="cd out" aria-hidden="true"></span>`);
+    for (let d = a; d.getMonth() === a.getMonth(); d = addDays(d, 1)) {
+      const iso = isoOf(d), on = iso === v, now = iso === T, off = (min && iso < min) || (max && iso > max);
+      cells.push(`<button type="button" class="cd ${now ? "now" : ""} ${on ? "on" : ""}${off ? " gone" : ""}" data-dp-d="${iso}" aria-pressed="${on}"${off ? " disabled" : ""}${now ? ' aria-current="date"' : ""} aria-label="${WEEKDAY[d.getDay()]} ${d.getDate()} ${MONTH[d.getMonth()]}${now ? ", today" : ""}"><span class="n">${d.getDate()}</span><span class="cm" aria-hidden="true"></span></button>`);
+    }
+    let ov = display.querySelector(".dp-ov");
+    if (!ov) { ov = document.createElement("div"); ov.className = "overlay dp-ov"; display.appendChild(ov); }
+    ov.innerHTML = `<div class="scrim" data-dp="close"></div>
+      <div class="alert n-pop dp-pop${first ? "" : " still"}" role="dialog" aria-modal="true" aria-label="Pick a day">
+        <div class="n-cal">
+          <div class="n-mh"><h2 class="t-title" aria-live="polite">${MONTH[a.getMonth()]} ${a.getFullYear()}</h2><span class="n-btns"><span class="wk-sw"><button type="button" data-dp="mo" data-k="${k - 1}" aria-label="Earlier month" ${k <= lo ? "disabled" : ""}>${I.back}</button><button type="button" data-dp="mo" data-k="${k + 1}" aria-label="Later month" ${k >= hi ? "disabled" : ""}>${I.chevR(20)}</button></span><button type="button" class="x-btn" data-dp="close" aria-label="Close">${I.close(16)}</button></span></div>
+          <div class="cal-wd" aria-hidden="true">${[1, 2, 3, 4, 5, 6, 0].map((w) => `<span>${WD[w]}</span>`).join("")}</div>
+          <div class="cal-grid">${cells.join("")}</div>
+        </div>
+      </div>`;
+    const f = ov.querySelector(".cd.on:not([disabled])") || ov.querySelector(".cd.now:not([disabled])");
+    if (first && f) try { f.focus({ preventScroll: true }); } catch (e) { /* not focusable */ }
+  }
+  function dpClose() {
+    const ov = display.querySelector(".dp-ov"), i = dp && dp.inp;
+    if (ov) ov.remove();
+    dp = null;
+    if (i) try { i.focus({ preventScroll: true }); } catch (e) { /* gone */ }
+  }
+  display.addEventListener("click", (e) => {
+    const t = e.target;
+    if (!t || !t.closest) return;
+    const inp = t.closest("input[data-dpick]");
+    if (inp) { e.preventDefault(); e.stopPropagation(); dpOpen(inp); return; }
+    if (!dp || !t.closest(".dp-ov")) return;
+    e.stopPropagation();
+    const day = t.closest("[data-dp-d]"), b = t.closest("[data-dp]");
+    if (day && !day.disabled) {
+      const i = dp.inp;
+      i.value = day.dataset.dpD;
+      i.dispatchEvent(new Event("input", { bubbles: true }));
+      i.dispatchEvent(new Event("change", { bubbles: true }));
+      dpClose();
+      return;
+    }
+    if (!b) return;
+    if (b.dataset.dp === "close") dpClose();
+    else if (b.dataset.dp === "mo") { dp.k = Number(b.dataset.k); dpDraw(false); const again = display.querySelector(`.dp-ov [data-dp="mo"][aria-label="${b.getAttribute("aria-label")}"]:not([disabled])`); if (again && e.detail === 0) again.focus({ preventScroll: true }); }
+  }, true);
+  document.addEventListener("keydown", (e) => {
+    if (dp && e.key === "Escape") { e.stopPropagation(); e.preventDefault(); dpClose(); return; }
+    const t = e.target;
+    if (t && t.matches && t.matches("input[data-dpick]") && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); dpOpen(t); }
+  }, true);
+
+  // #1 Every sheet closes the same three ways: a swipe down (from its handle or top, or anywhere while its content is at
+  // its top), a tap on the dimmed page, Close (and Escape). A drawer follows the finger; past 30% of its height, or a
+  // quick flick, it goes; short of that it springs back. A held sheet (no dimmed-page close: editing in place, an
+  // alert) refuses the swipe as it refuses the tap. The preview card keeps its own swipe (svOv).
+  let shDrag = null, shSwiped = false;
+  overlay.addEventListener("pointerdown", (e) => {
+    shDrag = null;
+    const t = e.target, sh = t && t.closest && t.closest(".sheet-up");
+    if (!sh || sh.classList.contains("sv-card") || !sh.querySelector(":scope > .grab") || !overlay.querySelector('.scrim[data-act="close"]')) return;
+    if (t.closest('input, textarea, select, [contenteditable="true"], [contenteditable="plaintext-only"], .lwrap')) return;
+    for (let el = t; el && el !== overlay; el = el.parentElement) if (el.scrollTop > 0) return;
+    shDrag = { sh, y: e.clientY, t: performance.now(), dy: 0 };
+  });
+  // on the document, so a release past the phone's edge (a mouse on the board) still ends the drag
+  document.addEventListener("pointermove", (e) => {
+    const d = shDrag;
+    if (!d) return;
+    const dy = e.clientY - d.y;
+    if (dy < 8) { if (d.dy) { d.dy = 0; d.sh.style.transform = ""; } return; }
+    d.dy = dy;
+    d.sh.style.transition = "none";
+    d.sh.style.transform = `translateY(${dy}px)`;
+  });
+  const shDrop = () => {
+    const d = shDrag;
+    shDrag = null;
+    if (!d || !d.dy) return;
+    shSwiped = true;
+    setTimeout(() => { shSwiped = false; }, 60);
+    const fast = d.dy > 40 && d.dy / Math.max(1, performance.now() - d.t) > 0.5;
+    if (d.dy > d.sh.offsetHeight * 0.3 || fast) {
+      d.sh.style.transition = reduce ? "none" : "transform .18s ease-in";
+      d.sh.style.transform = "translateY(100%)";
+      setTimeout(() => { const lost = !!(S.sheet && S.sheet.cap); S.sheet = null; render(); if (lost) toast("Not saved"); }, reduce ? 0 : 170);
+      return;
+    }
+    d.sh.style.transition = reduce ? "none" : "transform .2s cubic-bezier(.2,.8,.2,1)";
+    d.sh.style.transform = "";
+  };
+  document.addEventListener("pointerup", shDrop);
+  document.addEventListener("pointercancel", shDrop);
+  overlay.addEventListener("click", (e) => { if (shSwiped) { shSwiped = false; e.stopPropagation(); e.preventDefault(); } }, true);
+
   function render(dir) {
     if (MIC.phase !== "idle" && !MIC.nav) micCancel();
     // round 76: off the To-do page, "To-do" is the real one again (Empty To-do is only its own page)
     if (S.nav === "notifications" || S.stack[S.stack.length - 1] !== "todo") S.tdWho = "todo";
     rmClose();
+    if (S.nav !== "notifications") S.nDay = null; // round 93: a pick is this visit's
     syncApps();
     S.homeApp = "apps"; // round 48: Home is the Shelf only
     // round 49: a preview opened from a day's sheet closes back to that sheet
@@ -7801,6 +8416,7 @@ ${tdWhenPanel(x)}</div>`;
     mountRoute(route);
     pickSync(); texMount(route); // round 75 (v97)
     view.scrollTop = scroll; // the calendar settles to its month's height while mounting
+    pgSkHook(route, dir); // round 93: an app page opening shows its skeleton for a beat
     const off = dir === "back" ? -28 : dir === "prev" ? -64 : dir === "next" ? 64 : 28;
     if (route !== lastRoute && dir) play(view, [{ transform: `translateX(${off}px)`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: dir === "next" || dir === "prev" ? 260 : 220, easing: "cubic-bezier(.2,.8,.2,1)" });
     // The floating bar: on Home, an app's page and Notifications; never over the template or setup.
@@ -7817,7 +8433,7 @@ ${tdWhenPanel(x)}</div>`;
     $("tab-notif").setAttribute("aria-selected", String(S.nav === "notifications"));
     display.classList.toggle("sb-dark", false);
     display.classList.toggle("on-home", route === "home");
-    display.classList.toggle("sb-solid", route === "template" || route === "todoTpl" || route === "templates" || route === "home" || route === "notifications" || SETUP.has(route));
+    display.classList.toggle("sb-solid", route === "template" || route === "todoTpl" || route === "templates" || acRoute(route) || route === "home" || route === "notifications" || SETUP.has(route));
     display.classList.toggle("ground-dark", route === "home");
     const sheetKey = S.sheet ? `${S.sheet.type}:${S.sheet.seq || ""}:${S.claude}` : null;
     openRow = null;
@@ -7839,7 +8455,7 @@ ${tdWhenPanel(x)}</div>`;
           if (card.classList.contains("sv-ip") || /^(add-spend|add-money|td-item):/.test(lastSheet)) svPin(card, was.top);
           else svMorph(card, was);
           // focus: the editor's title (no field, so the phone's keyboard stays down); back on the preview, its Edit
-          const f = card.querySelector(card.classList.contains("sv-ed") ? ".sv-ed-t" : ".sv-edit");
+          const f = card.querySelector(card.classList.contains("sv-ed") ? ".sv-ed-t" : ".sv-exp");
           if (f) try { f.focus({ preventScroll: true }); } catch (e) { /* not focusable */ }
           svCheck(false);
         }
@@ -8311,7 +8927,7 @@ ${tdWhenPanel(x)}</div>`;
       void el.offsetWidth;
       el.classList.add("spot");
       setTimeout(() => el.classList.remove("spot"), reduce ? 1600 : 2200);
-    }, reduce ? 0 : 240);
+    }, Math.max(reduce ? 0 : 240, pgSkLeft() + 60)); // round 93: after the page's skeleton
   }
   // Opens an app where something lives (Up next, Notifications): a to-do in the overdue list when it's late, else on
   // its day in the week, open; an Expenses item on its card, its line, or its day in the calendar.
@@ -8333,7 +8949,7 @@ ${tdWhenPanel(x)}</div>`;
     const o = to.day ? Math.max(S.firstO, Math.min(6, offsetOf(dateOfIso(to.day)))) : 0;
     S.stack = ["home", "app"]; S.tab = "overview"; S.search = { open: false, q: "" };
     S.calO = o; S.dayO = o; S.dayPick = null; S.calItem = null; S.calDay = to.day || null;
-    if (to.day) S.sheet = { type: "exp-day", seq: to.day }; // round 64: the day opens in its sheet
+    if (to.day && !to.edit) S.sheet = { type: "exp-day", seq: to.day }; // round 64: the day opens in its sheet
     render("fwd");
     view.scrollTop = 0;
     spotIn(() => {
@@ -8592,6 +9208,7 @@ ${tdWhenPanel(x)}</div>`;
     MIC.raf = requestAnimationFrame(step);
   }
   function micSend(title, steps, heardAt) {
+    if (S.quotaElse) return micRefused();
     MIC.phase = "send";
     // The veil clears at once.
     const veil = display.querySelector(".mic-veil");
@@ -8666,9 +9283,7 @@ ${tdWhenPanel(x)}</div>`;
   document.querySelector(".qdemo").addEventListener("click", (e) => {
     const b = e.target.closest("[data-q]");
     if (!b) return;
-    S.quotaHit = b.dataset.q === "hit";
-    document.querySelectorAll(".qdemo [data-q]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
-    $("dock").querySelector(".orb").setAttribute("aria-label", S.quotaHit ? "Record, this week's entries are used" : "Record");
+    setQuota(b.dataset.q);
   });
   document.querySelector(".spdata").addEventListener("click", (e) => {
     const b = e.target.closest("[data-dd]");
@@ -8721,7 +9336,7 @@ ${tdWhenPanel(x)}</div>`;
   // glides to that app's poster. Saved, what was said lifts off the card as a chip and flies up into the poster on an
   // arc, shrinking as it goes in; the poster takes it with a small bounce, its figure moves on, and the new row leads
   // Recently added with the wash a new row gets. Reduced motion: no flight or bounce; the card goes and the row is washed.
-  const micPosterIdx = () => TEMPLATES.filter((t) => t.homeCard && !S.gone.has(t.id)).findIndex((t) => t.id === "todo");
+  const micPosterIdx = () => TEMPLATES.filter((t) => t.homeCard && !S.gone.has(t.id)).findIndex((t) => t.id === (MIC.to || "todo"));
   function micGlide() {
     MIC.phase = "move";
     let wait = 0;
@@ -8747,8 +9362,9 @@ ${tdWhenPanel(x)}</div>`;
     const land = (flew) => {
       micClear(); MIC.phase = "idle";
       micGone();
-      S.td.items.push({ id, list: MIC_SAY.list, what: MIC_SAY.what, pri: MIC_SAY.pri, date: addDays(TODAY, MIC_SAY.day), time: MIC_SAY.time, done: false, added: tdNow() });
-      const po0 = view.querySelector('.poster[data-app="todo"]');
+      // round 93: the first open lands a spend in Expenses too (MIC.to, MIC.put); every other capture is a to-do
+      const to = MIC.to || "todo", rowSel = MIC.put ? MIC.put() : (S.td.items.push({ id, list: MIC_SAY.list, what: MIC_SAY.what, pri: MIC_SAY.pri, date: addDays(TODAY, MIC_SAY.day), time: MIC_SAY.time, done: false, added: tdNow() }), `#recent-home .rr[data-act="td-edit"][data-id="${id}"]`);
+      const po0 = view.querySelector(`.poster[data-app="${to}"]`);
       if (routeNow() !== "home" || !po0) {
         // no To-do poster to land in (deleted), or spoken from Notifications (round 75): it is saved all the same,
         // and said so, with the page left where it was scrolled
@@ -8761,14 +9377,14 @@ ${tdWhenPanel(x)}</div>`;
       const sh = $("shelf");
       if (sh) S.shelfX = sh.scrollLeft;
       render();
-      const po = view.querySelector('.poster[data-app="todo"]'), fig = po && po.querySelector(".po-big");
+      const po = view.querySelector(`.poster[data-app="${to}"]`), fig = po && po.querySelector(".po-big");
       if (po && flew) {
         play(po, [{ transform: "none" }, { transform: "scale(1.04)", offset: 0.4 }, { transform: "none" }], { duration: 420, easing: "cubic-bezier(.34,1.56,.64,1)" });
         if (fig) play(fig, [{ transform: "translateY(12px)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 300, easing: "cubic-bezier(.2,0,0,1)" });
       }
-      spotIn(() => view.querySelector(`#recent-home .rr[data-act="td-edit"][data-id="${id}"]`));
+      spotIn(() => view.querySelector(rowSel));
     };
-    const said = from && from.isConnected && from.querySelector(".cj-said"), po = view.querySelector('.poster[data-app="todo"]');
+    const said = from && from.isConnected && from.querySelector(".cj-said"), po = view.querySelector(`.poster[data-app="${MIC.to || "todo"}"]`);
     if (reduce || !said || !po || routeNow() !== "home") { if (from && from.isConnected) from.remove(); land(false); return; }
     const d = display.getBoundingClientRect(), k = d.width / display.offsetWidth || 1;
     const sr = said.getBoundingClientRect(), target = (po.querySelector(".po-big") || po).getBoundingClientRect();
@@ -8993,6 +9609,8 @@ ${tdWhenPanel(x)}</div>`;
       return;
     }
     if (act === "n-day") { nGoDay(a.dataset.d); return; }
+    if (act === "n-clear") { S.nDay = null; render(); return; }
+    if (acAct(act, a)) return;
     if (act === "q-upgrade") { S.sheet = null; render(); toast("Upgrades open soon"); return; }
     if (act === "n-done") { nDone(a.closest(".n-sw")); return; }
     if (act === "n-open") { const r = nShown[Number(a.dataset.i)]; if (!r) return; if (r.open.fn) { S.sheet = null; r.open.fn(); return; } if (r.open.sheet) { S.sheet = { ...r.open.sheet }; render(); } else showIn(r.open.to); return; }
@@ -9068,7 +9686,7 @@ ${tdWhenPanel(x)}</div>`;
     else if (act === "until-clear") { $(a.dataset.for).value = ""; a.setAttribute("aria-pressed", "true"); }
     else if (act === "locked-del") removeItem(S.dtab === 2 ? "commit" : "plan", S.sheet.seq);
     else if (act === "claude") { S.sheet = { type: "connect" }; render(); }
-    else if (act === "profile") toast("Opens Settings (not on this board)");
+    else if (act === "profile") { S.stack = ["home", "acct"]; S.nav = "apps"; render("fwd"); }
     // v99: an app picked in "Where should this go?" opens its add drawer with the words
     else if (act === "cap-to") { const w = S.sheet && S.sheet.words, f = CAP_ADD[a.dataset.app]; if (f && w != null) f(w); }
     else if (act === "ai-copy") { toast("Link copied"); }
@@ -9077,6 +9695,8 @@ ${tdWhenPanel(x)}</div>`;
     else if (act === "row-open") { if (!dragged) { if (S.sheet && S.sheet.type === "exp-day") S.calDayBack = S.sheet.seq; S.sheet = { type: "entry-view", kind: a.dataset.kind === "money" ? "money" : "spend", seq: Number(a.dataset.seq) }; render(); } }
     else if (act === "sv-voice") svVoice(a.dataset.id);
     else if (act === "sv-undo") svUndo();
+    else if (act === "ed-undo") edUndoRun();
+    else if (act === "tdv-undo") tdvUndo();
     // round 75 (v97): the empty states' actions and the breakdown's folds
     else if (act === "es-spend") { S.sheet = { type: "add-spend" }; render(); }
     else if (act === "es-money") { S.sheet = { type: "add-money" }; render(); }
@@ -9089,6 +9709,7 @@ ${tdWhenPanel(x)}</div>`;
       if (S.sheet.more) play(ex, [{ opacity: 0, transform: "translateY(-6px)" }, { opacity: 1, transform: "none" }], { duration: 200, easing: "ease-out" });
     }
     else if (act === "sv-cancel") svCancel();
+    else if (act === "sv-expand") svExpand(a);
     else if (act === "ev-edit") { const v = S.sheet; S.sheet = { type: v.kind === "money" ? "add-money" : "add-spend", seq: v.seq, from: "view", more: v.more }; render(); }
     else if (act === "row-del") removeItem(a.dataset.kind, Number(a.dataset.seq));
     else if (act === "sheet-del") removeItem(S.sheet.type === "add-money" ? "money" : "spend", S.sheet.seq);
@@ -9186,6 +9807,254 @@ ${tdWhenPanel(x)}</div>`;
     if (e.key === "Escape" && S.sheet) { if (svEditing()) svCancel(); else { S.sheet = null; render(); } }
   });
 
+  // ---- Round 91 (founder: "show the entire app flows into the artifact so i can test") ----------------------------------
+  // The app's account Settings and its pages (apps/mobile/app/settings/*, src/features/profile/*), the sign-in flow
+  // (app/(auth)/sign-in.tsx, invite.tsx, consent.tsx), and the refused recording's card (JobCardStack.tsx QuotaCard).
+  // Words and order are the app's; the look is the board's own list rows, page header and back button.
+  function acRoute(r) { return ["acct", "cais", "licences", "delacct", "signin", "invite", "consent"].includes(r); }
+  const AC_WHO = { name: "Aina", email: "aina@example.com" };
+  const AC_MCP = "https://www.storelah.com/mcp";
+  // The week resets at midnight going into a Monday (UsageQuotas.tsx resetsOn).
+  const acMonday = () => { const d = new Date(TODAY); d.setDate(d.getDate() + (((8 - d.getDay()) % 7) || 7)); return `Monday ${fmtD(d)}, 12:00 am`; };
+  const acPage = (title, body, cls = "") => `<div class="scr tpl tpls acp ${cls}">
+        <div class="topbar tpl-hd">${backBtn()}<h1 class="tpl-t">${title}</h1></div>
+        ${body}
+      </div>`;
+  const acRow = (act, title, sub, extra = "", x = I.chevR()) => `<button type="button" class="li go ac-row" data-act="${act}"${extra}><span class="ac-t"><span>${title}</span>${sub ? `<small>${sub}</small>` : ""}</span>${x == null ? "" : `<span class="x">${x}</span>`}</button>`;
+  const acLookNow = () => ({ light: "Light", dark: "Dark" }[document.documentElement.dataset.theme] || "System");
+  SCREENS.acct = () => {
+    const used = S.quotaHit ? 200 : 48, full = used >= 200;
+    const quota = `<div class="set-g ac-wk"><h2 class="ac-h">This Week</h2><div class="list ac-card ac-q">
+          <div class="ac-qh"><span>Entries</span><span class="ac-qn${full ? " bad" : ""}">${used} of 200</span></div>
+          <div class="ac-bar${full ? " full" : ""}" role="progressbar" aria-label="Entries used this week" aria-valuemin="0" aria-valuemax="200" aria-valuenow="${used}"><i style="width:${(used / 200) * 100}%"></i></div>
+          <small>${full ? `Used up. It resets ${acMonday()}.` : "Entries, recorded or typed, and voice sessions"}</small>
+          <small>Resets ${acMonday()}.</small>
+        </div></div>`;
+    return acPage("Settings", `<div class="list ac-card ac-prof" role="group" aria-label="Signed in as ${AC_WHO.name}, ${AC_WHO.email}"><span class="ac-av" aria-hidden="true">${AC_WHO.name[0]}</span><span class="ac-who"><b>${AC_WHO.name}</b><small>${AC_WHO.email}</small></span></div>
+        ${quota}
+        <div class="list">${acRow("ac-go\" data-to=\"cais", "Connected AIs", "Let Claude, ChatGPT and others use your data")}${acRow("ac-go\" data-to=\"templates", "Templates", "Whole apps to start from")}</div>
+        <div class="list">${acRow("ac-look", "Appearance", "", ` aria-haspopup="menu" aria-expanded="false"`, `${acLookNow()}${I.chevR()}`)}</div>
+        <div class="list">${acRow("ac-privacy", "Privacy Policy", "")}${acRow("ac-go\" data-to=\"licences", "Licences", "")}${acRow("ac-out", "Sign Out", "", "", null)}</div>
+        <div class="list">${acRow("ac-go\" data-to=\"delacct", "Delete Account", "", "", null).replace("li go ac-row", "li go ac-row del")}</div>`, "acct");
+  };
+  SCREENS.cais = () => acPage("Connected AIs", `<p class="ac-p">Let Claude, ChatGPT and other AI apps read your apps and entries, and add to them if you allow it. You sign in and choose what each may do.</p>
+        <div class="list ac-card ac-way"><b>Claude</b><small>Opens Claude on the web. Add it there once and the Claude app on your phone can use it.</small><button type="button" class="btn ac-btn" data-act="ac-claude">Connect Claude</button></div>
+        <div class="list ac-card ac-way"><b>ChatGPT</b><small>In ChatGPT, open Plugins, choose + then Add custom server, and paste this link. Needs a ChatGPT Business or Pro plan until storelah is in ChatGPT's directory.</small>
+          <b>Other Apps</b><small>Claude Code, Cursor, VS Code and others: add a remote server with this link, then sign in when it asks.</small>
+          <span class="ac-link"><code class="ac-url">${AC_MCP}</code><button type="button" class="btn2 ac-2" data-act="ac-copy" aria-label="Copy link">Copy</button></span></div>
+        <div class="set-g"><h2 class="ac-h">Connected Now</h2><div class="list ac-card">${S.claude
+          ? `<span class="ac-who"><b>Claude</b><small>Connected</small></span><button type="button" class="btn2 ac-2" data-act="ac-claude-off">Disconnect</button>`
+          : `<span class="ac-none">No AI app is connected yet.</span>`}</div></div>`, "cais");
+  // Licences: each project's name, what the app uses of it and its licence, its source (licence-notices.ts); the notice
+  // texts themselves are left off the board.
+  const AC_LIC = [
+    ["Geist and Geist Mono", "The app's typefaces", "SIL Open Font License 1.1", "https://github.com/vercel/geist-font"],
+    ["Hugeicons", "The app's icons", "MIT License", "https://github.com/hugeicons/hugeicons"],
+    ["Phosphor Icons", "The microphone, the capture card's marks, the empty-state art and Settings' stickers", "MIT License", "https://github.com/phosphor-icons/core"],
+    ["Lucide", "The search, timer and pencil icons", "ISC License, with the MIT License for icons from Feather", "https://github.com/lucide-icons/lucide"],
+  ];
+  SCREENS.licences = () => acPage("Licences", `<p class="ac-meta">Storelah ships these from other projects, under their own licences.</p>
+        ${AC_LIC.map(([n, u, l, src]) => `<div class="ac-lic"><h2>${n}</h2><p class="ac-meta">${u} · ${l}</p><p class="ac-meta">${src}</p></div>`).join("")}`, "lic");
+  SCREENS.delacct = () => acPage("Delete Account", `<p class="ac-p">Deleting your account removes your apps, their entries and recordings, and every template you published from the gallery. It can't be undone.</p>
+        <label class="ac-lbl" for="ac-del-in">Type DELETE to confirm</label>
+        <input class="ac-in" id="ac-del-in" placeholder="DELETE" autocapitalize="characters" autocomplete="off" spellcheck="false" value="${esc(S.acTyped || "")}">
+        <button type="button" class="btn ac-btn ac-red" id="ac-del-go" data-act="ac-del"${(S.acTyped || "").trim() === "DELETE" ? "" : " disabled"}>Delete Account</button>`, "del");
+  // Sign in: no back, no dock or tabs (app/(auth)). Apple's own button where the phone has it, then Google.
+  const AU_APPLE = `<svg width="16" height="19" viewBox="0 0 814 1000" aria-hidden="true"><path fill="currentColor" d="M788 341c-6 4-108 62-108 190 0 149 131 201 135 203-1 3-21 72-69 142-43 62-88 123-156 123s-86-40-164-40c-77 0-104 41-167 41s-106-57-156-127C45 791 0 666 0 548 0 358 123 257 245 257c64 0 118 42 158 42 38 0 98-45 171-45 28 0 128 3 194 87zM559 158c31-37 53-88 53-139 0-7-1-14-2-20-50 2-110 34-146 76-28 32-55 83-55 135 0 8 1 15 2 18 3 1 9 2 14 2 45 0 102-30 134-72z"/></svg>`;
+  SCREENS.signin = () => `<div class="scr tpl au au-in">
+        <div class="au-hero"><h1 class="t-title">Storelah</h1><p class="ac-p">Say what happened. Storelah files it into your apps.</p></div>
+        <div class="au-acts">
+          <div class="au-ban" id="au-in-ban" role="alert" hidden></div>
+          <button type="button" class="btn au-apple" data-act="au-go">${AU_APPLE}Continue with Apple</button>
+          <p class="au-note">With Hide My Email, Apple gives Storelah a private relay address, so this account won’t link to a Google sign-in.</p>
+          <button type="button" class="btn2 ac-2 au-wide" data-act="au-go">Continue with Google</button>
+          <button type="button" class="au-ghost" data-act="ac-privacy">Privacy Policy</button>
+        </div>
+      </div>`;
+  SCREENS.invite = () => `<div class="scr tpl au au-code">
+        <h1 class="t-title">Invite Code</h1>
+        <p class="ac-p">Storelah is in pre-release. Enter the code you were given to get in.</p>
+        <input class="ac-in" id="au-code" placeholder="Invite code" aria-label="Invite code" autocomplete="off" spellcheck="false">
+        <div class="au-ban bad" id="au-code-ban" role="alert" hidden></div>
+        <button type="button" class="btn ac-btn" data-act="au-code">Continue</button>
+        <hr class="au-div">
+        <h2 class="ac-h">No Code Yet?</h2>
+        <p class="ac-p">Join the waitlist and we'll email you when Storelah opens.</p>
+        <input class="ac-in" id="au-mail" type="email" placeholder="you@example.com" aria-label="Email address" autocomplete="off">
+        <div class="au-ban" id="au-mail-ban" role="status" hidden></div>
+        <button type="button" class="btn2 ac-2 au-wide" data-act="au-list">Join the Waitlist</button>
+        <button type="button" class="au-ghost" data-act="au-other">Use Another Account</button>
+      </div>`;
+  SCREENS.consent = () => `<div class="scr tpl au au-ok">
+        <h1 class="t-title">Before You Start</h1>
+        <p class="ac-p">Storelah sends what you record and type to these outside AI services to do its work, only once you agree. They process it for Storelah only.</p>
+        <div class="list ac-card au-list">${[["An AI speech-to-text service", "turns your voice recordings into text."], ["An AI language service", "reads what you said to fill in entries."], ["An AI routing service", "decides which app and table an entry belongs in."]].map(([n, d]) => `<p><b>${n}</b> ${d}</p>`).join("")}</div>
+        <button type="button" class="btn ac-btn" data-act="au-agree">Agree and Continue</button>
+        <button type="button" class="au-ghost" data-act="ac-privacy">Privacy Policy</button>
+        <button type="button" class="au-ghost" data-act="au-other">Use Another Account</button>
+      </div>`;
+  // Delete Account's two alerts, as the app's (confirmDestructive, then inform): the board's iOS alert.
+  SHEETS["ac-del"] = () => `<div class="scrim" aria-hidden="true"></div>
+      <div class="alert" role="alertdialog" aria-modal="true" aria-labelledby="al-t" aria-describedby="al-m">
+        <p class="al-t" id="al-t">Delete Your Account?</p>
+        <p class="al-m" id="al-m">Your apps, entries, recordings and published templates are deleted. This can't be undone.</p>
+        <div class="al-btns"><button type="button" class="al-b" data-act="close">Cancel</button><button type="button" class="al-b bad" data-act="ac-del-yes">Delete Account</button></div>
+      </div>`;
+  SHEETS["ac-gone"] = () => `<div class="scrim" aria-hidden="true"></div>
+      <div class="alert" role="alertdialog" aria-modal="true" aria-labelledby="al-t" aria-describedby="al-m">
+        <p class="al-t" id="al-t">Account Deleted</p>
+        <p class="al-m" id="al-m">Your account and its data were deleted.</p>
+        <div class="al-btns ac-one"><button type="button" class="al-b" data-act="ac-gone-ok">OK</button></div>
+      </div>`;
+  const auBan = (id, title, msg) => { const b = $(id); if (!b) return; b.innerHTML = `<b>${esc(title)}</b><span>${esc(msg)}</span>`; b.hidden = false; };
+  const acTo = (stack, dir = "fwd") => { S.sheet = null; S.nav = "apps"; S.stack = stack; render(dir); view.scrollTop = 0; };
+  // Appearance: the app's pull-down at the row's right edge, a tick on the choice (the board's own menu, .dd-menu).
+  function acLookOpen(row) {
+    ddClose();
+    const opts = [["system", "System"], ["light", "Light"], ["dark", "Dark"]], now = document.documentElement.dataset.theme || "system";
+    display.insertAdjacentHTML("beforeend", `<div class="dd-catch" aria-hidden="true"></div><div class="rm-menu dd-menu" role="menu" aria-label="Appearance">${opts.map(([v, l]) => `<button type="button" role="menuitemradio" aria-checked="${v === now}" data-look="${v}"><span>${l}</span><i aria-hidden="true">${I.tick}</i></button>`).join("")}</div>`);
+    const d = display.getBoundingClientRect(), r = row.getBoundingClientRect(), k = d.width / display.offsetWidth || 1, m = display.querySelector(".dd-menu");
+    m.style.left = `${Math.round(Math.max(16, (r.right - d.left) / k - m.offsetWidth))}px`;
+    m.style.top = `${Math.round((r.bottom - d.top) / k + 6)}px`;
+    row.setAttribute("aria-expanded", "true");
+    play(m, [{ opacity: 0, transform: "scale(.92)" }, { opacity: 1, transform: "none" }], { duration: 180, easing: "cubic-bezier(.2,.8,.2,1)" });
+    display.querySelector(".dd-catch").addEventListener("click", (e) => { e.stopPropagation(); ddClose(); });
+    m.querySelectorAll("button").forEach((it) => it.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const v = it.dataset.look;
+      if (v === "system") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = v;
+      ddClose();
+      const top = view.scrollTop; render(); view.scrollTop = top;
+    }));
+    m.querySelector('[aria-checked="true"]')?.focus({ preventScroll: true });
+  }
+  function acAct(act, a) {
+    if (act === "ac-go") { if (a.dataset.to === "delacct") S.acTyped = ""; S.stack.push(a.dataset.to); render("fwd"); view.scrollTop = 0; return true; }
+    if (act === "ac-look") { acLookOpen(a); return true; }
+    if (act === "ac-privacy") { toast("Opens the privacy policy"); return true; }
+    if (act === "ac-out") { acTo(["signin"], "back"); return true; }
+    if (act === "ac-claude") { S.claude = true; render(); toast("Opens Claude on the web"); return true; }
+    if (act === "ac-claude-off") { S.claude = false; render(); return true; }
+    if (act === "ac-copy") { a.textContent = "Copied"; setTimeout(() => { if (a.isConnected) a.textContent = "Copy"; }, 1500); return true; }
+    if (act === "ac-del") { if ($("ac-del-in").value.trim() !== "DELETE") return true; S.sheet = { type: "ac-del" }; render(); return true; }
+    if (act === "ac-del-yes") { S.sheet = { type: "ac-gone" }; render(); return true; }
+    if (act === "ac-gone-ok") { S.acTyped = ""; acTo(["signin"], "back"); return true; }
+    // The board's sign-in always asks for a code, as the app does for an account without a pass; any code is right.
+    if (act === "au-go") { acTo(["invite"]); return true; }
+    if (act === "au-code") { if (!$("au-code").value.trim()) { auBan("au-code-ban", "Code not accepted", "Enter your invite code."); return true; } acTo(["consent"]); return true; }
+    if (act === "au-list") {
+      const v = $("au-mail").value.trim(), b = $("au-mail-ban");
+      b.classList.toggle("bad", !v);
+      if (!v) auBan("au-mail-ban", "Not joined", "Enter your email to join.");
+      else if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) { b.classList.add("bad"); auBan("au-mail-ban", "Not joined", "That email doesn't look right."); }
+      else auBan("au-mail-ban", "Joined", "You're on the list. We'll email you at launch.");
+      return true;
+    }
+    if (act === "au-other") { acTo(["signin"], "back"); return true; }
+    if (act === "au-agree") { acTo(["home"]); return true; }
+    if (act === "cjq-up") { cjqGone(true); S.sheet = { type: "quota" }; render(); return true; }
+    return false;
+  }
+  view.addEventListener("input", (e) => {
+    // what is typed is kept across a redraw (an alert opening and closing over the page)
+    if (e.target.id === "ac-del-in") { S.acTyped = e.target.value; $("ac-del-go").disabled = e.target.value.trim() !== "DELETE"; }
+  });
+  view.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    if (e.target.id === "au-code") { e.preventDefault(); acAct("au-code"); }
+    if (e.target.id === "au-mail") { e.preventDefault(); acAct("au-list"); }
+  });
+
+  // The refused recording (QuotaCard): the phone's count was behind and the server refused it for the week. One short card
+  // in the capture card's shell over the dock, "Weekly limit reached" with the brand Upgrade on the same line. It goes
+  // after 8 s (FAILED_STAY_MS), or as Upgrade opens the upgrade sheet; from then on the phone knows, so the mic opens
+  // the upgrade sheet.
+  let cjqTimer;
+  function cjqGone(now) {
+    clearTimeout(cjqTimer);
+    const c = display.querySelector(".mic-job.cj-quota");
+    if (!c) return;
+    if (now || reduce) { c.remove(); return; }
+    c.style.transition = "opacity .2s ease, transform .2s ease"; c.style.opacity = "0"; c.style.transform = "translateY(8px)";
+    setTimeout(() => c.remove(), 200);
+  }
+  function micRefused() {
+    micCancel();
+    setQuota("hit");
+    display.insertAdjacentHTML("beforeend", `<div class="mic-job cj-quota" role="status"><span class="cj-said" aria-live="polite">Weekly limit reached</span><button type="button" class="cjq-up" data-act="cjq-up">Upgrade</button></div>`);
+    const c = display.querySelector(".mic-job.cj-quota");
+    play(c, [{ opacity: 0, transform: "translateY(8px) scale(.98)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: "cubic-bezier(.2,.8,.2,1)" });
+    cjqTimer = setTimeout(() => cjqGone(false), 8000);
+  }
+  // The panel's "Entries this week": Under 200, 200 used (the phone knows: the mic opens the upgrade sheet), or Used up
+  // elsewhere (the phone doesn't know: the mic records, and the send is refused).
+  function setQuota(v) {
+    S.quotaHit = v === "hit";
+    S.quotaElse = v === "else";
+    document.querySelectorAll(".qdemo [data-q]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.q === v)));
+    dock.querySelector(".orb").setAttribute("aria-label", S.quotaHit ? "Record, this week's entries are used" : "Record");
+  }
+
+  // "Flows to test": each starts at the flow's first screen with the panel's toggles set; a flow that begins on a sheet
+  // opens it with a tap on the phone's own control.
+  const flTap = (sel) => { const el = display.querySelector(sel); if (el) el.click(); return !!el; };
+  const FLOWS = {
+    home: () => jump("apps"),
+    "h-search": () => { jump("apps"); const b = display.querySelector('[data-act="recent-search"]'); if (b) b.scrollIntoView({ block: "center" }); },
+    "h-row": () => { jump("apps"); flTap('[data-act="row-open"]'); },
+    "h-exp": () => { jump("apps"); flTap('[data-act="row-open"]'); },
+    "h-ptr": () => jump("apps"),
+    "h-skel": () => jump("apps"),
+    "h-tpls": () => { jump("apps"); const b = display.querySelector('[data-act="tpl-browse"]'); if (b) b.scrollIntoView({ block: "center" }); },
+    acct: () => jump("acct"),
+    look: () => jump("acct"),
+    signin: () => jump("signin"),
+    delacct: () => jump("delacct"),
+    rec: () => jump("apps"),
+    hold: () => jump("apps"),
+    change: () => { setCap("change"); jump("apps"); },
+    none: () => { setCap("none"); jump("apps"); },
+    voice: () => { jump("apps"); flTap('[data-act="row-open"]'); },
+    "q-hit": () => { setQuota("hit"); jump("apps"); },
+    "q-else": () => { setQuota("else"); jump("apps"); },
+    "n-today": () => { jump("apps"); S.nTab = "today"; S.nDay = null; flTap("#tab-notif"); },
+    "n-up": () => { jump("apps"); flTap("#tab-notif"); flTap('[data-act="n-tab"][data-tab="up"]'); },
+    "n-pick": () => { jump("apps"); flTap("#tab-notif"); flTap('[data-act="n-tab"][data-tab="up"]'); flTap('[data-act="n-cal"]'); },
+    "e-tpl": () => jump("template"),
+    setup: () => jump("setup"),
+    overview: () => jump("overview"),
+    "e-daily": () => { jump("overview"); const c = view.querySelector(".dcols"); if (c) c.scrollIntoView({ block: "center" }); },
+    data: () => jump("data"),
+    "e-set": () => jump("change"),
+    "e-del": () => { jump("change"); const b = view.querySelector('[data-act="app-del"]'); if (b) b.scrollIntoView({ block: "center" }); },
+    "t-tpl": () => jump("td-template"),
+    "td-app": () => jump("td-app"),
+    "td-data": () => jump("td-data"),
+    "td-empty": () => jump("td-empty"),
+    "t-view": () => { jump("td-app"); flTap('[data-act="td-edit"]'); },
+    "t-day": () => { jump("td-app"); const x = S.td.items.find((y) => !y.done); if (!x) return; S.sheet = { type: "td-item", seq: x.id, from: "view" }; render(); flTap('.sv-bdg[data-act="td-when"]'); },
+    "t-swipe": () => { jump("td-app"); flTap('[data-act="td-cal-day"][data-d="2026-11-18"]'); },
+    "e-day": () => { jump("overview"); const x = S.entries[0]; if (!x) return; S.sheet = { type: "add-spend", seq: x.seq, from: "view" }; render(); },
+    "n-up-done": () => { jump("apps"); S.nTab = "up"; S.nDay = null; flTap("#tab-notif"); },
+    "n-stat": () => { jump("apps"); S.nTab = "today"; S.nDay = null; flTap("#tab-notif"); },
+  };
+  document.querySelector(".flows").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-flow]");
+    if (!b) return;
+    const id = b.dataset.flow, group = b.parentElement;
+    // every flow starts clean: nothing recording, the mic hearing a to-do, the week under its limit
+    micCancel(); cjqGone(true); ddClose(); rmClose();
+    const key = id;
+    // the To-do flows start on the sample (the Empty flow takes its to-dos away)
+    if (["t-tpl", "td-app", "td-data", "t-view"].includes(key) && !S.td.items.length) S.td = tdFresh();
+    if (key === "delacct") S.acTyped = "";
+    if (key !== "change" && key !== "none") setCap("add");
+    if (key !== "q-hit" && key !== "q-else") setQuota("under");
+    S.nav = "apps";
+    FLOWS[key]();
+    group.querySelectorAll("[data-flow]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  });
+
   // ---- the control column ---------------------------------------------------------------------------------------
   function jump(j) {
     S.dfLoad = false;
@@ -9209,6 +10078,11 @@ ${tdWhenPanel(x)}</div>`;
     if (j === "td-data") { S.stack = ["home", "todo"]; S.td.tab = "data"; }
     // To-do with no to-dos at all, on its page; "Start over" brings the sample back.
     if (j === "td-empty") { S.stack = ["home", "todo"]; S.td = { ...tdFresh(), items: [] }; }
+    // round 91: account Settings and its pages, the Templates page from Home, and the sign-in flow
+    if (j === "acct") S.stack = ["home", "acct"];
+    if (j === "delacct") S.stack = ["home", "acct", "delacct"];
+    if (j === "templates") S.stack = ["home", "templates"];
+    if (j === "signin") S.stack = ["signin"];
     render("fwd");
   }
   document.querySelector(".jump").addEventListener("click", (e) => {
@@ -9258,8 +10132,337 @@ ${tdWhenPanel(x)}</div>`;
   document.querySelectorAll(".bstyles .bs-s").forEach((el) => { el.innerHTML = TEMPLATES.filter((t) => t.tpl).slice(0, 2).map(appBadge).join(""); });
   document.querySelectorAll(".cnames .cn-s").forEach((el) => { el.innerHTML = TEMPLATES.filter((t) => t.tpl).slice(0, 2).map((t) => { const p = t.poster || POSTER0; return `<span class="cn-sw" style="--pb:${p.bg};--pi:${p.ink};--pc:${p.chip};--pci:${p.chipInk}"><span class="cn-nm">${esc(t.name)}</span></span>`; }).join(""); });
   window.POC = { jump, render, get S() { return S; }, addTemplate(t) { TEMPLATES.push(t); HOME_NAME[t.id] = t.name; tplAdded(t.id); render(); }, wFeed: (all) => wFeed(all) };
+
+  // ---- Round 93, item 7: the first open (founder: "very plain and basic, make it minimalistic and smooth flow into the
+  // app by also explaining what the features are"). DIRECTION.md 1, PASS2.md C, COPY.md 1 (the words). Five beats over
+  // the REAL Home: a card, and a cut-out in the board's scrim around the one thing to try. The person does each thing
+  // themselves (the mic, a row and its preview's Edit, an app card); only what they "say" is scripted, through the mic's
+  // own demo words (MIC_SAY, VOICE) and its own landing (micSetDown: MIC.to / MIC.put). Its example rows go when it
+  // ends (Later, Connect, Skip), so Home starts with both apps and nothing made up. It runs once, after consent (armed by
+  // the panel's "First open"), and again from Start over. Reduce Motion: fades only.
+  const ONB_STEPS = [
+    { t: "Just say it", l: "Tap the mic, or hold it, and talk." },
+    { t: "To-do and Expenses are ready", l: "" },
+    { t: "Not right? Say the fix", l: "Tap the row, then Edit. Or fix it by hand." },
+    { t: "Tap an app to see everything", l: "Swipe sideways for the next app." },
+    { t: "Connect your AI", l: "Ask it about anything you saved.", last: true },
+  ];
+  // what the mic "hears" on the first and second go (digits, as live speech-to-text writes them), and where each lands
+  const ONB_SAY = [
+    { heard: "Lunch 12", what: "Lunch", to: "expenses", amount: 12, cat: "Food" },
+    { heard: "Call the dentist at 4 pm", what: "Call the dentist", to: "todo", list: "personal", day: 0, time: "16:00", pri: "normal" },
+  ];
+  // beat 3's row came out wrong (6 am); the preview's Edit says the fix
+  const ONB_FIX = { what: "Pick up the parcel", list: "personal", time: "06:00", fixed: "18:00", words: "Make it 6 pm" };
+  // Bluesky's step transition (ScreenTransition: SlideInRight, Easing.out(Easing.exp), 300 ms; FadeOut 90 ms): out-exp is
+  // 1 - 2^(-10t), drawn as a CSS linear() curve where the browser has it
+  const ONB_EASE = (() => {
+    const pts = [];
+    for (let i = 0; i <= 24; i++) pts.push(i === 24 ? 1 : +(1 - Math.pow(2, (-10 * i) / 24)).toFixed(4));
+    const lin = `linear(${pts.join(", ")})`;
+    return window.CSS && CSS.supports && CSS.supports("transition-timing-function", lin) ? lin : "cubic-bezier(.16, 1, .3, 1)";
+  })();
+  const onb = { on: false, armed: false, step: 0, away: false, why: "", back: 0, raf: 0, n: 0, said: null, fixId: null, dim: false, key: null, want: null, seen: null, still: 0, glideT: 0, rect: null };
+  display.insertAdjacentHTML("beforeend", `<div class="onb" id="onb" hidden><div class="onb-hole off" aria-hidden="true"></div><div class="onb-card" role="dialog" aria-labelledby="onb-t"><div class="onb-top"><span class="onb-dots" role="img"></span><button type="button" class="onb-skip" data-onb="skip">Skip</button></div><div class="onb-in"></div><div class="onb-foot"></div></div></div>`);
+  const onbL = $("onb"), onbHole = onbL.querySelector(".onb-hole"), onbCard = onbL.querySelector(".onb-card");
+  onbL.style.setProperty("--onb-ease", ONB_EASE);
+  // a moment just after the last one, so each example row leads Recently added in the order it came
+  const onbNow = () => new Date(tdNow().getTime() + ++onb.n * 1000);
+  const onbHas = (i) => (ONB_SAY[i].to === "expenses" ? S.entries.some((e) => e.onb) : S.tdM.items.some((x) => x.onb && x.what === ONB_SAY[i].what));
+  // adds example row i; says which Recently added row it is
+  function onbPut(i) {
+    const s = ONB_SAY[i];
+    if (s.to === "expenses") {
+      const seq = nextSeq(S.entries);
+      S.entries.push({ seq, date: TODAY, what: s.what, amount: s.amount, cat: s.cat, at: CLOCK, note: "", onb: true });
+      return `#recent-home .rr[data-act="row-open"][data-seq="${seq}"]`;
+    }
+    const td = S.tdM, id = td.items.reduce((m, y) => Math.max(m, y.id), 0) + 1;
+    td.items.push({ id, list: s.list, what: s.what, pri: s.pri, date: addDays(TODAY, s.day), time: s.time, done: false, added: onbNow(), notes: "", onb: true });
+    return `#recent-home .rr[data-act="td-edit"][data-id="${id}"]`;
+  }
+  // the next go on the mic says the first line not yet saved, and lands it in its own app
+  function onbSay() {
+    const i = onbHas(0) ? (onbHas(1) ? -1 : 1) : 0;
+    if (i < 0) { MIC.to = MIC.put = null; return; }
+    const s = ONB_SAY[i];
+    Object.assign(MIC_SAY, { heard: s.heard, what: s.what, list: s.list || "personal", day: s.day || 0, time: s.time || null, pri: s.pri || "normal" });
+    MIC.to = s.to; MIC.put = () => onbPut(i);
+  }
+  function onbUnsay() { MIC.to = MIC.put = null; if (onb.said) Object.assign(MIC_SAY, onb.said); }
+  const onbHome = (dir) => { S.sheet = null; S.nav = "apps"; S.recentQ = ""; S.recentOpen = false; const away = routeNow() !== "home"; S.stack = ["home"]; render(away ? dir || "back" : undefined); if (away) view.scrollTop = 0; };
+  const onbTop = () => view.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+
+  // ---- the card ----
+  // it sits under the status bar only while beat 3's row and its preview need the middle of Home; else above the dock
+  const onbHigh = (k = onb.step) => k === 2 && routeNow() === "home";
+  function onbPaint(k, first) {
+    const st = ONB_STEPS[k], inn = onbCard.querySelector(".onb-in"), foot = onbCard.querySelector(".onb-foot"), dots = onbCard.querySelector(".onb-dots");
+    const h0 = onbCard.offsetHeight, top0 = onbCard.classList.contains("top"), top1 = onbHigh(k), old = inn.querySelector(".onb-w"), wasLast = !!foot.querySelector('[data-onb="later"]');
+    dots.setAttribute("aria-label", `Step ${k + 1} of ${ONB_STEPS.length}`);
+    dots.innerHTML = ONB_STEPS.map((_, i) => `<i class="${i === k ? "on" : ""}"></i>`).join("");
+    onbCard.querySelector(".onb-skip").hidden = !!st.last;
+    inn.innerHTML = `<div class="onb-w"><h2 class="onb-t" id="onb-t">${esc(st.t)}</h2>${st.l ? `<p class="onb-l">${esc(st.l)}</p>` : ""}</div>`;
+    foot.innerHTML = st.last ? `<button type="button" class="btn ac-btn onb-go" data-onb="connect">Connect</button><button type="button" class="onb-txt" data-onb="later">Later</button>` : `<button type="button" class="btn ac-btn onb-go" data-onb="next">Continue</button>`;
+    onbCard.classList.toggle("top", top1);
+    const w = inn.querySelector(".onb-w");
+    if (first || top0 !== top1) {
+      // it rises into place (a fade under Reduce Motion)
+      const dy = top1 ? -16 : 16;
+      onbCard.animate(reduce ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: `translateY(${dy}px)` }, { opacity: 1, transform: "none" }], { duration: reduce ? 90 : 300, easing: reduce ? "linear" : ONB_EASE });
+    } else {
+      // the old words fade in 90 ms as the new ones slide in from the right in 300 ms; the card eases to its new height
+      if (old) {
+        old.classList.add("onb-ghost"); inn.append(old);
+        old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 90, easing: "linear", fill: "forwards" }).onfinish = () => old.remove();
+      }
+      w.animate(reduce ? [{ opacity: 0 }, { opacity: 1 }] : [{ transform: "translateX(100%)" }, { transform: "none" }], { duration: reduce ? 90 : 300, easing: reduce ? "linear" : ONB_EASE });
+      if (wasLast !== !!st.last) foot.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reduce ? 90 : 200, easing: "linear" });
+      const h1 = onbCard.offsetHeight;
+      if (!reduce && Math.abs(h1 - h0) > 1) onbCard.animate([{ height: `${h0}px` }, { height: `${h1}px` }], { duration: 300, easing: ONB_EASE });
+    }
+    const go = foot.querySelector(".onb-go");
+    if (go) try { go.focus({ preventScroll: true }); } catch (e) { /* not focusable */ }
+  }
+
+  // ---- the cut-out: around the step's target on the real page, the rest under the board's scrim ----
+  function onbTarget() {
+    const k = onb.step, home = routeNow() === "home" && !S.sheet;
+    if (!home) return null;
+    if (k === 0) { const o = dock.hidden ? null : dock.querySelector(".orb"); return o ? { key: "mic", els: [o], round: true } : null; }
+    if (k === 1 || k === 3) { const els = [...view.querySelectorAll('.poster[data-app="expenses"], .poster[data-app="todo"]')]; return els.length ? { key: "apps", els } : null; }
+    if (k === 2) { const r = view.querySelector(`#recent-home .rr[data-act="td-edit"][data-id="${onb.fixId}"]`); return r ? { key: "row", els: [r] } : null; }
+    const p = $("profile-btn");
+    return p ? { key: "ai", els: [p], round: true } : null;
+  }
+  function onbMeasure(t) {
+    const d = display.getBoundingClientRect(), k = d.width / display.offsetWidth || 1;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const el of t.els) { const r = el.getBoundingClientRect(); x0 = Math.min(x0, r.left); y0 = Math.min(y0, r.top); x1 = Math.max(x1, r.right); y1 = Math.max(y1, r.bottom); }
+    const P = 6, x = (x0 - d.left) / k - P, y = (y0 - d.top) / k - P, w = (x1 - x0) / k + 2 * P, h = (y1 - y0) / k + 2 * P;
+    // the target's own corners plus the 6 pt it stands out by (HIG: the contour keeps its shape as it moves)
+    const own = parseFloat(getComputedStyle(t.els[0]).borderTopLeftRadius) || 0;
+    return { x, y, w, h, r: t.round ? Math.min(w, h) / 2 : Math.max(12, own + P) };
+  }
+  const onbSame = (a, b) => !!a && !!b && ["x", "y", "w", "h", "r"].every((q) => Math.abs(a[q] - b[q]) < 0.5);
+  function onbSet(r) {
+    onb.rect = r;
+    Object.assign(onbHole.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px`, borderRadius: `${r.r}px` });
+  }
+  function onbPlace() {
+    const t = onbTarget();
+    if (!t) {
+      // nothing to point at here (an app page, a preview with its own scrim, Settings): the card stays, nothing is dimmed
+      if (onb.dim) { onb.dim = false; onbHole.classList.add("off"); }
+      onb.key = null; onb.want = null;
+      return;
+    }
+    const r = onbMeasure(t);
+    if (t.key !== onb.key) {
+      // a new target: wait until it holds still (a page sliding in, a shelf gliding), then the cut-out moves to it
+      if (!onbSame(r, onb.seen)) { onb.seen = r; onb.still = 0; return; }
+      if (++onb.still < 2) return;
+      const was = onb.key;
+      onb.key = t.key;
+      if (!onb.dim || !was || reduce) {
+        // from nothing, or under Reduce Motion: it fades out where it was and in where it goes
+        const show = () => { onbSet(r); onbHole.classList.remove("off"); };
+        if (onb.dim && reduce) { onbHole.classList.add("off"); clearTimeout(onb.glideT); onb.glideT = setTimeout(show, 90); }
+        else show();
+      } else {
+        onbHole.classList.add("glide"); onbSet(r);
+        clearTimeout(onb.glideT); onb.glideT = setTimeout(() => onbHole.classList.remove("glide"), 320);
+      }
+      onb.dim = true;
+      return;
+    }
+    // the same target, moved (a scroll, a row washed in): the cut-out follows at once
+    if (!onbSame(r, onb.rect)) onbSet(r);
+  }
+
+  // ---- while it runs: out of the way while the mic is busy or a sheet is open (beat 3's preview aside: the card stays
+  // over it), then back; a beat's own end ----
+  function onbTick() {
+    if (!onb.on) return;
+    const mic = MIC.phase !== "idle", sheet = !!S.sheet && !(onb.step === 2 && S.sheet.type === "td-view"), busy = mic || sheet;
+    if (busy && !onb.away) { onb.away = true; onb.why = mic ? "mic" : "sheet"; clearTimeout(onb.back); onb.back = 0; onbL.classList.add("away"); }
+    if (!busy && onb.away && !onb.back) {
+      // a line just landed: the mic's next go says the next line at once, whenever it comes
+      if (onb.step === 0 && onb.why === "mic") onbSay();
+      onb.back = setTimeout(onbReturn, onb.why !== "mic" ? 250 : onb.step === 0 ? 1100 : 900);
+    }
+    if (!onb.away) {
+      const hi = onbHigh();
+      if (hi !== onbCard.classList.contains("top")) { onbCard.classList.toggle("top", hi); onbCard.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reduce ? 90 : 200, easing: "linear" }); }
+      onbPlace();
+    }
+    onb.raf = requestAnimationFrame(onbTick);
+  }
+  function onbReturn() {
+    onb.back = 0;
+    if (!onb.on || MIC.phase !== "idle" || (S.sheet && !(onb.step === 2 && S.sheet.type === "td-view"))) return;
+    onb.away = false; onbL.classList.remove("away");
+    if (onb.step === 0) {
+      // both lines said: on to the two apps they landed in; else the mic waits for the next line
+      if (onbHas(0) && onbHas(1)) { onbUnsay(); onbStep(1); return; }
+    }
+    const go = onbCard.querySelector(".onb-go");
+    if (go) try { go.focus({ preventScroll: true }); } catch (e) { /* not focusable */ }
+  }
+  // gets the phone ready for step k, then draws it
+  function onbStep(k) {
+    onb.step = k; onb.key = null; onb.seen = null;
+    if (k === 1) {
+      onbUnsay();
+      if (routeNow() !== "home" || S.sheet) onbHome();
+      onbTop(); shelfTo(0);
+    }
+    if (k === 2) {
+      onbHome();
+      const td = S.tdM, id = td.items.reduce((m, y) => Math.max(m, y.id), 0) + 1;
+      td.items.push({ id, list: ONB_FIX.list, what: ONB_FIX.what, pri: "normal", date: TODAY, time: ONB_FIX.time, done: false, added: onbNow(), notes: "", onb: true });
+      VOICE.td[ONB_FIX.what] = { words: ONB_FIX.words, apply: (x) => { x.time = ONB_FIX.fixed; } };
+      onb.fixId = id;
+      render();
+      // the row sits under the card, clear of it, and is washed in as a new row is
+      const row = view.querySelector(`#recent-home .rr[data-act="td-edit"][data-id="${id}"]`);
+      if (row) {
+        const d = display.getBoundingClientRect(), kk = d.width / display.offsetWidth || 1;
+        view.scrollTo({ top: Math.max(0, view.scrollTop + (row.getBoundingClientRect().top - d.top) / kk - 330), behavior: reduce ? "auto" : "smooth" });
+        setTimeout(() => spotIn(() => (row.isConnected ? row : null)), reduce ? 0 : 260);
+      }
+    }
+    if (k === 3) { undoGone(); onbHome(); onbTop(); shelfTo(0); }
+    if (k === 4) { onbHome(); onbTop(); }
+    onbPaint(k, false);
+  }
+  function onbNext() {
+    const k = onb.step;
+    if (k === 0) {
+      // Continue before both were said: what wasn't said is saved all the same, and washed in
+      const sel = [0, 1].filter((i) => !onbHas(i)).map(onbPut);
+      if (sel.length) { onbUnsay(); onbHome(); render(); sel.forEach((q) => spotIn(() => view.querySelector(q))); }
+    }
+    if (k < ONB_STEPS.length - 1) onbStep(k + 1);
+  }
+
+  // ---- start and end ----
+  function onbStart(delay = 0) {
+    if (onb.on) onbEnd("quiet");
+    onb.on = true; onb.step = 0; onb.n = 0; onb.away = false; onb.dim = false; onb.key = null; onb.seen = null; onb.rect = null; onb.fixId = null;
+    setCap("add"); setQuota("under");
+    onb.said = { ...MIC_SAY };
+    onbSay();
+    setTimeout(() => {
+      if (!onb.on) return;
+      onbHole.classList.add("off"); onbHole.classList.remove("glide");
+      onbL.classList.remove("away"); onbL.hidden = false;
+      onbL.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reduce ? 90 : 220, easing: reduce ? "linear" : "ease-out" });
+      onbPaint(0, true);
+      cancelAnimationFrame(onb.raf); onb.raf = requestAnimationFrame(onbTick);
+    }, delay);
+  }
+  // the example rows go, and everything the tour lent the mic goes back
+  function onbClean() {
+    if (MIC.phase !== "idle") micCancel();
+    onbUnsay(); onb.said = null;
+    delete VOICE.td[ONB_FIX.what];
+    const drop = (xs) => { for (let i = xs.length - 1; i >= 0; i--) if (xs[i].onb) xs.splice(i, 1); };
+    drop(S.entries); drop(S.tdM.items); if (S.tdE) drop(S.tdE.items);
+    if (S.svUndo && S.svUndo.key === `td:${onb.fixId}`) S.svUndo = null;
+    if (S.tdM.undo != null && !S.tdM.items.some((x) => x.id === S.tdM.undo)) S.tdM.undo = null;
+    undoGone();
+  }
+  function onbEnd(how) {
+    if (!onb.on) return;
+    onb.on = false;
+    cancelAnimationFrame(onb.raf); clearTimeout(onb.back); clearTimeout(onb.glideT); onb.back = 0;
+    // (a tour started again within the fade keeps its layer)
+    const shut = () => { if (onb.on) return; onbL.hidden = true; onbL.classList.remove("away"); onbHole.classList.add("off"); };
+    onbClean();
+    // the panel took over (another flow, a jump, Start over): it draws the phone itself
+    if (how === "quiet") { shut(); return; }
+    // Later, Skip: the card and the scrim fade in 90 ms and Home is just there; Connect opens Connected AIs
+    const fade = onbL.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 90, easing: "linear", fill: "forwards" });
+    fade.onfinish = () => { shut(); fade.cancel(); };
+    if (how === "connect") { acTo(["home", "acct", "cais"]); return; }
+    onbHome();
+    onbTop();
+  }
+  onbCard.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-onb]");
+    if (!b || !onb.on || onb.away) return;
+    const w = b.dataset.onb;
+    if (w === "next") onbNext();
+    else if (w === "skip" || w === "later") onbEnd("home");
+    else if (w === "connect") onbEnd("connect");
+  });
+  // Outside the cut-out the dimmed page takes no tap, drag or scroll; inside it, the real thing works.
+  const onbBlock = (e) => {
+    if (!e.isTrusted || !onb.on || onb.away || !onb.dim || !onb.rect || display.classList.contains("cmt-picking")) return;
+    if (!(e.target instanceof Node) || !display.contains(e.target) || onbCard.contains(e.target)) return;
+    const p = e.touches ? e.touches[0] || e.changedTouches[0] : e;
+    if (!p || p.clientX == null) return;
+    const d = display.getBoundingClientRect(), k = d.width / display.offsetWidth || 1, x = (p.clientX - d.left) / k, y = (p.clientY - d.top) / k, h = onb.rect;
+    if (x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) return;
+    e.stopPropagation();
+    if (e.cancelable) e.preventDefault();
+  };
+  for (const t of ["pointerdown", "pointerup", "mousedown", "mouseup", "click", "dblclick", "contextmenu", "touchstart", "touchend", "wheel"]) window.addEventListener(t, onbBlock, { capture: true, passive: false });
+  // It starts once after consent, when armed (the panel's "First open"); Start over plays it again over the fresh Home.
+  display.addEventListener("click", (e) => {
+    if (!onb.armed || !(e.target instanceof Element) || !e.target.closest('[data-act="au-agree"]')) return;
+    onb.armed = false;
+    onbStart(260);
+  });
+  $("restart").addEventListener("click", () => onbStart(260));
+  // the panel's flows, jumps and demo switches take the phone back: the tour ends first, quietly
+  document.querySelector("aside.panel").addEventListener("click", (e) => {
+    if (onb.on && e.target instanceof Element && e.target.closest(".flows [data-flow], .jump [data-jump], .capdemo button, #pickp button, #restart")) onbEnd("quiet");
+  }, true);
+  FLOWS.first = () => { onb.armed = true; jump("signin"); };
+  {
+    const si = document.querySelector('.flows [data-flow="signin"]');
+    if (si) si.insertAdjacentHTML("afterend", `<button type="button" class="fl" data-flow="first" aria-pressed="false"><b>First open</b><small>Sign in, then follow the tour</small></button>`);
+  }
+  window.POC.onb = { start: onbStart, end: onbEnd, next: onbNext, get on() { return onb.on; }, get step() { return onb.step; }, get away() { return onb.away; }, get dim() { return onb.dim; }, get fixId() { return onb.fixId; } };
 })();
 </script>
+<style>
+/* ROUND 93, item 7: the first open. A card over the real Home and a cut-out in the board's scrim (--scrim) around the one
+   thing to try (DIRECTION.md 1, PASS2.md C). Over the page, its sheets and the dock; under the toast and the undo ring.
+   The card: the sheet's surface and radius (28), 20 side padding; the title as a sheet's (22/28 600), one 15/20 line in
+   --ink-2; the board's 48 tall primary button (.btn.ac-btn); Skip and Later plain grey words (no accent: the
+   neutral-controls rule). Dots 8 x 8, 8 apart: the step on in --ink, the rest the shelf dots' quiet grey (no blue). */
+#display .onb { position: absolute; inset: 0; z-index: 25; pointer-events: none; transition: opacity .2s ease-out; }
+#display .onb[hidden] { display: none; }
+#display .onb.away { opacity: 0; transition: opacity 90ms linear; }
+#display .onb.away .onb-card { pointer-events: none; }
+/* the cut-out: the target's corners + 6, the scrim all round it; it glides 300 ms on the out-exp curve (a fade under
+   Reduce Motion, from the script) */
+#display .onb-hole { position: absolute; left: 0; top: 0; width: 0; height: 0; border-radius: 20px; box-shadow: 0 0 0 2400px var(--scrim); pointer-events: none; transition: opacity 90ms linear; }
+#display .onb-hole.off { opacity: 0; }
+#display .onb-hole.glide { transition: left .3s var(--onb-ease), top .3s var(--onb-ease), width .3s var(--onb-ease), height .3s var(--onb-ease), border-radius .3s var(--onb-ease), opacity 90ms linear; }
+/* the card sits just above the dock (the mic stays in reach under it), or under the status bar while a row's preview
+   needs the middle of the screen */
+#display .onb-card { position: absolute; left: 12px; right: 12px; bottom: 104px; box-sizing: border-box; display: grid; padding: 4px 20px 20px; overflow: hidden; border-radius: 28px; background: var(--bg); box-shadow: 0 24px 60px rgba(0, 0, 0, .28), 0 2px 8px rgba(0, 0, 0, .12); pointer-events: auto; }
+#display .onb-card.top { top: 62px; bottom: auto; }
+#display .onb-top { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
+#display .onb-dots { display: flex; gap: 8px; }
+#display .onb-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--shf-dot); }
+#display .onb-dots i.on { background: var(--ink); }
+#display .onb-skip { height: 44px; margin-right: -8px; padding: 0 8px; border: 0; background: none; font: 500 15px/20px var(--font); color: var(--ink-2); cursor: pointer; }
+#display .onb-skip[hidden] { display: none; }
+#display .onb-in { position: relative; padding: 4px 0 16px; }
+#display .onb-w { display: grid; gap: 4px; }
+#display .onb-ghost { position: absolute; left: 0; right: 0; top: 4px; pointer-events: none; }
+#display .onb-t { margin: 0; font: 600 22px/28px var(--font); letter-spacing: -.3px; color: var(--ink); }
+#display .onb-l { margin: 0; font: 400 15px/20px var(--font); color: var(--ink-2); }
+#display .onb-foot { display: grid; gap: 4px; }
+#display .onb-foot .ac-btn { margin-top: 0; }
+#display .onb-txt { height: 44px; margin-bottom: -8px; border: 0; background: none; font: 500 17px/22px var(--font); color: var(--ink-2); cursor: pointer; }
+#display .onb-skip:focus-visible, #display .onb-txt:focus-visible, #display .onb-go:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
+</style>
 <style>
 /* Comments: added to the prototype's side panel, nothing else changed. */
 .cmt-col { padding-top: 24px; min-width: 0; }
@@ -9336,7 +10539,8 @@ ${tdWhenPanel(x)}</div>`;
   // Where the phone is: the template, the screen, and what's open on it, from the prototype's own state.
   const ROUTES = { template: "Template page", todoTpl: "Template page", home: "Home", salary: "Setup · Salary", payday: "Setup · Payday",
     commits: "Setup · Commitments", save: "Setup · Savings", summary: "Setup · Your numbers", when: "Change · When", change: "Settings",
-    monthly: "Change · Monthly", stopped: "Change · Stopped" };
+    monthly: "Change · Monthly", stopped: "Change · Stopped", templates: "Templates", acct: "Account Settings",
+    cais: "Connected AIs", licences: "Licences", delacct: "Delete Account", signin: "Sign in", invite: "Invite Code", consent: "Before You Start" };
   const DTABS = ["Spending", "Money in", "Commitments", "Plan"];
   const SHEETS = { "td-item": "To-do drawer", "td-view": "To-do preview", "other-entry": "Add a spend", commit: "Commitment", pm: "Pay month", why: "Daily rate",
     connect: "Ask AI", "add-money": "Additional income", "add-monthly": "Add a monthly", "cal-start": "Pay month start", locked: "Locked row",
