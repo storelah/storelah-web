@@ -205,7 +205,6 @@ export const Template = Type.Object({
   isDefault: Type.Boolean(),
   isMine: Type.Boolean(),
   status: literals(TEMPLATE_STATUSES),
-  adoptCount: Type.Number(),
   /** How many tables and components the spec holds. */
   collections: Type.Number(),
   components: Type.Number(),

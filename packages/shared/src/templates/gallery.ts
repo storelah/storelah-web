@@ -39,14 +39,14 @@ export function featured<T extends { slug: string; isDefault: boolean }>(publish
 
 /**
  * What a card and a template's page say beside the author: "New", as the approved design has it (poc.html's template
- * screen, "Storelah · New"), whatever the adoption count. The count is still stored and counted (templates.adopt_count),
- * only not shown: the owner's decision of 2026-11-04.
+ * screen, "Storelah · New"): the owner's decision of 2026-11-04. Since round 93 (the founder, 6 Dec: "remove that for
+ * all apps") nothing counts adoptions any more, and the server no longer sends a count.
  */
 export function usesLabel(): string {
   return "New";
 }
 
-type Credited = { isDefault: boolean; authorName: string; status: string; adoptCount: number };
+type Credited = { isDefault: boolean; authorName: string; status: string };
 
 /** The name Storelah's own templates are credited to on a card, next to its avatar and the verified badge. */
 export const STORELAH_AUTHOR = "Storelah";

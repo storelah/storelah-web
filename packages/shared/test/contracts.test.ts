@@ -96,7 +96,6 @@ const template = {
   isDefault: true,
   isMine: false,
   status: "published",
-  adoptCount: 4,
   collections: 1,
   components: 3,
   componentTypes: ["table"],

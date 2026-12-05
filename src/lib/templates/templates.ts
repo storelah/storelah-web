@@ -63,7 +63,6 @@ export type TemplateSummary = {
   /** Written by the asking tenant: they may publish, unpublish and delete it. */
   isMine: boolean;
   status: t.TemplateStatus;
-  adoptCount: number;
   collections: number;
   components: number;
   /** Component types in page order, for a quick "what is in it". */
@@ -95,7 +94,6 @@ function summary(row: t.Template, tenantId: string): TemplateSummary {
     isDefault: row.tenantId === null,
     isMine: row.tenantId !== null && row.tenantId === tenantId,
     status: row.status,
-    adoptCount: row.adoptCount,
     collections: spec.collections?.length ?? 0,
     components: spec.components?.length ?? 0,
     componentTypes: (spec.components ?? []).map((c) => c.type),
@@ -279,7 +277,7 @@ export async function lockTemplateUse(tx: Tx, tenantId: string, slug: string): P
  * generated app; the slug and name get a number when already taken. The app keeps its link to the template, the spec's
  * revision and its config, and each table's rules; the spec is the migrated one the check returns. A template with
  * setup is refused with `setupReason`: only its setup route builds it. One the tenant already has an app from is
- * refused with 409 and that app's slug. A published template's adoption count goes up by one. Returns the new app's slug.
+ * refused with 409 and that app's slug. Returns the new app's slug.
  * A build on a `catalogue` its cards need more than is refused as if the template were gone (the gallery doesn't list it).
  */
 export async function adoptTemplate(tenantId: string, slug: string, setupReason = SETUP_NEEDED_WEB_REASON, catalogue = Infinity): Promise<TemplateResult<{ slug: string; name: string }>> {
@@ -303,7 +301,6 @@ export async function adoptTemplate(tenantId: string, slug: string, setupReason 
     buildsAsApp(extras) ? { actor: "app" } : {},
   ).finally(() => invalidateTenantSchema(tenantId));
   if ("had" in made) return { ok: false, status: 409, errors: [alreadyHave(made.had.name)], slug: made.had.slug };
-  await countAdoption(tenantId, slug);
   return { ok: true, value: { slug: made.app.slug, name } };
 }
 
@@ -314,8 +311,3 @@ export const templateLink = (slug: string, spec: TemplateSpec) => ({
   config: appConfigOf(spec),
   rules: tableRulesOf(spec),
 });
-
-/** One more app made from a published template (the gallery's count): adopting it, or setting it up. */
-export async function countAdoption(tenantId: string, slug: string): Promise<void> {
-  await withTenant(tenantId, (tx) => tx.execute(sql`select template_adopted(${slug})`));
-}

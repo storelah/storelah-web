@@ -1195,7 +1195,10 @@ export const templates = pgTable(
     /** The structure: a TemplateSpec (src/lib/templates/spec.ts). */
     spec: jsonb("spec").$type<Record<string, unknown>>().notNull(),
     status: text("status", { enum: TEMPLATE_STATUSES }).notNull().default("draft"),
-    /** Apps made from it by anyone. Moved only by template_adopted(). */
+    /**
+     * Apps made from it by anyone. Moved only by template_adopted(). Unused since round 93 (nothing counts or reads it);
+     * kept for the deploy window, when a running older server still reads it, and dropped in a later release.
+     */
     adoptCount: integer("adopt_count").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
