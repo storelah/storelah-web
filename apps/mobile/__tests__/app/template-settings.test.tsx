@@ -36,6 +36,7 @@ const mockPush = jest.fn();
 const mockNavigate = jest.fn();
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: mockPush, navigate: mockNavigate, back: jest.fn() }),
+  usePathname: () => "/apps/expenses",
 }));
 jest.mock("@/ui/alerts", () => ({ confirmDestructive: jest.fn(async () => true) }));
 

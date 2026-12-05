@@ -38,6 +38,7 @@ jest.mock("expo-router", () => ({
   useRouter: () => ({ push: mockPush, navigate: jest.fn() }),
   useFocusEffect: (effect: () => unknown) => mockFocus.add(effect),
   useLocalSearchParams: () => mockParams,
+  usePathname: () => "/notifications",
 }));
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 jest.mock("@/lib/auth/session", () => ({
@@ -428,12 +429,19 @@ describe("Today", () => {
     expect(screen.getByRole("button", { name: "Try Again" })).toBeOnTheScreen();
   });
 
-  it("opens a to-do's preview over the list, and Expenses' figure its app's page", async () => {
+  it("opens a to-do's preview over the list, and Expenses' figure a preview in place, whose Expand opens its app", async () => {
     show();
     await waitFor(() => expect(cards().length).toBeGreaterThan(0));
     await act(async () => fireEvent.press(card("finance:plan")));
+    // Round 93: a tap never leaves the page; the figure's preview, its app's badge, Expand and Close, no foot.
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(await screen.findByTestId("status-preview")).toBeOnTheScreen();
+    expect(screen.getByTestId("status-preview-app")).toHaveTextContent("Expenses");
+    expect(screen.queryByTestId("row-preview-voice")).toBeNull();
+    await act(async () => fireEvent.press(screen.getByRole("button", { name: "Open in Expenses" })));
     // From here, so its back comes back here (AppPage `openedFrom`), not to Home.
     expect(mockPush).toHaveBeenCalledWith(LINKS.appFromNotifications("finance"));
+    expect(screen.queryByTestId("status-preview")).toBeNull();
     expect(LINKS.appFromNotifications("finance")).toBe("/apps/finance?from=notifications");
     // To-do keeps no data config here: its record sheet.
     await act(async () => fireEvent.press(card("todo:fix-login")));

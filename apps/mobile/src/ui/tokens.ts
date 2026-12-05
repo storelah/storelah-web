@@ -1492,10 +1492,16 @@ export const PREVIEW_BADGE = {
  * ink-2), and stays put while the rest scrolls; 10 under it the title. Its foot (`.sv-foot`), 18 under the rest: two
  * equal buttons 8 apart (`footButton`), each the app's default grey button (`.sv-b`: ui/Button.tsx `soft`). Editing,
  * Done is the one filled in the brand blue (`brand`, SemiBold); recording, Edit by voice is too (`.sv-vmic.rec`).
+ * Round 92/93: the preview's foot is one round pill on the leading side (`voice`, `.sv-foot .sv-vmic`: 44 tall, fully
+ * round, 14 in before the mic and 18 after the words); Expand sits 12 left of Close (`expandGap`, `.sv-tb`); "View info"
+ * is quieter (`more`: 13/18 Regular in ink-3, 2 to its chevron).
  */
 export const PREVIEW_CARD = {
   top: 16,
   close: { size: 32, radius: RADII.sm, glyph: 16 },
+  expandGap: 12,
+  voice: { paddingLeft: 14, paddingRight: 18, borderRadius: 22 },
+  more: { fontFamily: FONTS.regular, fontSize: 13, lineHeight: 18, gap: 2 },
   /** Under the top row to the title: the card's 14, 4 back. */
   underTop: 10,
   /**

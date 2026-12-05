@@ -3,9 +3,12 @@
 // amount on one line, then its day, start and end as badges (preview.ts commitmentView). It changes through Settings,
 // so it has no Edit, no voice and no foot, and nothing folds under View info. It reads its app's money facts, which
 // Coming up has already read; meanwhile it waits in the preview's shape, and a read that fails with nothing kept says
-// so with Try Again, as a row's preview does (RowDrawer's NotLoaded, in a drawer headed by its name).
+// so with Try Again, as a row's preview does (RowDrawer's NotLoaded, in a drawer headed by its name). Its Expand (round
+// 93, board `svExpand` "commit") opens where it lives: its app's Commitments change, as Settings' tile does
+// (features/numbers/open-change.ts), on its own sheet.
 import { useEffect } from "react";
 
+import { useOpenChange } from "@/features/numbers/open-change";
 import { Drawer, DrawerShell } from "@/features/setup/Drawer";
 import { useMoneyFacts } from "@/lib/api/queries/money";
 
@@ -13,11 +16,17 @@ import { commitmentView } from "./preview";
 import { NotLoaded } from "./RowDrawer";
 import { PreviewSkeleton, RowPreview } from "./RowPreview";
 
-/** The app a commitment belongs to: its slug, its name for the badge, its template for the badge's colour. */
-export type CommitmentApp = { slug: string; name: string; templateSlug: string | null };
+/** What Settings' Commitments change opens from: the app's own config (its setup and change rows). */
+type ChangeConfig = Parameters<ReturnType<typeof useOpenChange>>[1];
+
+/**
+ * The app a commitment belongs to: its slug, its name for the badge, its template for the badge's colour, and its config
+ * as the apps list has it, for Expand (none: no Expand).
+ */
+export type CommitmentApp = { slug: string; name: string; templateSlug: string | null; config?: ChangeConfig };
 
 /** With no folded lines there is nothing for View info to open. */
-const NOTHING_FOLDED = () => {};
+export const NOTHING_FOLDED = () => {};
 
 export function CommitmentPreview({
   app,
@@ -34,6 +43,7 @@ export function CommitmentPreview({
   const read = useMoneyFacts(app.slug);
   const facts = read.data;
   const row = facts?.commitments.find((c) => c.id === id);
+  const openChange = useOpenChange(app.slug);
   // Gone since Coming up was read (removed in Settings meanwhile): nothing to show.
   useEffect(() => {
     if (facts && !row) onClose();
@@ -56,6 +66,17 @@ export function CommitmentPreview({
           more={false}
           onMore={NOTHING_FOLDED}
           onClose={onClose}
+          expand={
+            app.config
+              ? {
+                  label: `Open in ${app.name}`,
+                  onPress: () => {
+                    onClose();
+                    openChange("commits", app.config, facts, row.what);
+                  },
+                }
+              : undefined
+          }
           testID="commitment-preview"
         />
       ) : (

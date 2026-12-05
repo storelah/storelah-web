@@ -97,11 +97,10 @@ export const CloseGlyph = ({ size = 14, color }: GlyphProps) => (
   </Glyph>
 );
 
-/** Edit's pencil (board round 81 `I.pen`, Lucide's pencil, ISC): 18 at 1.7. */
-export const PencilGlyph = ({ size = 18, color, stroke = 1.7 }: GlyphProps) => (
-  <Glyph size={size} width={stroke} color={color}>
-    <Path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />
-    <Path d="m15 5 4 4" />
+/** A preview's Expand (board round 93 `I.expand`, Lucide's maximize-2, ISC): Close's size and stroke. */
+export const ExpandGlyph = ({ size = 16, color }: GlyphProps) => (
+  <Glyph size={size} width={2} color={color}>
+    <Path d="M15 3h6v6M21 3l-7 7M3 21l7-7M9 21H3v-6" />
   </Glyph>
 );
 

@@ -10,10 +10,12 @@
 // under a date to 8 over the next one; where it stops (the last date, or before a month row) it ends on a small dot. A
 // date with nothing on it draws neither.
 //
-// A card opens what it's about: a to-do its preview (the drawer over the list in its app's look once its app is read;
-// its record sheet when the table keeps no drawer or the app does not load), a Coming up commitment its preview (board
-// v111 `SHEETS["n-commit"]`, features/record/CommitmentPreview.tsx), a money figure (and Today's commitment, which
-// comes from Home's line with no row to read) its app's page. It swipes left to one Done (./SwipeRow.tsx, round 88):
+// A card opens what it's about, in place (round 93: a tap never leaves the page; going to the app is the preview's
+// Expand): a to-do its preview (the drawer over the list in its app's look once its app is read; its record sheet when
+// the table keeps no drawer or the app does not load), a Coming up commitment its preview (board v111
+// `SHEETS["n-commit"]`, features/record/CommitmentPreview.tsx), a money figure (and Today's commitment, which comes from
+// Home's line with no row to read) a small preview of its words (board `SHEETS["n-stat"]`,
+// features/record/StatusPreview.tsx). It swipes left to one Done (./SwipeRow.tsx, round 88):
 // every Today card and a Coming up to-do, not a commitment (it changes through Settings); done, the undo ring offers to
 // take it back (features/shell/UndoRing.tsx).
 //
@@ -70,6 +72,7 @@ import { useTickDue } from "@/features/home/up-next";
 import { FlowToast } from "@/features/numbers/FlowToast";
 import { CommitmentPreview, type CommitmentApp } from "@/features/record/CommitmentPreview";
 import { EntryDrawer } from "@/features/record/RowDrawer";
+import { StatusPreview } from "@/features/record/StatusPreview";
 import { useFloatingTabBarHeight } from "@/features/shell/FloatingTabBar";
 import { PAGE_TITLE, PickDayButton } from "@/features/shell/headers";
 import { useUndo } from "@/features/shell/UndoRing";
@@ -294,6 +297,7 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
   // ---- Opening a card ------------------------------------------------------------------------------------------------
   const [preview, setPreview] = useState<Preview | null>(null);
   const [commitment, setCommitment] = useState<{ app: CommitmentApp; id: string; name: string } | null>(null);
+  const [status, setStatus] = useState<Card | null>(null);
   const bundle = useAppBundle(preview?.slug ?? "");
   const client = useQueryClient();
   // The to-do last tapped, while its app's bundle is read: a later tap takes over from it.
@@ -306,16 +310,15 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
         return;
       }
       asked.current = null;
+      const app = apps?.find((a: App) => a.slug === card.appSlug);
       if (card.commitment) {
-        const app = { slug: card.appSlug, name: card.appName, templateSlug: card.templateSlug };
-        setCommitment({ app, id: card.commitment, name: card.title });
+        const of = { slug: card.appSlug, name: card.appName, templateSlug: card.templateSlug, config: app?.config };
+        setCommitment({ app: of, id: card.commitment, name: card.title });
         return;
       }
-      const app = apps?.find((a: App) => a.slug === card.appSlug);
       const table = card.tick && app?.collections.find((c) => c.id === card.tick?.collectionId)?.key;
       if (card.kind !== "todo" || !card.tick || !app || !table) {
-        // Its back comes back here, to this tab where it was left, not to Home (AppPage `openedFrom`).
-        router.push(LINKS.appFromNotifications(card.appSlug));
+        setStatus(card);
         return;
       }
       const want: Preview = { slug: app.slug, table, id: card.tick.recordId };
@@ -540,6 +543,20 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
           id={commitment.id}
           name={commitment.name}
           onClose={() => setCommitment(null)}
+        />
+      ) : null}
+      {status ? (
+        <StatusPreview
+          app={status.appName}
+          templateSlug={status.templateSlug}
+          title={status.title}
+          figure={status.right}
+          onExpand={() => {
+            setStatus(null);
+            // Its back comes back here, to this tab where it was left, not to Home (AppPage `openedFrom`).
+            router.push(LINKS.appFromNotifications(status.appSlug));
+          }}
+          onClose={() => setStatus(null)}
         />
       ) : null}
     </PortalScope>

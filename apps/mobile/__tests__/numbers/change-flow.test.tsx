@@ -12,6 +12,7 @@ import { useSettingsHub } from "@/features/app/settings-hub";
 import { useNumbersDraft } from "@/features/numbers/draft";
 import { ChangeScreen } from "@/features/numbers/ChangeFlow";
 import { changePath } from "@/features/numbers/open-change";
+import { amountDigits } from "@/features/setup/flow";
 import { useFlowToast } from "@/features/numbers/FlowToast";
 import { StartSheet } from "@/features/numbers/StartSheet";
 import { qk } from "@/lib/api/queries/keys";
@@ -305,6 +306,19 @@ describe("My commitments", () => {
     draw(<ChangeScreen slug={SLUG} screen="commits" />);
     await screen.findByText("Your monthly commitments");
   };
+
+  it("opened from a commitment's preview, the list opens on that commitment's own sheet (round 93)", async () => {
+    const opening = openChange(facts);
+    const second = opening.commits[1];
+    useNumbersDraft
+      .getState()
+      .open(SLUG, opening, changePath(config, "commits")!, undefined, second.what.toUpperCase());
+    draw(<ChangeScreen slug={SLUG} screen="commits" />);
+    await screen.findByText("Your monthly commitments");
+    // Its sheet, headed by its name, its amount in the field.
+    expect(within(screen.getByTestId("row-sheet")).getByText(second.what)).toBeTruthy();
+    expect(screen.getByTestId("row-amount").props.value).toBe(amountDigits(second.amount / 100));
+  });
 
   it("tallies against next pay month's money in, and can go short", async () => {
     await list();

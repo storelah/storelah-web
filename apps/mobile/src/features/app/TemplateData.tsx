@@ -29,6 +29,7 @@ import {
 } from "@storelah/shared/templates/data-view";
 import type { TableData } from "@storelah/shared/templates/spec";
 
+import { useTakeExpanded } from "@/features/record/expand";
 import { RowDrawer, useRemoveRow, type DrawerTarget } from "@/features/record/RowDrawer";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { useMoneyFacts } from "@/lib/api/queries/money";
@@ -253,6 +254,9 @@ function Table({
     setAddSeen(add);
     if (add) setDrawer({ kind: "add" });
   }
+  // A preview's Expand elsewhere opened this table for its row: the row's form, open at once (round 93).
+  const openExpanded = useCallback((id: string) => setDrawer({ kind: "row", id, edit: true }), []);
+  useTakeExpanded(slug, col.key, openExpanded);
 
   // A locked table is read whole, so search can match its computed columns here.
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = base;

@@ -379,12 +379,12 @@ describe("the week", () => {
       "Plan the week",
       "Buy groceries",
     ]);
-    // No list names over or under them; each time in plain words; a High priority says so before its time (round 51).
+    // No list names over or under them; each time in plain words; a High priority says "High priority" before its time (rounds 51, 93).
     expect(list.queryAllByText(/^(Work|Personal|Task)$/)).toHaveLength(0);
     expect(list.getAllByText("8 pm")).toHaveLength(2);
     expect(list.getByText("9 pm")).toBeTruthy();
-    expect(screen.getByLabelText("Review the pricing deck, High, 8 pm").props.accessibilityHint).toBe("Opens it");
-    expect(list.getAllByText("High")).toHaveLength(1);
+    expect(screen.getByLabelText("Review the pricing deck, High priority, 8 pm").props.accessibilityHint).toBe("Opens it");
+    expect(list.getAllByText("High priority")).toHaveLength(1);
     expect(screen.getByLabelText("Plan the week, 9 pm")).toBeTruthy();
   });
 
@@ -621,11 +621,11 @@ describe("the week strip", () => {
       "Plan the week",
       "Buy groceries",
     ]);
-    // Round 51: a High priority's row says "High" before its time, on the soft grey in To-do's ink; Normal says nothing.
+    // Round 51: a High priority's row says "High priority" (round 93) before its time, on the soft grey in To-do's ink; Normal says nothing.
     const deck = idOf("Review the pricing deck");
     expect(screen.getByTestId(`todo-${deck}-badge`)).toHaveStyle({ backgroundColor: COLORS.surface, height: 20 });
     // In the look's ink: the fixture draws in the default look, as To-do's page draws in its own (#c2410c).
-    expect(within(screen.getByTestId(`todo-${deck}-badge`)).getByText("High")).toHaveStyle({
+    expect(within(screen.getByTestId(`todo-${deck}-badge`)).getByText("High priority")).toHaveStyle({
       color: EXPENSES_LOOK.accentInk,
       fontSize: 12,
     });
@@ -725,7 +725,7 @@ describe("in light and dark (Settings › Appearance)", () => {
     // `.pri-b` on `--surface` in the look's words (#caf0f8 for Expenses' in dark), the title in ink, the ring in
     // `--shf-tick`.
     expect(screen.getByTestId(`todo-${deck}-badge`)).toHaveStyle({ backgroundColor: t.ink.surface });
-    expect(within(screen.getByTestId(`todo-${deck}-badge`)).getByText("High")).toHaveStyle({
+    expect(within(screen.getByTestId(`todo-${deck}-badge`)).getByText("High priority")).toHaveStyle({
       color: lookInk(EXPENSES_LOOK, scheme).accentInk,
     });
     expect(screen.getByText("Review the pricing deck")).toHaveStyle({ color: t.ink.ink });
