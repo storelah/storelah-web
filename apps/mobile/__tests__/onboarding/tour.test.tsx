@@ -4,7 +4,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, renderHook, screen } from "@testing-library/react-native";
 import type { ReactNode } from "react";
-import { AppState } from "react-native";
+import { AppState, BackHandler } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { appConfigOf } from "@storelah/shared/templates/spec";
@@ -482,12 +482,77 @@ describe("the tour over Home", () => {
     expect(screen.getByTestId("tour-continue")).toBeTruthy();
   });
 
-  test("leaving the app ends it: its rows never outlive it", async () => {
+  test("leaving the app ends it, its rows gone, but it isn't seen: back in front, it starts again from beat 1", async () => {
     renderHost();
     await act(async () => fireEvent.press(screen.getByTestId("tour-continue")));
     expect(useTour.getState().rows).toHaveLength(2);
     await act(async () => appStateHandlers.forEach((h) => h("background")));
-    expect(useTour.getState()).toMatchObject({ on: false, rows: [] });
-    expect(tourSeenHere("user-a")).not.toBeNull();
+    expect(useTour.getState()).toMatchObject({ on: false, rows: [], words: "" });
+    // Never while it's away; nothing noted here, nothing sent.
+    act(() => jest.advanceTimersByTime(1000));
+    expect(screen.queryByTestId("tour-card")).toBeNull();
+    expect(tourSeenHere("user-a")).toBeNull();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(mockRouter.dismissTo).not.toHaveBeenCalled();
+    await act(async () => appStateHandlers.forEach((h) => h("active")));
+    expect(useTour.getState()).toMatchObject({ on: true, step: 0, rows: [] });
+    expect(screen.getByTestId("tour-title")).toHaveTextContent("Just say it");
+  });
+
+  describe("Android's back", () => {
+    let backHandlers: (() => boolean | null | undefined)[] = [];
+    /** A hardware back: the last listener first, until one takes it (as BackHandler does); true when one did. */
+    const back = () => [...backHandlers].reverse().some((h) => h() === true);
+    beforeEach(() => {
+      backHandlers = [];
+      jest.spyOn(BackHandler, "addEventListener").mockImplementation(((_e: string, h: () => boolean) => {
+        backHandlers.push(h);
+        return { remove: () => (backHandlers = backHandlers.filter((x) => x !== h)) };
+      }) as unknown as typeof BackHandler.addEventListener);
+    });
+
+    test("is Skip: the rows go, it's seen here and on the account, and it doesn't come back", async () => {
+      renderHost();
+      await act(async () => fireEvent.press(screen.getByTestId("tour-continue")));
+      expect(useTour.getState().rows).toHaveLength(2);
+      let took = false;
+      await act(async () => {
+        took = back();
+      });
+      expect(took).toBe(true);
+      expect(useTour.getState()).toMatchObject({ on: false, rows: [] });
+      expect(tourSeenHere("user-a")).not.toBeNull();
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(fetchSpy.mock.calls[0][0]).toMatch(/\/api\/me\/tour$/);
+      expect(backHandlers).toHaveLength(0);
+      act(() => jest.advanceTimersByTime(1000));
+      expect(screen.queryByTestId("tour-card")).toBeNull();
+    });
+
+    test("from an app page (beat 4) it skips to a clean Home", async () => {
+      renderHost();
+      for (let i = 0; i < 3; i++) await act(async () => fireEvent.press(screen.getByTestId("tour-continue")));
+      act(() => useHomeStore.setState({ focused: false }));
+      mockRouter.dismissTo.mockClear();
+      await act(async () => {
+        back();
+      });
+      expect(useTour.getState()).toMatchObject({ on: false, rows: [] });
+      expect(mockRouter.dismissTo).toHaveBeenCalledWith("/apps");
+    });
+
+    test("while the mic listens, it is the dock's (the take thrown away) and the tour goes on", async () => {
+      renderHost();
+      act(() => useDockStore.setState({ phase: "recording" }));
+      expect(back()).toBe(false);
+      expect(useTour.getState().on).toBe(true);
+      expect(tourSeenHere("user-a")).toBeNull();
+      act(() => useDockStore.setState({ phase: "idle" }));
+      await act(async () => {
+        back();
+      });
+      expect(useTour.getState().on).toBe(false);
+      expect(tourSeenHere("user-a")).not.toBeNull();
+    });
   });
 });

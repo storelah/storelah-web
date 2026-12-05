@@ -20,7 +20,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppState, StyleSheet, useWindowDimensions, View } from "react-native";
+import { AppState, BackHandler, StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated, {
   Easing,
   FadeIn,
@@ -135,9 +135,16 @@ export function TourHost() {
   // Once Home is in front with To-do and Expenses on it, the tour starts over it (it never interrupts anything else). An
   // account still without both (a new one setting up its templates) is shown it once it has them.
   const ready = !!apps && hasTourApps(apps);
+  // Left mid-way, it isn't seen (round 93, 6 Dec): it starts again from its first beat once the app is back in front,
+  // never while it's away.
+  const [away, setAway] = useState(AppState.currentState === "background");
   useEffect(() => {
-    if (due && !on && focused && ready) startTour();
-  }, [due, on, focused, ready]);
+    const sub = AppState.addEventListener("change", (s) => setAway(s === "background"));
+    return () => sub.remove();
+  }, []);
+  useEffect(() => {
+    if (due && !on && focused && ready && !away) startTour();
+  }, [due, on, focused, ready, away]);
 
   // Seen on this device but not yet on the account (ended offline): sent until it lands, as consent is.
   const userId = me?.user.id;
@@ -152,7 +159,7 @@ export function TourHost() {
   return on && userId ? <TourLayer userId={userId} /> : null;
 }
 
-/** How the tour ended: Connect opens Connected AIs; the rest end on Home. */
+/** How the tour ended: Connect opens Connected AIs; the rest end on Home. Leaving the app ("left") isn't seeing it. */
 type Ending = "skip" | "later" | "connect" | "left";
 
 function TourLayer({ userId }: { userId: string }) {
@@ -186,13 +193,16 @@ function TourLayer({ userId }: { userId: string }) {
     };
   }, []);
 
-  // The tour ends: seen (here at once, then on the account), its rows and words gone, and Home in front again.
+  // The tour ends: its rows and words gone, and Home in front again. Skip, Later and Connect have seen it (here at once,
+  // then on the account); leaving the app hasn't, so the next open starts it again (round 93, 6 Dec).
   const end = useCallback(
     (how: Ending) => {
-      markTourSeen(userId);
-      void sendTourSeen(userId).then((ok) => {
-        if (ok) void queryClient.invalidateQueries({ queryKey: qk.me });
-      });
+      if (how !== "left") {
+        markTourSeen(userId);
+        void sendTourSeen(userId).then((ok) => {
+          if (ok) void queryClient.invalidateQueries({ queryKey: qk.me });
+        });
+      }
       const home = useHomeStore.getState().focused;
       endTour();
       if (how === "connect") router.push(LINKS.connectedAis);
@@ -205,6 +215,17 @@ function TourLayer({ userId }: { userId: string }) {
   useEffect(() => {
     const sub = AppState.addEventListener("change", (s) => {
       if (s === "background") end("left");
+    });
+    return () => sub.remove();
+  }, [end]);
+
+  // Android's back is Skip (round 93, 6 Dec). While the mic listens it is the dock's first (registered before this one,
+  // so asked after it): that back throws the take away, as it does anywhere, and the card comes back for the next one.
+  useEffect(() => {
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (useDockStore.getState().phase !== "idle") return false;
+      end("skip");
+      return true;
     });
     return () => sub.remove();
   }, [end]);
