@@ -29,7 +29,8 @@ jest.mock("@/lib/api/queries/captures", () => ({
   useFeed: () => ({ data: undefined, isPending: true, isError: false, refetch: jest.fn(), dataUpdatedAt: 0 }),
 }));
 jest.mock("@/features/logs/watch", () => ({ useWatchCaptures: jest.fn() }));
-jest.mock("@/lib/api/queries/templates", () => ({ useTemplates: jest.fn() }));
+// Home reads Expenses' template only while its Set up poster shows (round 93): never here, as the apps are still read.
+jest.mock("@/lib/api/queries/templates", () => ({ useTemplates: jest.fn(), useTemplate: () => ({ data: undefined }) }));
 jest.mock("@/lib/api/queries/apps", () => ({
   useApps: () => ({ data: undefined, isPending: true, isError: false, refetch: jest.fn() }),
   useAppBundle: () => ({ data: undefined, isPending: true, isError: false, refetch: jest.fn() }),
