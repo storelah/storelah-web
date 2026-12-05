@@ -1,5 +1,6 @@
 // Settings' "Your numbers" tiles (`poc.html` pickChange): each opens its own change, the steps What's changed? used to
-// open. Monthly salary opens its sources; Commitments and Planned savings start their step, then When.
+// open. Monthly salary opens its sources; Commitments and Planned savings start their step, then When. A commitment's
+// preview opens Commitments on that commitment's own sheet (`focus`, its name; round 93).
 import { useRouter } from "expo-router";
 
 import type { CommandFacts } from "@storelah/shared/money/commands";
@@ -31,14 +32,14 @@ export function changePath(config: Frozen | null | undefined, pick: "commits" | 
 export function useOpenChange(slug: string) {
   const router = useRouter();
   const open = useNumbersDraft((s) => s.open);
-  return (pick: ChangePick, config: Frozen | null | undefined, facts: CommandFacts) => {
+  return (pick: ChangePick, config: Frozen | null | undefined, facts: CommandFacts, focus?: string) => {
     if (pick === "monthly") {
       router.push(LINKS.numbers(slug, "monthly"));
       return;
     }
     const path = changePath(config, pick);
     if (!path) return;
-    open(slug, openChange(facts), path);
+    open(slug, openChange(facts), path, undefined, focus);
     router.push(LINKS.numbers(slug, path[0]));
   };
 }

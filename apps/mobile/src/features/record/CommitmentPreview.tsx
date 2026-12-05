@@ -5,7 +5,7 @@
 // Coming up has already read; meanwhile it waits in the preview's shape, and a read that fails with nothing kept says
 // so with Try Again, as a row's preview does (RowDrawer's NotLoaded, in a drawer headed by its name). Its Expand (round
 // 93, board `svExpand` "commit") opens where it lives: its app's Commitments change, as Settings' tile does
-// (features/numbers/open-change.ts).
+// (features/numbers/open-change.ts), on its own sheet.
 import { useEffect } from "react";
 
 import { useOpenChange } from "@/features/numbers/open-change";
@@ -72,7 +72,7 @@ export function CommitmentPreview({
                   label: `Open in ${app.name}`,
                   onPress: () => {
                     onClose();
-                    openChange("commits", app.config, facts);
+                    openChange("commits", app.config, facts, row.what);
                   },
                 }
               : undefined

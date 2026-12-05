@@ -22,7 +22,12 @@ type NumbersDraft = {
   when: Ymd | null;
   /** The screens of this change, for its steps. */
   path: readonly string[];
-  open: (slug: string, base: ChangeOpening, path: readonly string[], fixId?: string) => void;
+  /**
+   * The commitment whose own sheet the list opens on, by name: a commitment preview's Expand (round 93, board
+   * `svExpand` "commit"); null for the list alone.
+   */
+  focus: string | null;
+  open: (slug: string, base: ChangeOpening, path: readonly string[], fixId?: string, focus?: string) => void;
   forSource: (sourceId: string, day: MonthDay, path: readonly string[]) => void;
   set: (patch: Partial<Pick<NumbersDraft, "commits" | "save" | "amount" | "day" | "when">>) => void;
   reset: () => void;
@@ -39,7 +44,8 @@ export const useNumbersDraft = create<NumbersDraft>()((set) => ({
   fixId: null,
   when: null,
   path: [],
-  open: (slug, base, path, fixId) =>
+  focus: null,
+  open: (slug, base, path, fixId, focus) =>
     set({
       slug,
       base,
@@ -50,9 +56,21 @@ export const useNumbersDraft = create<NumbersDraft>()((set) => ({
       amount: 0,
       fixId: fixId ?? null,
       when: null,
+      focus: focus ?? null,
     }),
-  forSource: (sourceId, day, path) => set({ sourceId, day, path, fixId: null, when: null }),
+  forSource: (sourceId, day, path) => set({ sourceId, day, path, fixId: null, when: null, focus: null }),
   set: (patch) => set(patch),
   reset: () =>
-    set({ slug: null, base: null, commits: [], save: 0, sourceId: null, amount: 0, path: [], fixId: null, when: null }),
+    set({
+      slug: null,
+      base: null,
+      commits: [],
+      save: 0,
+      sourceId: null,
+      amount: 0,
+      path: [],
+      fixId: null,
+      when: null,
+      focus: null,
+    }),
 }));

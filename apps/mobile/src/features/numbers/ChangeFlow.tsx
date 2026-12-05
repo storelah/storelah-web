@@ -525,13 +525,16 @@ function Commitments({ slug, config, facts, step }: Body & { step: ListStep }) {
   const router = useRouter();
   const chrome = useChrome(step.id);
   const finish = useFinish(slug, config);
-  const { base, commits, set } = useNumbersDraft();
+  const { base, commits, set, focus } = useNumbersDraft();
   const { send, error, sending } = useSend(slug);
   const scope = useChangeScope(config);
   const words = step.change;
+  // Opened from a commitment's preview: its own sheet, over the list (round 93).
+  const [opened] = useState(() => (focus ? commits.findIndex((c) => nameKey(c.what) === nameKey(focus)) : -1));
   return (
     <ListScreen
       chrome={chrome}
+      opened={opened}
       title={setupText(words?.title ?? step.title, scope)}
       sub={words?.sub ?? step.sub}
       rows={toRows(commits)}
