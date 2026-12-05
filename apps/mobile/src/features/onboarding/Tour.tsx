@@ -149,9 +149,13 @@ export function TourHost() {
   // moment before the setup slides in.
   const offer = offerDue && !!apps && !hasExpenses(apps);
   const [opening, setOpening] = useState(false);
-  useEffect(() => {
-    if (!focused) setOpening(false);
-  }, [focused]);
+  useEffect(
+    () =>
+      useHomeStore.subscribe((now, was) => {
+        if (was.focused && !now.focused) setOpening(false);
+      }),
+    [],
+  );
 
   // Once Home is in front with To-do on it and nothing offered, the tour starts over it (it never interrupts anything
   // else); an account without To-do is shown it once it has it.
