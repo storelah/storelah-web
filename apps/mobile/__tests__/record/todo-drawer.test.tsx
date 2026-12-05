@@ -224,6 +224,17 @@ test("a stored time no clock can show (06:86, from older builds) reads as none i
   expect(screen.getByLabelText("Due date, Sun, 15 Nov, 9:00 am")).toBeTruthy();
 });
 
+test("06:86 with no day is no date in place: the panel opens on no day, with no time to change", async () => {
+  const rows = (row: object) => ({ pages: [{ rows: [row], nextCursor: null }], pageParams: [null] });
+  const odd = { ...callMum, id: "p5", data: { what: "Call Mum", date: null, time: "06:86", done: false } };
+  draw("personal", { kind: "row", id: "p5" }, (c) => c.setQueryData(qk.collectionRows("col-personal"), rows(odd)));
+  await edit();
+  expect(screen.getByLabelText("Due date, No date")).toBeTruthy();
+  fireEvent.press(screen.getByTestId("row-when"));
+  expect(screen.queryByTestId("row-when-time-add")).toBeNull();
+  expect(screen.queryByTestId("row-when-time-value")).toBeNull();
+});
+
 test("Notes is a few lines right after What, never needed, and saved when typed", async () => {
   const onClose = draw("personal", { kind: "add" });
   expect(screen.getByText("Notes")).toBeTruthy();

@@ -18,7 +18,7 @@ import type { TableView } from "@storelah/shared/templates/spec";
 
 import { dayWord } from "@/features/home/today";
 import { WhenPanel } from "@/features/setup/Drawer";
-import { whenWords } from "@/features/setup/when";
+import { realTime, whenWords } from "@/features/setup/when";
 import { useCurrency } from "@/lib/currency";
 import type { TableRow } from "@/lib/api/queries/rows";
 import type { Collection } from "@/renderer/views";
@@ -249,7 +249,8 @@ export function InPlaceEdit({
     if ("when" in spec) {
       if (!when) return null;
       const date = values[when.date] || null;
-      const time = when.time ? values[when.time] || null : null;
+      // Round 93: a time an older build saved that can't be on a clock ("06:86") is none, as When says.
+      const time = realTime(when.time ? values[when.time] || null : null);
       const open = panel?.kind === "when";
       return (
         <EditBadge
@@ -411,7 +412,7 @@ export function InPlaceEdit({
       </View>
       {panel?.kind === "when" && when ? (
         <WhenPanel
-          date={values[when.date] || (when.time && values[when.time] ? today : null)}
+          date={values[when.date] || (when.time && realTime(values[when.time] || null) ? today : null)}
           time={when.time ? values[when.time] || null : null}
           around={today}
           onChange={(next) => {
