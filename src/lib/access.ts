@@ -39,6 +39,8 @@ export type Access =
       role: t.UserRole;
       /** When this user agreed to AI processing (POST /api/me/consent); null or absent = not yet. */
       aiConsentAt?: Date | string | null;
+      /** When this user finished the phone's first-open tour (POST /api/me/tour); null or absent = not yet. */
+      tourSeenAt?: Date | string | null;
       /** Set while an admin views this user's account read-only; the fields above are then the TARGET user's. */
       simulation?: Simulation;
     };
@@ -50,13 +52,13 @@ const realSession = cache(async () => auth.api.getSession({ headers: await heade
 export const getAccess = cache(async (): Promise<Access> => {
   const session = await realSession();
   if (!session) return { signedIn: false };
-  const u = session.user as typeof session.user & { prereleaseAt?: Date | string | null; role?: string | null; aiConsentAt?: Date | string | null };
+  const u = session.user as typeof session.user & { prereleaseAt?: Date | string | null; role?: string | null; aiConsentAt?: Date | string | null; tourSeenAt?: Date | string | null };
   const sim = await resolveSimulation({ userId: u.id, sessionId: session.session.id });
   if (sim) {
     const { target, simulation } = sim;
     return { signedIn: true, admitted: target.admitted, userId: target.id, name: target.name, email: target.email, image: target.image, role: "user", simulation };
   }
-  return { signedIn: true, admitted: isAdmitted(u.prereleaseAt, env.prereleaseGate()), userId: u.id, name: u.name, email: u.email, image: u.image ?? null, role: u.role === "admin" ? "admin" : "user", aiConsentAt: u.aiConsentAt ?? null };
+  return { signedIn: true, admitted: isAdmitted(u.prereleaseAt, env.prereleaseGate()), userId: u.id, name: u.name, email: u.email, image: u.image ?? null, role: u.role === "admin" ? "admin" : "user", aiConsentAt: u.aiConsentAt ?? null, tourSeenAt: u.tourSeenAt ?? null };
 });
 
 export const READ_ONLY_MESSAGE = "Read-only while simulating an account.";

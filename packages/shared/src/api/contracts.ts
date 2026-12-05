@@ -524,6 +524,8 @@ export const MeResponse = Type.Object({
   readOnly: Type.Boolean(),
   usage: Type.Array(QuotaUsage),
   aiConsentAt: Type.Optional(Nullable(Iso)),
+  /** When the first-open tour was finished or skipped (round 93); absent from an older server. */
+  tourSeenAt: Type.Optional(Nullable(Iso)),
 });
 export const DeleteUserRequest = Type.Object({ callbackURL: Type.Optional(Type.String()) });
 export const AppsResponse = Type.Object({
@@ -882,6 +884,7 @@ export const CONTRACTS = {
   // §4.2, added
   me: c("GET", "/api/me", null, MeResponse),
   meConsent: c("POST", "/api/me/consent", null, Ok),
+  meTour: c("POST", "/api/me/tour", null, Ok),
   deleteUser: c("POST", "/api/auth/delete-user", DeleteUserRequest, Json),
   apps: c("GET", "/api/apps", null, AppsResponse),
   app: c("GET", "/api/apps/[slug]", null, AppBundleResponse),

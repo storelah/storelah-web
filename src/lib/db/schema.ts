@@ -560,6 +560,11 @@ export const authUsers = pgTable("auth_users", {
    */
   aiConsentAt: timestamp("ai_consent_at", { withTimezone: true }),
   /**
+   * When this user first finished (or skipped) the phone's first-open tour (round 93; POST /api/me/tour). Null = not
+   * yet, so every account, an existing one included, is shown it once; per account, not per device.
+   */
+  tourSeenAt: timestamp("tour_seen_at", { withTimezone: true }),
+  /**
    * The user's own workspace: everything they create lives in this tenant, so RLS shows each user only their own
    * apps, entries and conversations. Created on first admitted access (src/lib/db/tenant.ts), so null until then.
    * One user, one tenant, enforced here: the tenant is the isolation boundary (RLS compares rows with it), so two users

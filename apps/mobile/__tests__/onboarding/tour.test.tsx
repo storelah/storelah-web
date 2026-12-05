@@ -1,0 +1,558 @@
+// The first-open tour (round 93, features/onboarding): once per account (an existing account included), its example rows
+// on the phone only and gone when it ends (Skip, Later, Connect, leaving the app), and nothing it does reaching the
+// server but the seen flag at its end.
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, render, renderHook, screen } from "@testing-library/react-native";
+import type { ReactNode } from "react";
+import { AppState, BackHandler } from "react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+
+import { appConfigOf } from "@storelah/shared/templates/spec";
+import { TO_DO_SPEC } from "@storelah/shared/templates/todo";
+
+import { DockOrb, DockOverlay, DockProvider } from "@/features/capture/Dock";
+import { DockVeil } from "@/features/capture/Veil";
+import {
+  addedAt,
+  EXAMPLE_PREFIX,
+  isExampleId,
+  namesExample,
+  nextLine,
+  STEP,
+  stepLabel,
+  TOUR_FIX,
+  TOUR_SAY,
+  TOUR_STEPS,
+  wordsAt,
+} from "@/features/onboarding/script";
+import { markTourSeen, sendTourSeen, tourDue, tourSeenHere, tourUnsent } from "@/features/onboarding/seen";
+import { endTour, fixRowId, heard, listen, nextBeat, startTour, useTour, WORD_MS } from "@/features/onboarding/store";
+import * as spots from "@/features/onboarding/spots";
+import { TourHost } from "@/features/onboarding/Tour";
+import { RowDrawer } from "@/features/record/RowDrawer";
+import { apiFetch, EXAMPLE_ONLY } from "@/lib/api/client";
+import type { AppBundle } from "@/lib/api/queries/apps";
+import { qk } from "@/lib/api/queries/keys";
+import { useRecordRow } from "@/lib/api/queries/rows";
+import { DOUBLE_TAP_MS, useDockStore } from "@/store/dock";
+import { useDockTargetStore } from "@/store/dock-target";
+import { useHomeStore } from "@/store/home";
+import { useChangeWash } from "@/features/capture/change-wash";
+import { useUndo } from "@/features/shell/UndoRing";
+
+jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
+type Me = {
+  user: { id: string; name: string; email: string; image: null; role: "user" };
+  admitted: boolean;
+  readOnly: boolean;
+  tourSeenAt?: string | null;
+  usage: never[];
+};
+const user = (id: string) => ({ id, name: "Ana", email: `${id}@test.invalid`, image: null, role: "user" as const });
+let mockMe: Me = { user: user("user-a"), admitted: true, readOnly: false, usage: [] };
+let mockState = "ready";
+jest.mock("@/lib/auth/session", () => ({ useSession: () => ({ state: mockState, me: mockMe }) }));
+const mockRouter = { push: jest.fn(), dismissTo: jest.fn() };
+jest.mock("expo-router", () => ({
+  useRouter: () => mockRouter,
+  usePathname: () => "/apps",
+  useFocusEffect: () => {},
+}));
+// No capture is queued during the tour: the queue is a stand-in that fails the test if anything is submitted.
+const mockQueue = { submit: jest.fn(async () => {}), dismiss: jest.fn() };
+jest.mock("@/features/capture/queue", () => ({
+  useCaptureQueue: () => mockQueue,
+  useCaptureCards: () => [],
+  onCaptureChanged: () => () => {},
+}));
+
+const fetchSpy = jest.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify({ ok: true })));
+const metrics = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 47, left: 0, right: 0, bottom: 34 } };
+let appStateHandlers: ((s: string) => void)[] = [];
+
+const APPS = {
+  apps: [
+    { slug: "expenses", name: "Expenses", templateSlug: "expenses", collections: [] },
+    { slug: "todo", name: "To-do", templateSlug: "todo", collections: [] },
+  ],
+};
+
+// To-do's bundle, as Home's posters have it on the phone: a preview draws from it (todo-drawer.test.tsx).
+const TODO = {
+  app: { slug: "todo", name: "To-do", config: appConfigOf(TO_DO_SPEC), templateSlug: "todo" },
+  today: "2026-12-06",
+  components: [],
+  collections: TO_DO_SPEC.collections.map((c) => ({
+    id: `col-${c.key}`,
+    key: c.key,
+    label: c.label,
+    writePolicy: "open",
+    signedFieldKey: null,
+    dateFieldKey: "date",
+    fields: c.fields,
+  })),
+} as unknown as AppBundle;
+
+function wrapper(client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })) {
+  client.setQueryData(qk.apps, APPS);
+  return function Wrapper({ children }: { children: ReactNode }) {
+    return (
+      <SafeAreaProvider initialMetrics={metrics}>
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      </SafeAreaProvider>
+    );
+  };
+}
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  fetchSpy.mockClear();
+  mockQueue.submit.mockClear();
+  mockRouter.push.mockClear();
+  mockRouter.dismissTo.mockClear();
+  globalThis.fetch = fetchSpy as unknown as typeof fetch;
+  mockMe = { user: user("user-a"), admitted: true, readOnly: false, usage: [] };
+  mockState = "ready";
+  appStateHandlers = [];
+  jest.spyOn(AppState, "addEventListener").mockImplementation(((_e: string, h: (s: string) => void) => {
+    appStateHandlers.push(h);
+    return { remove: () => (appStateHandlers = appStateHandlers.filter((x) => x !== h)) };
+  }) as unknown as typeof AppState.addEventListener);
+  useHomeStore.setState({ focused: true });
+  useDockTargetStore.setState({ appId: null, change: null, changing: null });
+  endTour();
+});
+
+afterEach(() => {
+  endTour();
+  useDockStore.getState().reset();
+  jest.useRealTimers();
+  jest.restoreAllMocks();
+});
+
+describe("the script", () => {
+  test("five beats in the board's words, the last one Connect · Later", () => {
+    expect(TOUR_STEPS.map((s) => s.title)).toEqual([
+      "Just say it",
+      "To-do and Expenses are ready",
+      "Not right? Say the fix",
+      "Tap an app to see everything",
+      "Connect your AI",
+    ]);
+    expect(TOUR_STEPS[STEP.ai]).toMatchObject({ line: "Ask it about anything you saved.", last: true });
+    expect(stepLabel(0)).toBe("Step 1 of 5");
+  });
+
+  test("words in digits come one at a time; example ids are marked, and a path naming one is too", () => {
+    expect(TOUR_SAY.map((s) => s.heard)).toEqual(["Lunch 12", "Call the dentist at 4 pm"]);
+    expect(TOUR_FIX.heard).toBe("Make it 6 pm");
+    expect(wordsAt("Lunch 12", 1)).toBe("Lunch");
+    expect(isExampleId(`${EXAMPLE_PREFIX}1`)).toBe(true);
+    expect(isExampleId("4c1f")).toBe(false);
+    expect(namesExample(`/api/records/${EXAMPLE_PREFIX}3`)).toBe(true);
+    expect(namesExample("/api/records/4c1f")).toBe(false);
+    // A delete names its rows in its body; a row whose words merely hold the prefix is not one.
+    expect(
+      namesExample("/api/collections/c1/records/delete", JSON.stringify({ ids: ["4c1f", `${EXAMPLE_PREFIX}2`] })),
+    ).toBe(true);
+    expect(namesExample("/api/records/4c1f", JSON.stringify({ data: { what: `${EXAMPLE_PREFIX}site` } }))).toBe(false);
+    expect(namesExample("/api/x", "not json example-")).toBe(false);
+  });
+});
+
+describe("seen once per account", () => {
+  const me = (over: Partial<Me> = {}) => ({ ...mockMe, ...over });
+
+  test("an existing account (no tourSeenAt) is due once; noted here, it isn't again; another account still is", () => {
+    expect(tourDue(me())).toBe(true);
+    markTourSeen("user-a", new Date("2026-12-06T01:00:00Z"));
+    expect(tourDue(me())).toBe(false);
+    expect(tourSeenHere("user-a")).toBe("2026-12-06T01:00:00.000Z");
+    // The first time is kept.
+    markTourSeen("user-a", new Date("2026-12-07T01:00:00Z"));
+    expect(tourSeenHere("user-a")).toBe("2026-12-06T01:00:00.000Z");
+    expect(tourDue(me({ user: user("user-b") }))).toBe(true);
+  });
+
+  test("seen on the account (another device) or a read-only session: not due", () => {
+    expect(tourDue(me({ tourSeenAt: "2026-12-05T00:00:00.000Z" }))).toBe(false);
+    expect(tourDue(me({ readOnly: true }))).toBe(false);
+    expect(tourDue(undefined)).toBe(false);
+  });
+
+  test("seen here but not on the account is sent, once at a time, to POST /api/me/tour", async () => {
+    markTourSeen("user-a");
+    expect(tourUnsent(me())).toBe(true);
+    expect(tourUnsent(me({ tourSeenAt: "2026-12-06T01:00:00.000Z" }))).toBe(false);
+    const [a, b] = [sendTourSeen("user-a"), sendTourSeen("user-a")];
+    expect(a).toBe(b);
+    await expect(a).resolves.toBe(true);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(fetchSpy.mock.calls[0][0]).toMatch(/\/api\/me\/tour$/);
+    expect(fetchSpy.mock.calls[0][1]?.method).toBe("POST");
+  });
+});
+
+describe("the example rows", () => {
+  const said = () => useTour.getState().rows.map((r) => r.row.data.item ?? r.row.data.what);
+
+  test("beat 1's mic says each line word by word, and sending lands it; both said, nextLine is done", () => {
+    startTour(Date.parse("2026-12-06T01:00:00Z"));
+    listen();
+    expect(useTour.getState().words).toBe("Lunch");
+    act(() => jest.advanceTimersByTime(WORD_MS));
+    expect(useTour.getState().words).toBe("Lunch 12");
+    heard(true, null);
+    expect(useTour.getState().words).toBe("");
+    listen();
+    heard(false, null);
+    expect(said()).toEqual(["Lunch"]);
+    listen();
+    expect(useTour.getState().words).toBe("Call");
+    heard(true, null);
+    expect(said()).toEqual(["Lunch", "Call the dentist"]);
+    expect(nextLine(useTour.getState().rows)).toBeNull();
+    const [lunch, dentist] = useTour.getState().rows;
+    expect(lunch).toMatchObject({
+      template: "expenses",
+      table: "expenses",
+      row: { source: "voice", data: { amount: 12 } },
+    });
+    expect(dentist).toMatchObject({ template: "todo", table: "personal", row: { data: { time: "16:00" } } });
+    // Each one just after the last, so they lead Recently added in the order they came.
+    expect(dentist.row.createdAt! > lunch.row.createdAt!).toBe(true);
+    // A row added minutes into the tour says it was added then, not when the tour started.
+    expect(addedAt(3, 0, 600_000)).toBe(600_000);
+    expect(addedAt(3, 600_000, 600_000)).toBe(603_000);
+  });
+
+  test("Continue before both are said saves them all the same; beat 3 adds the 6 am row, its Edit fixes it to 6 pm", () => {
+    startTour();
+    nextBeat();
+    expect(said()).toEqual(["Lunch", "Call the dentist"]);
+    expect(useTour.getState().step).toBe(STEP.apps);
+    nextBeat();
+    const id = fixRowId(useTour.getState().rows)!;
+    expect(useTour.getState().rows.find((r) => r.row.id === id)?.row.data).toMatchObject({
+      what: "Pick up the parcel",
+      time: "06:00",
+    });
+    // The preview's Edit aims the dock at the row: the mic says the fix, and sending makes it.
+    useDockTargetStore.setState({ changing: id });
+    listen();
+    act(() => jest.advanceTimersByTime(WORD_MS * 3));
+    expect(useTour.getState().words).toBe("Make it 6 pm");
+    heard(true, id);
+    expect(useTour.getState().rows.find((r) => r.row.id === id)?.row.data.time).toBe("18:00");
+  });
+
+  test("ending takes every example row and word away", () => {
+    startTour();
+    nextBeat();
+    nextBeat();
+    listen();
+    endTour();
+    expect(useTour.getState()).toMatchObject({ on: false, rows: [], words: "", step: 0 });
+    // A late answer from the mic after the end adds nothing.
+    heard(true, null);
+    expect(useTour.getState().rows).toEqual([]);
+  });
+});
+
+describe("nothing reaches the server", () => {
+  test("a request about an example row is refused on the phone, never sent", async () => {
+    await expect(apiFetch(`/api/records/${EXAMPLE_PREFIX}1`, { method: "PATCH", body: "{}" })).rejects.toThrow(
+      EXAMPLE_ONLY,
+    );
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  test("a row's drawer finds the example row on the phone, without a read", () => {
+    startTour();
+    nextBeat();
+    const id = useTour.getState().rows[0].row.id;
+    const { result } = renderHook(() => useRecordRow("c-exp", id), { wrapper: wrapper() });
+    expect(result.current.row?.data).toMatchObject({ item: "Lunch" });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  test("the dock's mic plays the script: no microphone, no warm-up, no upload, the row lands on the phone", async () => {
+    startTour();
+    render(
+      <DockProvider>
+        <DockVeil />
+        <DockOrb />
+        <DockOverlay />
+      </DockProvider>,
+      { wrapper: wrapper() },
+    );
+    const orb = screen.getByTestId("tab-orb");
+    const tap = () => fireEvent(orb, "accessibilityAction", { nativeEvent: { actionName: "activate" } });
+    await act(async () => tap());
+    expect(useDockStore.getState().phase).toBe("recording");
+    act(() => jest.advanceTimersByTime(WORD_MS));
+    expect(screen.getByTestId("mic-live", { includeHiddenElements: true })).toHaveTextContent("Lunch 12");
+    act(() => jest.advanceTimersByTime(60_000));
+    await act(async () => tap());
+    expect(useTour.getState().rows.map((r) => r.row.data.item)).toEqual(["Lunch"]);
+    expect(mockQueue.submit).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    // The microphone was never opened, so nothing was asked (only a real recording asks).
+    const audio = jest.requireMock("expo-audio") as {
+      requestRecordingPermissionsAsync: jest.Mock;
+      __recorder: { record: jest.Mock };
+    };
+    expect(audio.requestRecordingPermissionsAsync).not.toHaveBeenCalled();
+    expect(audio.__recorder.record).not.toHaveBeenCalled();
+  });
+
+  test("beat 3's row opens in the app's own preview; its Edit by voice makes the fix there, and nothing is sent", async () => {
+    startTour();
+    nextBeat();
+    nextBeat();
+    const id = fixRowId(useTour.getState().rows)!;
+    const personal = TODO.collections.find((c) => c.key === "personal")!;
+    render(
+      <DockProvider>
+        <DockVeil />
+        <DockOverlay />
+        <RowDrawer bundle={TODO} col={personal} target={{ kind: "row", id }} canEdit onClose={() => {}} />
+      </DockProvider>,
+      { wrapper: wrapper() },
+    );
+    expect(screen.getByTestId("row-preview-title")).toHaveTextContent("Pick up the parcel");
+    expect(screen.getByText(/, 6 am$/)).toBeOnTheScreen();
+    expect(screen.getByRole("button", { name: "Edit" })).toBeOnTheScreen();
+    await act(async () => fireEvent.press(screen.getByRole("button", { name: "Edit by voice" })));
+    expect(useDockTargetStore.getState().changing).toBe(id);
+    act(() => jest.advanceTimersByTime(WORD_MS * 4 + DOUBLE_TAP_MS));
+    expect(useTour.getState().words).toBe(TOUR_FIX.heard);
+    await act(async () => fireEvent.press(screen.getByRole("button", { name: "Send" })));
+    expect(useTour.getState().rows.find((r) => r.row.id === id)?.row.data).toMatchObject({ time: "18:00" });
+    // The preview it was said on shows the fix at once.
+    expect(screen.getByText(/, 6 pm$/)).toBeOnTheScreen();
+    expect(screen.queryByText(/, 6 am$/)).toBeNull();
+    expect(mockQueue.submit).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe("the tour over Home", () => {
+  const renderHost = () => render(<TourHost />, { wrapper: wrapper() });
+
+  test("an account that hasn't seen it gets the first beat over Home; one that has, nothing", () => {
+    renderHost();
+    expect(screen.getByTestId("tour-title")).toHaveTextContent("Just say it");
+    expect(screen.getByTestId("tour-dots").props.accessibilityLabel).toBe("Step 1 of 5");
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  test("not before Home has both To-do and Expenses (a new account still setting up), then once it does", () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    const Wrapper = wrapper(client);
+    act(() => client.setQueryData(qk.apps, { apps: [APPS.apps[0]] }));
+    render(<TourHost />, { wrapper: Wrapper });
+    expect(screen.queryByTestId("tour")).toBeNull();
+    // The query tells its observers on the next tick.
+    act(() => {
+      client.setQueryData(qk.apps, APPS);
+      jest.advanceTimersByTime(0);
+    });
+    expect(screen.getByTestId("tour-title")).toHaveTextContent("Just say it");
+  });
+
+  test("not while Home is out of sight or the session is read-only", () => {
+    useHomeStore.setState({ focused: false });
+    renderHost().unmount();
+    expect(useTour.getState().on).toBe(false);
+    useHomeStore.setState({ focused: true });
+    mockMe = { ...mockMe, readOnly: true };
+    renderHost();
+    expect(screen.queryByTestId("tour")).toBeNull();
+    mockState = "readOnly";
+    mockMe = { ...mockMe, readOnly: false };
+    renderHost();
+    expect(screen.queryByTestId("tour")).toBeNull();
+  });
+
+  test("Skip: the rows go, it's seen here and on the account (its one request), and it doesn't come back", async () => {
+    renderHost();
+    await act(async () => fireEvent.press(screen.getByTestId("tour-continue")));
+    expect(useTour.getState().rows).toHaveLength(2);
+    expect(screen.getByTestId("tour-title")).toHaveTextContent("To-do and Expenses are ready");
+    expect(fetchSpy).not.toHaveBeenCalled();
+    await act(async () => fireEvent.press(screen.getByTestId("tour-skip")));
+    expect(useTour.getState()).toMatchObject({ on: false, rows: [] });
+    expect(tourSeenHere("user-a")).not.toBeNull();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(fetchSpy.mock.calls[0][0]).toMatch(/\/api\/me\/tour$/);
+    act(() => jest.advanceTimersByTime(1000));
+    expect(screen.queryByTestId("tour-card")).toBeNull();
+  });
+
+  test("the last beat: Later ends on Home, Connect opens Connected AIs; no Skip there", async () => {
+    renderHost();
+    for (let i = 0; i < 4; i++) await act(async () => fireEvent.press(screen.getByTestId("tour-continue")));
+    expect(screen.getByTestId("tour-title")).toHaveTextContent("Connect your AI");
+    expect(screen.queryByTestId("tour-skip")).toBeNull();
+    await act(async () => fireEvent.press(screen.getByTestId("tour-later")));
+    expect(useTour.getState()).toMatchObject({ on: false, rows: [] });
+    expect(mockRouter.push).not.toHaveBeenCalled();
+
+    // Another account on this phone sees it too, and Connects.
+    mockMe = { ...mockMe, user: user("user-b") };
+    renderHost();
+    for (let i = 0; i < 4; i++) await act(async () => fireEvent.press(screen.getByTestId("tour-continue")));
+    await act(async () => fireEvent.press(screen.getByTestId("tour-connect")));
+    expect(useTour.getState()).toMatchObject({ on: false, rows: [] });
+    expect(mockRouter.push).toHaveBeenCalledWith("/settings/connected-ais");
+    expect(tourSeenHere("user-b")).not.toBeNull();
+  });
+
+  test("beat 1 through the real mic: the card steps aside while it listens, each line glides Home to its app's poster, and both said it moves on", async () => {
+    useHomeStore.setState({ glide: null });
+    render(
+      <DockProvider>
+        <DockOrb />
+        <DockOverlay />
+        <TourHost />
+      </DockProvider>,
+      { wrapper: wrapper() },
+    );
+    const tap = () =>
+      fireEvent(screen.getByTestId("tab-orb"), "accessibilityAction", { nativeEvent: { actionName: "activate" } });
+    await act(async () => tap());
+    expect(screen.getByTestId("tour").props.pointerEvents).toBe("none");
+    // A tap this soon after the first is too short a note to send: the person talks a moment first.
+    act(() => jest.advanceTimersByTime(2000));
+    await act(async () => tap());
+    expect(useHomeStore.getState().glide?.slug).toBe("expenses");
+    act(() => jest.advanceTimersByTime(1100));
+    expect(screen.getByTestId("tour").props.pointerEvents).toBe("box-none");
+    expect(screen.getByTestId("tour-title")).toHaveTextContent("Just say it");
+    await act(async () => tap());
+    act(() => jest.advanceTimersByTime(2000));
+    await act(async () => tap());
+    expect(useHomeStore.getState().glide?.slug).toBe("todo");
+    act(() => jest.advanceTimersByTime(1100));
+    expect(screen.getByTestId("tour-title")).toHaveTextContent("To-do and Expenses are ready");
+    // The beat opens at the shelf's first poster.
+    expect(useHomeStore.getState().glide?.slug).toBe("expenses");
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(mockQueue.submit).not.toHaveBeenCalled();
+  });
+
+  test("beat 3's fix says Changed on the undo ring, whose Undo puts 6 am back; ending takes the ring away", async () => {
+    renderHost();
+    await act(async () => fireEvent.press(screen.getByTestId("tour-continue")));
+    await act(async () => fireEvent.press(screen.getByTestId("tour-continue")));
+    const id = fixRowId(useTour.getState().rows)!;
+    useDockTargetStore.setState({ changing: id });
+    act(() => listen());
+    act(() => heard(true, id));
+    const time = () => useTour.getState().rows.find((r) => r.row.id === id)?.row.data.time;
+    expect(time()).toBe("18:00");
+    expect(useUndo.getState().offer?.what).toBe("Changed");
+    expect(useChangeWash.getState().mark).toMatchObject({ recordId: id, before: { time: "06:00" } });
+    act(() => useUndo.getState().take());
+    expect(time()).toBe("06:00");
+    act(() => heard(true, id));
+    expect(useUndo.getState().offer).not.toBeNull();
+    await act(async () => fireEvent.press(screen.getByTestId("tour-skip")));
+    expect(useUndo.getState().offer).toBeNull();
+    expect(fetchSpy.mock.calls.map((c) => c[0])).toEqual([expect.stringMatching(/\/api\/me\/tour$/)]);
+  });
+
+  test("a cut-out round the beat's target once it holds still; outside it the dimmed page takes no touch", async () => {
+    const at = { x: 100, y: 700, width: 64, height: 64 };
+    const measure = jest.spyOn(spots, "measureSpots").mockImplementation(async () => at);
+    renderHost();
+    expect(screen.queryByTestId("tour-block-0")).toBeNull();
+    await act(async () => jest.advanceTimersByTime(250));
+    expect(measure).toHaveBeenCalledWith(["mic"]);
+    const boxes = [0, 1, 2, 3].map((i) => screen.getByTestId(`tour-block-${i}`, { includeHiddenElements: true }));
+    for (const box of boxes) expect(box.props.onStartShouldSetResponder()).toBe(true);
+    // The four leave the mic and 6 round it uncovered: above, below, left of and right of it.
+    const flat = boxes.map((b) => Object.assign({}, ...[b.props.style].flat(Infinity)));
+    expect(flat[0]).toMatchObject({ top: 0, height: 694 });
+    expect(flat[1]).toMatchObject({ top: 770 });
+    expect(flat[2]).toMatchObject({ left: 0, width: 94, top: 694, height: 76 });
+    expect(flat[3]).toMatchObject({ left: 170, top: 694, height: 76 });
+    // The card stays over them all, its Continue in reach.
+    expect(screen.getByTestId("tour-continue")).toBeTruthy();
+  });
+
+  test("leaving the app ends it, its rows gone, but it isn't seen: back in front, it starts again from beat 1", async () => {
+    renderHost();
+    await act(async () => fireEvent.press(screen.getByTestId("tour-continue")));
+    expect(useTour.getState().rows).toHaveLength(2);
+    await act(async () => appStateHandlers.forEach((h) => h("background")));
+    expect(useTour.getState()).toMatchObject({ on: false, rows: [], words: "" });
+    // Never while it's away; nothing noted here, nothing sent.
+    act(() => jest.advanceTimersByTime(1000));
+    expect(screen.queryByTestId("tour-card")).toBeNull();
+    expect(tourSeenHere("user-a")).toBeNull();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(mockRouter.dismissTo).not.toHaveBeenCalled();
+    await act(async () => appStateHandlers.forEach((h) => h("active")));
+    expect(useTour.getState()).toMatchObject({ on: true, step: 0, rows: [] });
+    expect(screen.getByTestId("tour-title")).toHaveTextContent("Just say it");
+  });
+
+  describe("Android's back", () => {
+    let backHandlers: (() => boolean | null | undefined)[] = [];
+    /** A hardware back: the last listener first, until one takes it (as BackHandler does); true when one did. */
+    const back = () => [...backHandlers].reverse().some((h) => h() === true);
+    beforeEach(() => {
+      backHandlers = [];
+      jest.spyOn(BackHandler, "addEventListener").mockImplementation(((_e: string, h: () => boolean) => {
+        backHandlers.push(h);
+        return { remove: () => (backHandlers = backHandlers.filter((x) => x !== h)) };
+      }) as unknown as typeof BackHandler.addEventListener);
+    });
+
+    test("is Skip: the rows go, it's seen here and on the account, and it doesn't come back", async () => {
+      renderHost();
+      await act(async () => fireEvent.press(screen.getByTestId("tour-continue")));
+      expect(useTour.getState().rows).toHaveLength(2);
+      let took = false;
+      await act(async () => {
+        took = back();
+      });
+      expect(took).toBe(true);
+      expect(useTour.getState()).toMatchObject({ on: false, rows: [] });
+      expect(tourSeenHere("user-a")).not.toBeNull();
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(fetchSpy.mock.calls[0][0]).toMatch(/\/api\/me\/tour$/);
+      expect(backHandlers).toHaveLength(0);
+      act(() => jest.advanceTimersByTime(1000));
+      expect(screen.queryByTestId("tour-card")).toBeNull();
+    });
+
+    test("from an app page (beat 4) it skips to a clean Home", async () => {
+      renderHost();
+      for (let i = 0; i < 3; i++) await act(async () => fireEvent.press(screen.getByTestId("tour-continue")));
+      act(() => useHomeStore.setState({ focused: false }));
+      mockRouter.dismissTo.mockClear();
+      await act(async () => {
+        back();
+      });
+      expect(useTour.getState()).toMatchObject({ on: false, rows: [] });
+      expect(mockRouter.dismissTo).toHaveBeenCalledWith("/apps");
+    });
+
+    test("while the mic listens, it is the dock's (the take thrown away) and the tour goes on", async () => {
+      renderHost();
+      act(() => useDockStore.setState({ phase: "recording" }));
+      expect(back()).toBe(false);
+      expect(useTour.getState().on).toBe(true);
+      expect(tourSeenHere("user-a")).toBeNull();
+      act(() => useDockStore.setState({ phase: "idle" }));
+      await act(async () => {
+        back();
+      });
+      expect(useTour.getState().on).toBe(false);
+      expect(tourSeenHere("user-a")).not.toBeNull();
+    });
+  });
+});

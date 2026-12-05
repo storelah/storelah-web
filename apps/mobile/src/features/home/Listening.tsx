@@ -22,6 +22,7 @@ import {
 import type { VoiceMeter } from "@/features/capture/meter";
 import { WAVE_BARS, waveBars } from "@/features/capture/meter";
 import { clock } from "@/features/logs/MiniPlayer";
+import { useTour } from "@/features/onboarding/store";
 import { useDockStore } from "@/store/dock";
 import { useDisplayPrefs } from "@/ui/display-prefs";
 import { Text } from "@/ui/Text";
@@ -123,7 +124,9 @@ export function LiveWords({
   style: StyleProp<TextStyle>;
   placeholder: string;
 }) {
-  const said = words?.trim();
+  // The first-open tour's mic plays its script here (round 93, features/onboarding): its words, until a backend's.
+  const scripted = useTour((s) => s.words);
+  const said = (words ?? scripted).trim();
   return (
     <Text
       accessibilityLiveRegion="polite"

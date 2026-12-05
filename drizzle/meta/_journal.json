@@ -141,6 +141,13 @@
       "when": 1796104522695,
       "tag": "0019_capture_may_change",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796491543400,
+      "tag": "0020_first_open_tour",
+      "breakpoints": true
     }
   ]
 }

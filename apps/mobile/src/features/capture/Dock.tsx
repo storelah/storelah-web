@@ -19,6 +19,9 @@
 //
 // At the week's Entries limit (round 88) the mic records nothing: a tap or a hold opens the upgrade sheet
 // (UpgradeSheet.tsx), known from the phone's own count (quota.ts) with nothing asked before a recording.
+//
+// During the first-open tour (round 93, features/onboarding) the mic plays the tour's script in this same UI: its
+// recorder takes the place of the phone's, so nothing records, nothing is warmed or sent, and no limit applies.
 import { useQueryClient } from "@tanstack/react-query";
 import { usePathname } from "expo-router";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
@@ -41,6 +44,9 @@ import { create } from "zustand";
 
 import type { CaptureQueue } from "@storelah/shared/capture/queue-core";
 
+import { tourRecorder } from "@/features/onboarding/recorder";
+import { TourSpot } from "@/features/onboarding/spots";
+import { useTour } from "@/features/onboarding/store";
 import { DOCK_HEIGHT, dockBottom, ORB_SIZE } from "@/features/shell/FloatingTabBar";
 import { qk } from "@/lib/api/queries/keys";
 import { invalidateRecords } from "@/lib/api/queries/records";
@@ -153,7 +159,8 @@ export function DockProvider({ recorder: given, children }: { recorder?: DockRec
   // The recorder reports a call, Siri or leaving the app; the reducer decides to send or throw away.
   const interruptedRef = useRef<() => void>(() => {});
   const platform = useDockRecorder(queue, () => interruptedRef.current());
-  const recorder = given === undefined ? platform : given;
+  const touring = useTour((s) => s.on);
+  const recorder = touring ? tourRecorder : given === undefined ? platform : given;
   const meter = useVoiceMeter(recorder, phase === "recording", reduced);
 
   // Timers, AppState and BackHandler call the current recorder and app, not the ones of their first render; the mic's
@@ -176,7 +183,7 @@ export function DockProvider({ recorder: given, children }: { recorder?: DockRec
       // One recording only: the next one files as usual unless a preview's mic aims it again.
       useDockTargetStore.setState({ change: null, changing: changing.current });
       haptic.light();
-      warmCapture();
+      if (rec !== tourRecorder) warmCapture();
       rec.start().catch((e: unknown) => {
         const message = e instanceof Error ? e.message : "it could not be opened";
         haptic.error();
@@ -207,7 +214,8 @@ export function DockProvider({ recorder: given, children }: { recorder?: DockRec
   const run = useCallback(
     (event: DockEvent) => {
       const starts = event.type === "down" || event.type === "tap";
-      if (starts && useDockStore.getState().phase === "idle" && quotaFull(latest.current.me)) {
+      const free = latest.current.recorder === tourRecorder;
+      if (starts && !free && useDockStore.getState().phase === "idle" && quotaFull(latest.current.me)) {
         gated.current = event.type === "down";
         showUpgrade(useDockTargetStore.getState().change);
         void queryClient.invalidateQueries({ queryKey: qk.me });
@@ -239,7 +247,7 @@ export function DockProvider({ recorder: given, children }: { recorder?: DockRec
   useEffect(() => {
     if (!recording) return;
     const cap = setTimeout(() => run({ type: "timeout" }), MAX_RECORDING_MS);
-    const warm = setInterval(warmCapture, WARM_EVERY_MS);
+    const warm = setInterval(() => latest.current.recorder !== tourRecorder && warmCapture(), WARM_EVERY_MS);
     return () => {
       clearTimeout(cap);
       clearInterval(warm);
@@ -432,35 +440,38 @@ export function DockOrb() {
     [disabled, run, voice],
   );
 
+  // The first-open tour points at it (round 93, features/onboarding/spots.tsx).
   return (
-    <GestureDetector gesture={gesture}>
-      <Animated.View
-        accessible
-        accessibilityRole="button"
-        accessibilityLabel={label}
-        accessibilityHint={hint}
-        accessibilityState={{ selected: recording, disabled }}
-        accessibilityActions={ACTIVATE}
-        onAccessibilityAction={onAccessibilityAction}
-        testID="tab-orb"
-        style={styles.orbSlot}
-      >
-        <Animated.View pointerEvents="none" style={[styles.breath, ring]} testID="dock-mic-breath" />
-        <Animated.View style={face}>
-          {listening ? (
-            <MicDisc size={ORB_SIZE}>
-              <StopFace />
-            </MicDisc>
-          ) : held ? (
-            <MicDisc size={ORB_SIZE}>
-              <MicGlyph color={MIC.ink} />
-            </MicDisc>
-          ) : (
-            <MicRest size={ORB_SIZE} />
-          )}
+    <TourSpot name="mic">
+      <GestureDetector gesture={gesture}>
+        <Animated.View
+          accessible
+          accessibilityRole="button"
+          accessibilityLabel={label}
+          accessibilityHint={hint}
+          accessibilityState={{ selected: recording, disabled }}
+          accessibilityActions={ACTIVATE}
+          onAccessibilityAction={onAccessibilityAction}
+          testID="tab-orb"
+          style={styles.orbSlot}
+        >
+          <Animated.View pointerEvents="none" style={[styles.breath, ring]} testID="dock-mic-breath" />
+          <Animated.View style={face}>
+            {listening ? (
+              <MicDisc size={ORB_SIZE}>
+                <StopFace />
+              </MicDisc>
+            ) : held ? (
+              <MicDisc size={ORB_SIZE}>
+                <MicGlyph color={MIC.ink} />
+              </MicDisc>
+            ) : (
+              <MicRest size={ORB_SIZE} />
+            )}
+          </Animated.View>
         </Animated.View>
-      </Animated.View>
-    </GestureDetector>
+      </GestureDetector>
+    </TourSpot>
   );
 }
 

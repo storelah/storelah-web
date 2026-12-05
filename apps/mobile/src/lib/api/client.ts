@@ -7,6 +7,7 @@ import { CLIENT_HEADER } from "@storelah/shared/api/contracts";
 import { classifyStatus, errorMessage, type ErrorAction } from "@storelah/shared/api/errors";
 import { CATALOGUE_HEADER } from "@storelah/shared/blocks/catalogue";
 
+import { namesExample } from "@/features/onboarding/script";
 import { DRAWN_CATALOGUE } from "@/renderer/tree/drawn";
 
 import { authClient } from "../auth/client";
@@ -89,8 +90,13 @@ export async function authHeaders(extra?: HeadersInit): Promise<Headers> {
   return headers;
 }
 
+/** What a request about one of the first-open tour's example rows says: it is refused on the phone, never sent. */
+export const EXAMPLE_ONLY = "This is only an example, so it isn't saved.";
+
 /** `path` is a `routes.*()` path. JSON in, JSON out; a body-less success resolves to null. */
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  // Round 93: the tour's example rows live on the phone only (features/onboarding), so nothing about one leaves it.
+  if (namesExample(path, init.body)) throw new ApiFailure(422, "error", EXAMPLE_ONLY);
   const headers = await authHeaders(init.headers);
   const cookie = headers.has("cookie");
   headers.set("accept", "application/json");
