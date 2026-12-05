@@ -180,14 +180,14 @@ describe("Data", () => {
     expect(hasTemplateData({ engine: {} })).toBe(false);
   });
 
-  it("its pull's spinner is the page's ink: the page under the band is white (round 53)", async () => {
+  it("its pull's spinner is the system's own, untinted, so iOS keeps its refresh haptic (round 93)", async () => {
     draw(
       <LookProvider look={lookOf("personal-finance")}>
         <Page />
       </LookProvider>,
     );
     expect(await screen.findByText("Roti", HIDDEN)).toBeTruthy();
-    expect(screen.UNSAFE_getByType(RefreshControl).props.tintColor).toBe(COLORS.ink3);
+    expect(screen.UNSAFE_getByType(RefreshControl).props.tintColor).toBeUndefined();
   });
 
   it("lists all four tables, a lock on the ones only the engine writes", async () => {

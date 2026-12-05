@@ -322,8 +322,7 @@ function Table({
             refreshing={refreshing}
             onRefresh={onRefresh}
             progressViewOffset={topInset}
-            // Under the band the page is white now (round 53), so the spinner is the page's ink.
-            tintColor={ink.ink3}
+            // No tint (round 93): the system's spinner keeps its haptic (RN #43388), one look everywhere.
           />
         }
         testID="app-scroll"

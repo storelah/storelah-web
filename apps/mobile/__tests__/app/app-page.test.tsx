@@ -13,7 +13,6 @@ import { HomeShownContext } from "@/features/shell/home-shown";
 import { useDockTargetStore } from "@/store/dock-target";
 import { useHomeStore } from "@/store/home";
 import { LINKS } from "@/lib/links";
-import { COLORS } from "@/ui/tokens";
 
 /**
  * The Overview draws after the bundle and the batch data query resolve; under a full parallel jest run that can take
@@ -238,11 +237,11 @@ describe("app page frame", () => {
     );
   });
 
-  it("its pull's spinner is the page's ink, on a template's white page under the band too", async () => {
+  it("its pull's spinner is the system's own, untinted (round 93: iOS keeps its haptic), under the band too", async () => {
     respond(200, bundle());
     show();
     await screen.findByText("This week", {}, OVERVIEW_WAIT);
-    expect(screen.UNSAFE_getByType(RefreshControl).props.tintColor).toBe(COLORS.ink3);
+    expect(screen.UNSAFE_getByType(RefreshControl).props.tintColor).toBeUndefined();
     screen.unmount();
     client.clear();
     // To-do's page: the band over a white page (round 53), where a white spinner would not show.
@@ -250,7 +249,7 @@ describe("app page frame", () => {
     respond(200, bundle({ slug: "todo", name: "To-do", templateSlug: "todo", config: { layout: { fixed: true } } }));
     show();
     await screen.findByTestId("app-bar-title", {}, OVERVIEW_WAIT);
-    expect(screen.UNSAFE_getByType(RefreshControl).props.tintColor).toBe(COLORS.ink3);
+    expect(screen.UNSAFE_getByType(RefreshControl).props.tintColor).toBeUndefined();
   });
 
   it("hands the bar the app's name as its title, always shown", async () => {

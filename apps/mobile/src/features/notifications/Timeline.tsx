@@ -460,7 +460,8 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
               finger.current = false;
             }}
             refreshControl={
-              <RefreshControl refreshing={pulling} onRefresh={() => void onRefresh()} tintColor={ink.ink3} />
+              // No tint (round 93): the system's spinner keeps its haptic (RN #43388), as on every page.
+              <RefreshControl refreshing={pulling} onRefresh={() => void onRefresh()} />
             }
             testID="notifications-screen"
           >
