@@ -38,8 +38,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 
-import { CHANGED } from "@/features/capture/CaptureEndings";
-import { markChange } from "@/features/capture/change-wash";
+import { CHANGED, markChange } from "@/features/capture/change-wash";
 import { SHELF } from "@/features/home/layout";
 import { DOCK_HEIGHT, dockBottom } from "@/features/shell/FloatingTabBar";
 import { useUndo } from "@/features/shell/UndoRing";
