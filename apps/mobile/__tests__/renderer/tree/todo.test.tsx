@@ -383,7 +383,9 @@ describe("the week", () => {
     expect(list.queryAllByText(/^(Work|Personal|Task)$/)).toHaveLength(0);
     expect(list.getAllByText("8 pm")).toHaveLength(2);
     expect(list.getByText("9 pm")).toBeTruthy();
-    expect(screen.getByLabelText("Review the pricing deck, High priority, 8 pm").props.accessibilityHint).toBe("Opens it");
+    expect(screen.getByLabelText("Review the pricing deck, High priority, 8 pm").props.accessibilityHint).toBe(
+      "Opens it",
+    );
     expect(list.getAllByText("High priority")).toHaveLength(1);
     expect(screen.getByLabelText("Plan the week, 9 pm")).toBeTruthy();
   });
