@@ -709,6 +709,8 @@ test("a done to-do no page read holds opens with one read, by its id, however lo
   expect(await screen.findByTestId("row-preview")).toBeTruthy();
   expect(screen.getByTestId("row-preview-title")).toHaveTextContent("Investor call");
   expect(screen.getByLabelText("Mark not done")).toBeTruthy();
+  // Done, it is never overdue: its day past reads as its date, with its time (round 93's one due wording).
+  expect(screen.getByTestId("preview-badge-Due")).toHaveTextContent("Due 12 Nov, 11 am");
   expect(got()).toEqual(["/api/records/w-done"]);
 });
 

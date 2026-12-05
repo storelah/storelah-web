@@ -539,6 +539,9 @@ describe("To-do's Recently added", () => {
     expect(recentDue("2026-11-16", "2026-11-15")).toBe("Due tomorrow");
     expect(recentDue("2026-11-20", "2026-11-15")).toBe("Due 20 Nov");
     expect(recentDue("2026-11-01", "2026-11-15")).toBe("Overdue");
+    // A done one is never overdue: its day past reads as its date (coordinator, round 93).
+    expect(recentDue("2026-11-13", "2026-11-15", true)).toBe("Due 13 Nov");
+    expect(recentDue("2026-11-15", "2026-11-15", true)).toBe("Due today");
   });
 
   it("lists both lists together, newest added first, each with its due day and time, and done ones marked", () => {

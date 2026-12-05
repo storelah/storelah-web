@@ -121,10 +121,12 @@ export function addedAgo(addedAt: string, now: number): string {
 }
 
 /**
- * When a to-do is due on Recently added's paper (`poc.html` tdDue, round 93's one due wording): "Overdue" before today,
- * else "Due today", "Due tomorrow", "Due 20 Nov" (shared day-first.ts dueOn, never an ordinal); its time is under it.
+ * When a to-do is due on Recently added's paper (`poc.html` tdDue, round 93's one due wording): "Overdue" for an open one
+ * before today, else "Due today", "Due tomorrow", "Due 20 Nov" (shared day-first.ts dueOn, never an ordinal); a done one
+ * is never overdue, its day past reads as its date ("Due 13 Nov"). Its time is under it.
  */
-export const recentDue = (date: string, today: string): string => (date < today ? OVERDUE : dueOn(date, today));
+export const recentDue = (date: string, today: string, done = false): string =>
+  !done && date < today ? OVERDUE : dueOn(date, today);
 
 /** One row of Recently added: its title, how long ago it was added, and when it's due, with its time. */
 export type RecentItem = {
@@ -158,14 +160,15 @@ export function recentList(
       const due = row.data[recent.due];
       const time = recent.time ? row.data[recent.time] : null;
       const dated = typeof due === "string" && /^\d{4}-\d{2}-\d{2}$/.test(due);
+      const done = !!recent.done && isYes(row.data[recent.done]);
       return {
         id: row.id,
         table: col.key,
         title: formatValue(row.data[recent.title], title) || "Untitled",
         ago: row.createdAt ? addedAgo(row.createdAt, now) : "",
-        due: dated ? recentDue(due, today) : "",
+        due: dated ? recentDue(due, today, done) : "",
         time: dated && typeof time === "string" && time ? clockTime(time) : "",
-        done: !!recent.done && isYes(row.data[recent.done]),
+        done,
       };
     });
 }
