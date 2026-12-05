@@ -99,9 +99,12 @@ export const TOUR_FIX = {
 /** Every example row's id starts so: a request about one is refused on the phone (lib/api/client.ts). */
 export const EXAMPLE_PREFIX = "example-";
 export const isExampleId = (id: string): boolean => id.startsWith(EXAMPLE_PREFIX);
+// A record's path (routes.record) is the only one that names a row; an app or template slug may well start with
+// "example-" ("Example budget", a second "Example"), and must still be read.
+const EXAMPLE_PATH = new RegExp(`^/api/records/${EXAMPLE_PREFIX}\\d+(?:[/?]|$)`);
 /** Whether a request names an example row: in its path (`/api/records/example-…`) or its `ids` (a delete's body). */
 export function namesExample(path: string, body?: unknown): boolean {
-  if (path.includes(`/${EXAMPLE_PREFIX}`)) return true;
+  if (EXAMPLE_PATH.test(path)) return true;
   if (typeof body !== "string" || !body.includes(EXAMPLE_PREFIX)) return false;
   try {
     const { ids } = JSON.parse(body) as { ids?: unknown };
