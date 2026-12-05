@@ -145,7 +145,9 @@ function useHomeRefresh() {
   const onRefresh = useCallback(() => {
     setRefreshing(true);
     const keys = [qk.apps, qk.homeNow, qk.collections];
-    void Promise.all(keys.map((queryKey) => client.invalidateQueries({ queryKey }))).finally(() => setRefreshing(false));
+    void Promise.all(keys.map((queryKey) => client.invalidateQueries({ queryKey }))).finally(() =>
+      setRefreshing(false),
+    );
   }, [client]);
   return { refreshing, onRefresh };
 }
@@ -371,7 +373,11 @@ export function HomeScreen() {
                   // The system's own spinner and its haptic: no tint or title (RN #43388), as on every page. It shows
                   // under the status bar's solid strip.
                   refreshControl={
-                    <RefreshControl refreshing={refresh.refreshing} onRefresh={refresh.onRefresh} progressViewOffset={insets.top} />
+                    <RefreshControl
+                      refreshing={refresh.refreshing}
+                      onRefresh={refresh.onRefresh}
+                      progressViewOffset={insets.top}
+                    />
                   }
                   testID="home-shelf-page"
                 >

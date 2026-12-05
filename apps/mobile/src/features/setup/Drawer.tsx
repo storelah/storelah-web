@@ -126,7 +126,11 @@ export function DrawerShell({
               <InShell.Provider value>{children}</InShell.Provider>
             </FloatCard>
           ) : (
-            <Animated.View key="sheet" entering={SlideInDown.duration(260).easing(EASE_PAGER)} style={styles.sheetFrame}>
+            <Animated.View
+              key="sheet"
+              entering={SlideInDown.duration(260).easing(EASE_PAGER)}
+              style={styles.sheetFrame}
+            >
               <GestureDetector gesture={pan}>
                 <Animated.View
                   onLayout={(e) => tall.set(e.nativeEvent.layout.height)}

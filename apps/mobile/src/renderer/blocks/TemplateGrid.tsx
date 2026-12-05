@@ -407,7 +407,12 @@ export function TemplateGrid({
           </Animated.View>
           {action && active >= 0 && rows[active] ? (
             <Animated.View
-              style={[styles.delete, action.word === "Done" ? themed.done : themed.delete, { top: active * ROW }, reveal]}
+              style={[
+                styles.delete,
+                action.word === "Done" ? themed.done : themed.delete,
+                { top: active * ROW },
+                reveal,
+              ]}
             >
               <PressableScale
                 onPress={() => action.onPress(rows[active])}
