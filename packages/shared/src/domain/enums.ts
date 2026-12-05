@@ -22,6 +22,11 @@ export type FieldOptions = {
   currency?: string;
   /** date/datetime: prefill with now when the user leaves it blank. */
   defaultNow?: boolean;
+  /**
+   * text: a wall-clock time of day, 24-hour "HH:MM" (To-do's time, revision 11, round 93): any other text is refused at
+   * save, so a time read from digits said as a code ("06:86") is never stored.
+   */
+  clock?: boolean;
 };
 
 /** Who may write a table's rows: "open" as any table, "locked" only through the app's own commands. */

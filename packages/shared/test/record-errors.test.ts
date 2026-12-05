@@ -56,3 +56,23 @@ test("fieldErrors puts one hint on each field and the rest on the entry", () => 
     },
   );
 });
+
+test("a clock field's time is said as its pattern takes it (round 93), never as text too long", () => {
+  const todo: FieldLike[] = [
+    { key: "what", label: "What", type: "text", options: {} },
+    { key: "time", label: "Time", type: "text", options: { clock: true } },
+  ];
+  const v = validateRecord(todo, { what: "Send the car for repair", time: "06:86" }, typeboxCoercing);
+  assert.equal(v.ok, false);
+  const errors = v.ok ? [] : v.errors;
+  assert.deepEqual(fieldErrors(todo, errors), {
+    fields: { time: "Enter a time as HH:MM, from 00:00 to 23:59." },
+    message: null,
+  });
+  assert.equal(entryErrorText(todo, errors), "Time: Enter a time as HH:MM, from 00:00 to 23:59.");
+  // A form's field row may carry its options as anything (null on the wire): a plain text field keeps its words.
+  assert.equal(
+    hintFor({ type: "text", options: null }),
+    `Keep it under ${MAX_FIELD_TEXT.toLocaleString("en")} characters.`,
+  );
+});

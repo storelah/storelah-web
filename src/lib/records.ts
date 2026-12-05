@@ -527,10 +527,9 @@ function whenText(date: string, time: string | undefined): SQL {
   const t = text(time);
   const hour = sql`split_part(${t}, ':', 1)::int`;
   const minutes = sql`split_part(${t}, ':', 2)`;
-  const clock = sql`case when ${t} ~ '^([01]?[0-9]|2[0-3]):[0-5][0-9]$'
-    then ((${hour} + 11) % 12 + 1)::text || case when ${minutes} = '00' then '' else '.' || ${minutes} end || case when ${hour} < 12 then ' am' else ' pm' end
-    else ${t} end`;
-  return sql`${day} || case when coalesce(${t}, '') <> '' then ', ' || ${clock} else '' end`;
+  // A time that can't be on a clock ("06:86", from an older build) is no time: the day alone, as clockTime says it.
+  const clock = sql`((${hour} + 11) % 12 + 1)::text || case when ${minutes} = '00' then '' else '.' || ${minutes} end || case when ${hour} < 12 then ' am' else ' pm' end`;
+  return sql`${day} || case when coalesce(${t}, '') ~ '^([01]?[0-9]|2[0-3]):[0-5][0-9]$' then ', ' || ${clock} else '' end`;
 }
 
 /**

@@ -79,20 +79,30 @@ export const MAX_FIELD_NUMBER = 1_000_000_000_000;
 /** The longest text a text column holds, in characters; the forms' text boxes stop there too. */
 export const MAX_FIELD_TEXT = 2000;
 
+/** A clock field's value (`options.clock`): 24-hour "HH:MM", the hour 00 to 23 and the minutes 00 to 59. */
+export const CLOCK_PATTERN = "^([01]\\d|2[0-3]):[0-5]\\d$";
+
 /**
  * What a caller may lift for one record: `signed` names the currency column that takes a negative (the table's
- * signed_field_key). Only a caller that may store one passes it, so speech never does.
+ * signed_field_key). Only a caller that may store one passes it, so speech never does. `kept` names the fields whose
+ * stored value the write leaves as it was: a clock field among them isn't held to its pattern, so a time an older build
+ * saved ("06:86", round 93) never blocks another edit, and nothing rewrites it.
  */
-export type RecordSchemaOptions = { signed?: string | null };
+export type RecordSchemaOptions = { signed?: string | null; kept?: readonly string[] };
 
-/** JSON Schema for a single field value. `signed` lets a currency value go below 0, to minus a trillion. */
+/**
+ * JSON Schema for a single field value. `signed` lets a currency value go below 0, to minus a trillion; `kept` (a value
+ * stored before, left as it was) lets a clock field hold what it holds.
+ */
 export function valueSchemaFor(
   field: Pick<Field, "type" | "options">,
-  { signed = false }: { signed?: boolean } = {},
+  { signed = false, kept = false }: { signed?: boolean; kept?: boolean } = {},
 ): TSchema {
   switch (field.type) {
     case "text":
-      return Type.String({ maxLength: MAX_FIELD_TEXT });
+      return field.options.clock && !kept
+        ? Type.String({ maxLength: MAX_FIELD_TEXT, pattern: CLOCK_PATTERN })
+        : Type.String({ maxLength: MAX_FIELD_TEXT });
     case "number":
       return Type.Number({ minimum: -MAX_FIELD_NUMBER, maximum: MAX_FIELD_NUMBER });
     case "currency":
@@ -141,12 +151,12 @@ function nullable(schema: TSchema): TSchema {
  */
 export function recordSchemaFor(
   fields: Pick<Field, "key" | "type" | "options" | "required">[],
-  { signed }: RecordSchemaOptions = {},
+  { signed, kept }: RecordSchemaOptions = {},
 ) {
   const properties: Record<string, TSchema> = {};
   const required: string[] = [];
   for (const f of fields) {
-    const value = valueSchemaFor(f, { signed: signed != null && f.key === signed });
+    const value = valueSchemaFor(f, { signed: signed != null && f.key === signed, kept: !!kept?.includes(f.key) });
     // `required` is reserved (nothing sets it); if a field ever has it, null is not accepted.
     properties[f.key] = f.required ? value : nullable(value);
     if (f.required) required.push(f.key);

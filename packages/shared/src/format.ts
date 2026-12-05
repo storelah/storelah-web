@@ -116,11 +116,12 @@ export function formatDate(value: string, withYear = true): string {
 
 /**
  * A wall-clock time kept as 24-hour "HH:MM" text (a to-do's), as the prototype says it (`poc.html` tdTime): "8 pm",
- * "3.30 pm", "12 am". Anything else is returned as it is.
+ * "3.30 pm", "12 am". Anything else is no time, "" (round 93): a row an older build saved with one that can't be on a
+ * clock ("06:86") shows its day alone, never the raw text.
  */
 export function clockTime(value: string): string {
   const m = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(value);
-  if (!m) return value;
+  if (!m) return "";
   const h = Number(m[1]);
   return `${h % 12 || 12}${m[2] === "00" ? "" : `.${m[2]}`} ${h < 12 ? "am" : "pm"}`;
 }

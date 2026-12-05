@@ -22,10 +22,14 @@ const FIELDS = [
   { key: "kind", type: "select", options: { choices: [{ value: "food" }, { value: "travel" }] } },
   { key: "tag", type: "select", options: {} },
   { key: "place", type: "location", options: {} },
+  // A clock field (round 93: To-do's time): 24-hour "HH:MM" only.
+  { key: "time", type: "text", options: { clock: true } },
 ] as Parameters<typeof recordSchemaFor>[0];
 const RECORD = recordSchemaFor(FIELDS);
 /** The same record where `amount` is a signed amount (a table's signed_field_key, from a person or Claude). */
 const SIGNED_RECORD = recordSchemaFor(FIELDS, { signed: "amount" });
+/** The same record where `time` keeps what it held (a change that leaves it as stored: record-change.ts `kept`). */
+const KEPT_RECORD = recordSchemaFor(FIELDS, { kept: ["time"] });
 
 /** Records: run through validateRecord (blank and "" become null, then the coercing validator). */
 const records: [string, Record<string, unknown>][] = [
@@ -59,6 +63,19 @@ const records: [string, Record<string, unknown>][] = [
   ["a place out of range keeps its words", { place: { label: "Bad", lat: 99, lng: 0 } }],
   ["a number is not a place", { place: 42 }],
   ["a said place with the device's coordinates", { place: { label: "Titiwangsa", lat: 3.1789, lng: 101.7036, said: true } }],
+  ["a clock time", { time: "06:08" }],
+  ["the last minute of the day", { time: "23:59" }],
+  ["minutes that can't be on a clock", { time: "06:86" }],
+  ["an hour past 23", { time: "24:00" }],
+  ["a one-digit hour", { time: "6:08" }],
+  ["a time in words", { time: "6pm" }],
+  ["a clock time beside other errors", { time: "06:86", qty: "no" }],
+];
+
+/** Records whose `time` the write keeps as stored: an older build's impossible time stays valid, other checks don't. */
+const keptRecords: [string, Record<string, unknown>][] = [
+  ["an older build's impossible time", { time: "06:86", title: "Send the car for repair" }],
+  ["a kept time beside a bad value", { time: "06:86", qty: "no" }],
 ];
 
 /** Records with `amount` signed: run through validateRecord's fourth argument. */
@@ -121,7 +138,7 @@ const configs: [string, string, unknown][] = [
 const clone = <T>(v: T): T => structuredClone(v);
 
 test("at least 40 fixtures", () => {
-  assert.ok(records.length + signedRecords.length + strictCases.length + configs.length >= 40);
+  assert.ok(records.length + signedRecords.length + keptRecords.length + strictCases.length + configs.length >= 40);
 });
 
 for (const [name, data] of records) {
@@ -143,6 +160,25 @@ for (const [name, data] of signedRecords) {
     assert.deepEqual(typeboxStrict.check(SIGNED_RECORD, clone(data)), ajvStrict.check(SIGNED_RECORD, clone(data)));
   });
 }
+
+for (const [name, data] of keptRecords) {
+  test(`kept record: ${name}`, () => {
+    const ajv = seam.validateRecord(FIELDS, clone(data), ajvCoercingValidator, { kept: ["time"] });
+    const tb = seam.validateRecord(FIELDS, clone(data), typeboxCoercing, { kept: ["time"] });
+    assert.deepEqual(tb, ajv);
+    assert.deepEqual(typeboxStrict.check(KEPT_RECORD, clone(data)), ajvStrict.check(KEPT_RECORD, clone(data)));
+  });
+}
+
+test("a clock field takes only 00:00 to 23:59, and a kept value is held to nothing new", () => {
+  for (const v of [seam.validateRecord(FIELDS, { time: "06:86" }, ajvCoercingValidator), seam.validateRecord(FIELDS, { time: "06:86" }, typeboxCoercing)])
+    assert.deepEqual(v, { ok: false, errors: ['/time must match pattern "^([01]\\d|2[0-3]):[0-5]\\d$"'] });
+  for (const time of ["00:00", "06:08", "23:59"]) assert.equal(seam.validateRecord(FIELDS, { time }, typeboxCoercing).ok, true, time);
+  for (const time of ["24:00", "06:60", "6:08", "6pm"]) assert.equal(seam.validateRecord(FIELDS, { time }, typeboxCoercing).ok, false, time);
+  assert.equal(seam.validateRecord(FIELDS, { time: "06:86" }, typeboxCoercing, { kept: ["time"] }).ok, true);
+  // Kept or not, a text field without the option takes any words, as before.
+  assert.equal(seam.validateRecord(FIELDS, { title: "06:86" }, typeboxCoercing).ok, true);
+});
 
 test("the web wrapper passes the signed key through", async () => {
   const web = await import("@/lib/registry/validate");

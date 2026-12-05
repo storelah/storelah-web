@@ -215,9 +215,11 @@ test("an app's lists are its layout's, in their order, and none for an app witho
   assert.deepEqual(listsOf(null), []);
 });
 
-test("a day with no time reads alone, and a time that isn't one as it is", () => {
+test("a day with no time reads alone, and so does one with a time that can't be on a clock", () => {
   assert.equal(whenCell("2026-11-16", null), "16 November");
-  assert.equal(whenCell("2026-11-16", "noon"), "16 November, noon");
+  // A time that can't be on a clock (round 93: an older build's "06:86") leaves the day alone.
+  assert.equal(whenCell("2026-11-16", "noon"), "16 November");
+  assert.equal(whenCell("2026-12-06", "06:86"), "6 December");
   assert.equal(whenCell(null, "10:00"), "");
   assert.equal(shownCell({ key: "done", type: "boolean", options: {} }, false), "");
 });

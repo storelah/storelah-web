@@ -75,7 +75,8 @@ export function shownCell(field: TableField, value: unknown): string {
 export function whenCell(date: unknown, time: unknown): string {
   if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}/.test(date)) return "";
   const day = `${Number(date.slice(8, 10))} ${monthName(date.slice(0, 10))}`;
-  return typeof time === "string" && time ? `${day}, ${clockTime(time)}` : day;
+  const at = typeof time === "string" ? clockTime(time) : "";
+  return at ? `${day}, ${at}` : day;
 }
 
 /**
