@@ -115,6 +115,19 @@ describe("Settings", () => {
     expect(screen.getByText("A")).toBeOnTheScreen();
   });
 
+  it("scrolls under the status bar, not behind it, so its title never runs over the clock (round 93)", () => {
+    show(me());
+    // As Notifications: the page starts at the status bar's foot and the bar's strip is the page's own ground.
+    const page = screen.getByTestId("settings-screen");
+    expect(page.props.contentInsetAdjustmentBehavior).toBe("never");
+    expect(StyleSheet.flatten(page.props.style)).toMatchObject({ marginTop: METRICS.insets.top });
+    // The home indicator's room, which the automatic inset gave before, is the content's own.
+    expect(StyleSheet.flatten(page.props.contentContainerStyle).paddingBottom).toBeGreaterThanOrEqual(
+      METRICS.insets.bottom,
+    );
+    expect(page.props.scrollIndicatorInsets).toMatchObject({ bottom: METRICS.insets.bottom });
+  });
+
   it("has Templates but no Chats", () => {
     show(me());
     expect(screen.getByTestId("settings-templates")).toBeOnTheScreen();

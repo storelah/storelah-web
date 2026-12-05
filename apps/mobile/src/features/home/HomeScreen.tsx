@@ -363,25 +363,25 @@ export function HomeScreen() {
             {tipSlug ? <TipHost slug={tipSlug} /> : null}
             {appsPage ? (
               <Animated.View key="shelf" entering={SHELF_IN} style={styles.page}>
+                {/* The Shelf scrolls from under the status bar's strip, not behind it: iOS draws a pull's spinner at
+                    the scroll view's top and didn't move it down by progressViewOffset, so from behind the strip it
+                    never showed (round 93's simulator check). AppsPage keeps the status bar's height over its head;
+                    that much of it sits above the scroll view's top, so the page rests where it did. */}
                 <ScrollView
                   ref={shelfScroll}
+                  style={{ marginTop: insets.top }}
                   showsVerticalScrollIndicator={false}
                   contentInsetAdjustmentBehavior="never"
                   contentContainerStyle={styles.shelf}
                   onScroll={onShelfScroll}
                   scrollEventThrottle={64}
-                  // The system's own spinner and its haptic: no tint or title (RN #43388), as on every page. It shows
-                  // under the status bar's solid strip.
-                  refreshControl={
-                    <RefreshControl
-                      refreshing={refresh.refreshing}
-                      onRefresh={refresh.onRefresh}
-                      progressViewOffset={insets.top}
-                    />
-                  }
+                  // The system's own spinner and its haptic: no tint or title (RN #43388), as on every page.
+                  refreshControl={<RefreshControl refreshing={refresh.refreshing} onRefresh={refresh.onRefresh} />}
                   testID="home-shelf-page"
                 >
-                  <AppsPage endSeq={shelfEnd} />
+                  <View style={{ marginTop: -insets.top }} testID="home-shelf-content">
+                    <AppsPage endSeq={shelfEnd} />
+                  </View>
                 </ScrollView>
                 {/* What is said on the Shelf (the upgrade sheet's "Upgrades open soon", a sheet closed unsaved), over
                     the dock as on every page: an app's page has TodayCard's. */}

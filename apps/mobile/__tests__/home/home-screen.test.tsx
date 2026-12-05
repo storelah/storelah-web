@@ -509,7 +509,20 @@ describe("Home", () => {
     useHomeStore.setState({ appsPage: true });
     show();
     const pull = screen.UNSAFE_getByType(RefreshControl);
-    expect(pull.props).toMatchObject({ refreshing: false, progressViewOffset: metrics.insets.top });
+    expect(pull.props.refreshing).toBe(false);
+    // The spinner comes in at the top of the Shelf's scroll view, so that starts under the status bar's solid strip,
+    // not behind it (the simulator showed none: iOS didn't move it by progressViewOffset), and its content moves up as
+    // far, so the page rests where it did.
+    expect(pull.props.progressViewOffset).toBeUndefined();
+    expect(StyleSheet.flatten(screen.getByTestId("home-shelf-page").props.style)).toMatchObject({
+      marginTop: metrics.insets.top,
+    });
+    expect(StyleSheet.flatten(screen.getByTestId("home-shelf-content").props.style)).toMatchObject({
+      marginTop: -metrics.insets.top,
+    });
+    expect(StyleSheet.flatten(screen.getByTestId("home-status-bar").props.style)).toMatchObject({
+      height: metrics.insets.top,
+    });
     expect(pull.props.tintColor).toBeUndefined();
     expect(pull.props.title).toBeUndefined();
     const invalidate = jest.spyOn(client!, "invalidateQueries");
