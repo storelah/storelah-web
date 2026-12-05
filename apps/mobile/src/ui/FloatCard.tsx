@@ -105,6 +105,11 @@ export function useSwipeDown({
   const drag = useSharedValue(0);
   // Whether the swipe began with what's inside scrolled to its top: only then does it move the sheet.
   const fromTop = useSharedValue(false);
+  // Apart, so the worklets capture the shared value alone: `inside` also holds the scroll's NativeGesture, which can't be
+  // copied to the UI thread, and a worklet reading `inside.scrollY` takes all of `inside` (round 93: every preview card
+  // failed to render, "Cannot copy value of type NativeGesture").
+  const scrollY = inside?.scrollY;
+  const scroll = inside?.scroll;
   // A drawer swiped away: closed. One whose close only steps back (its ✕ is "Back") is still up, so it comes back into
   // view once the step is drawn; one that closed is gone by then.
   const shut = useCallback(() => {
@@ -119,7 +124,7 @@ export function useSwipeDown({
       .failOffsetY(-8)
       .failOffsetX([-16, 16])
       .onBegin(() => {
-        fromTop.set(!inside || inside.scrollY.get() <= 0);
+        fromTop.set(!scrollY || scrollY.get() <= 0);
       })
       .onUpdate((e) => {
         if (fromTop.get()) drag.set(Math.max(0, e.translationY));
@@ -148,8 +153,8 @@ export function useSwipeDown({
         );
       });
     if (from) g.hitSlop({ top: 0, height: from });
-    return inside ? g.simultaneousWithExternalGesture(inside.scroll) : g;
-  }, [testID, enabled, inside, height, from, reduced, fromTop, drag, onClose, shut]);
+    return scroll ? g.simultaneousWithExternalGesture(scroll) : g;
+  }, [testID, enabled, scrollY, scroll, height, from, reduced, fromTop, drag, onClose, shut]);
   return { pan, drag };
 }
 
