@@ -5,7 +5,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, renderHook, screen } from "@testing-library/react-native";
 import type { ReactNode } from "react";
-import { AppState, BackHandler } from "react-native";
+import { AppState, BackHandler, StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { EXPENSES_LATER, EXPENSES_V2 } from "@storelah/shared/templates/expenses";
@@ -44,6 +44,7 @@ import { useDockTargetStore } from "@/store/dock-target";
 import { useHomeStore } from "@/store/home";
 import { useChangeWash } from "@/features/capture/change-wash";
 import { useUndo } from "@/features/shell/UndoRing";
+import { COLORS } from "@/ui/tokens";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 // The popup's Later mints its setup's client key once (as setup/runner.test.tsx stands in for it).
@@ -448,6 +449,14 @@ describe("the tour over Home", () => {
     expect(fetchSpy.mock.calls[0][0]).toMatch(/\/api\/me\/tour$/);
     act(() => jest.advanceTimersByTime(1000));
     expect(screen.queryByTestId("tour-card")).toBeNull();
+  });
+
+  test("Continue and Connect are the brand-blue primary (board .btn.ac-btn), not the ink one", async () => {
+    renderHost();
+    const fill = (id: string) => StyleSheet.flatten(screen.getByTestId(id).props.style).backgroundColor;
+    expect(fill("tour-continue")).toBe(COLORS.brand);
+    for (let i = 0; i < 4; i++) await act(async () => fireEvent.press(screen.getByTestId("tour-continue")));
+    expect(fill("tour-connect")).toBe(COLORS.brand);
   });
 
   test("the last beat: Later ends on Home, Connect opens Connected AIs; no Skip there", async () => {

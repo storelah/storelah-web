@@ -18,7 +18,7 @@
 //
 // The card: the page's ground, 28 corners, 20 in at the sides; dots 8 × 8, 8 apart, the step on in ink, the rest the
 // shelf's quiet grey (no accent: the neutral-controls rule) and Skip in plain grey words; the title 22/28 600 (a sheet's
-// title), one 15/20 line in ink-2, the app's primary button 48 tall. Motion (Bluesky's ScreenTransition): the new words
+// title), one 15/20 line in ink-2, the app's brand-blue primary 48 tall (board `.btn.ac-btn`). Motion (Bluesky's ScreenTransition): the new words
 // slide in from the right 300 ms on the out-exp curve as the old fade in 90; the cut-out glides 300 ms on the same
 // curve; the end fades in 90. Reduce Motion: 90 ms fades only.
 import { useQueryClient } from "@tanstack/react-query";
@@ -475,7 +475,13 @@ function TourLayer({ userId }: { userId: string }) {
         </View>
         {st.last ? (
           <View style={styles.foot}>
-            <Button label="Connect" onPress={() => end("connect")} style={styles.button} testID="tour-connect" />
+            <Button
+              label="Connect"
+              variant="brand"
+              onPress={() => end("connect")}
+              style={styles.button}
+              testID="tour-connect"
+            />
             <PressableScale
               onPress={() => end("later")}
               feedback="opacity"
@@ -488,7 +494,7 @@ function TourLayer({ userId }: { userId: string }) {
             </PressableScale>
           </View>
         ) : (
-          <Button label="Continue" onPress={next} style={styles.button} testID="tour-continue" />
+          <Button label="Continue" variant="brand" onPress={next} style={styles.button} testID="tour-continue" />
         )}
       </Animated.View>
     </Animated.View>
