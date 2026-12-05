@@ -8,7 +8,10 @@
  *   doneKeys        the fields that say an entry is done by its app's cards, whatever their type (an Upcoming card's
  *                   status select, a to-do's flag and when it was done): never set by a spoken change either
  *   changeRequest   CHANGE's system prompt, user prompt and JSON schema: the entry's values, what was said about it
- *                   before (its captures of the last 7 days) and the new words; the answer holds only the fields to change
+ *                   before (its captures of the last 7 days) and the new words; the answer holds only the fields to change,
+ *                   and whether the words ask to rename the entry (`rename`, when its table names it by a field)
+ *   nameField       the field an entry is called by: its preview's title
+ *   renamedOnly     the answer's changes without a new name the words didn't ask for (founder, 6 Dec)
  *   changedValues   CHANGE's answer against the entry: the fields that really change, before and after, and the new
  *                   numbers and times the words never said, outside the words that point at the entry (held back, never
  *                   rewritten: verify.ts's rule)
@@ -23,7 +26,8 @@ import { changeSystemPrompt } from "@/prompts/PROMPTS-INGEST-DATA/CHANGE/system"
 import { changeUserPrompt } from "@/prompts/PROMPTS-INGEST-DATA/CHANGE/user";
 import { PICK_SYSTEM_PROMPT } from "@/prompts/PROMPTS-INGEST-DATA/PICK/system";
 import { pickUserPrompt, type PickCandidate } from "@/prompts/PROMPTS-INGEST-DATA/PICK/user";
-import { digitRuns } from "./parse";
+import { digitRuns, wordNumber } from "./parse";
+import { fieldBrief } from "./read-entry";
 import { ENTRY_TZ } from "./record";
 import type { ParsedValues } from "./types";
 
@@ -69,7 +73,17 @@ export function doneKeys(cards: readonly { config: unknown }[], appConfig: unkno
   return keys;
 }
 
-/** The request CHANGE sends: the fields it may set (each with its context) and an answer holding only the ones to change. */
+/** The field an entry of `table` is called by: its preview's title (`data.<table>.view.title`), else none. */
+export function nameField(appConfig: unknown, table: string): string | null {
+  const title = tableDataOf(appConfig)[table]?.view?.title;
+  return typeof title === "string" && title ? title : null;
+}
+
+/**
+ * The request CHANGE sends: the fields it may set (each with its context) and an answer holding only the ones to change.
+ * With `name`, the field the entry is called by (nameField), the answer also says whether the words ask to rename it
+ * (`rename`): renamedOnly keeps a new name only then.
+ */
 export function changeRequest(
   table: { label: string; description: string; fields: Field[] },
   values: Row,
@@ -77,6 +91,7 @@ export function changeRequest(
   transcript: string,
   now: string,
   locale: { currency: string; locale: string },
+  name: string | null = null,
 ): { system: string; prompt: string; schema: Record<string, unknown> } {
   const fields = table.fields.filter(changeable);
   const props: Record<string, unknown> = {};
@@ -84,12 +99,17 @@ export function changeRequest(
     const choices = f.type === "select" ? (f.options.choices ?? []).map((c) => c.value) : [];
     // null is allowed (a model that leaves a field null means no change to it; changedValues drops it).
     const base = f.type === "number" || f.type === "currency" ? { type: ["number", "null"] } : choices.length ? { enum: [...choices, null] } : { type: ["string", "null"] };
-    props[f.key] = { ...base, description: `${f.label}. ${f.description}` };
+    props[f.key] = { ...base, description: fieldBrief(f) };
   }
+  const named = fields.find((f) => f.key === name);
+  const rename = named
+    ? { rename: { type: "boolean", description: `Whether the new words ask to rename the entry, giving its ${named.label} a new value: false when they only say which entry it is.` } }
+    : {};
+  // The rename question comes first, so it is answered before any field is changed.
   const schema = {
     type: "object",
-    properties: { changes: { type: "object", properties: props, additionalProperties: false } },
-    required: ["changes"],
+    properties: { ...rename, changes: { type: "object", properties: props, additionalProperties: false } },
+    required: named ? ["rename", "changes"] : ["changes"],
     additionalProperties: false,
   };
   return {
@@ -99,17 +119,51 @@ export function changeRequest(
   };
 }
 
+/**
+ * CHANGE's answer without a new value for the entry's name (`name`, nameField) unless the answer says the words ask to
+ * rename it (founder, 6 Dec): words that only point at the entry, however they were heard ("T P I thirty thirty two"),
+ * never become its name. Nothing is written in its place.
+ */
+export function renamedOnly(answer: { changes?: Row | null; rename?: boolean }, name: string | null): Row {
+  const changes = answer.changes ?? {};
+  if (!name || answer.rename === true || !(name in changes)) return changes;
+  return Object.fromEntries(Object.entries(changes).filter(([k]) => k !== name));
+}
+
 /** What a change does to one entry: the fields that change, their values before and after, and any number never said. */
 export type ChangedValues = { before: Row; after: Row; unsaid: string[] };
 
-/** A time of day as stored: a datetime's "THH:MM", or a text field's "HH:MM" (To-do's time). */
+/** A time of day as stored: a datetime's "THH:MM", or a text field's "HH:MM" (To-do's time) that can be on a clock. */
 const timeOf = (v: unknown, type: string): [number, number] | null => {
   if (typeof v !== "string") return null;
-  const m = type === "datetime" ? /T(\d{2}):(\d{2})/.exec(v) : /^\s*(\d{1,2}):(\d{2})\s*$/.exec(v);
+  const m = type === "datetime" ? /T(\d{2}):(\d{2})/.exec(v) : /^\s*([01]?\d|2[0-3]):([0-5]\d)\s*$/.exec(v);
   return m ? [Number(m[1]), Number(m[2])] : null;
 };
 
-const same = (a: unknown, b: unknown) => (typeof a === "number" && typeof b === "number" ? Math.abs(a - b) < 1e-9 : String(a ?? "") === String(b ?? ""));
+/**
+ * Text as a change compares it (round 93): lower case, without spaces or punctuation (a point, comma or colon between
+ * digits stays), its number words as digits ("thirty two" is 32, "six eight" 68), so "T P I thirty two" and "TPI 32"
+ * are one value. Only compared, never stored.
+ */
+function plainText(s: string): string {
+  const out: string[] = [];
+  let tens = false;
+  for (const token of s.toLowerCase().match(/[\p{L}\p{N}]+|(?<=\p{N})[.,:](?=\p{N})/gu) ?? []) {
+    const n = wordNumber(token);
+    if (n !== null && n < 10 && tens) out[out.length - 1] = String(Number(out[out.length - 1]) + n);
+    else out.push(n === null ? token : String(n));
+    tens = n !== null && n >= 20 && n % 10 === 0;
+  }
+  return out.join("");
+}
+
+/** Whether a change leaves a value as it is: a number within rounding, text however it is worded (plainText). */
+const same = (a: unknown, b: unknown, type: string) =>
+  typeof a === "number" && typeof b === "number"
+    ? Math.abs(a - b) < 1e-9
+    : type === "text" && typeof a === "string" && typeof b === "string"
+      ? plainText(a) === plainText(b)
+      : String(a ?? "") === String(b ?? "");
 
 /**
  * CHANGE's answer against the entry as it is: only fields it may set, with a value (a spoken change never clears one)
@@ -117,7 +171,8 @@ const same = (a: unknown, b: unknown) => (typeof a === "number" && typeof b === 
  * (saidNumber), and so must a new time of day (a datetime's, or a text field's "HH:MM": saidTime): one that is not is
  * listed in `unsaid` and the change is held back by the caller, never rewritten (the founder's rule: trust the model,
  * hold rather than fix). `found`: the dock mic found the entry by these words (PICK), so a number the entry already
- * holds pointed at it and is no new value. Text is trimmed; nothing else is touched.
+ * holds pointed at it and is no new value. Text is trimmed, and text that only words the same value another way (case,
+ * spacing, punctuation, number words for its digits: round 93) is no change; nothing else is touched.
  */
 export function changedValues(fields: readonly Field[], entry: Row, changes: Row, transcript: string, parsed: Pick<ParsedValues, "candidates">, found = false): ChangedValues {
   const before: Row = {};
@@ -128,7 +183,7 @@ export function changedValues(fields: readonly Field[], entry: Row, changes: Row
     let v = changes[f.key];
     if (typeof v === "string") v = v.trim();
     if (v === null || v === undefined || v === "") continue;
-    if (same(v, entry[f.key])) continue;
+    if (same(v, entry[f.key], f.type)) continue;
     const identifying = found ? heldNumbers(fields, entry) : [];
     if ((f.type === "number" || f.type === "currency") && !saidNumber(Number(v), transcript, parsed, identifying)) unsaid.push(f.key);
     const time = timeOf(v, f.type);
