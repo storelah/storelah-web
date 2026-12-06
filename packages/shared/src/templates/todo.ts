@@ -43,18 +43,20 @@ const aheadRead = (table: string) => ({ table, kind: "value", aggregate: "count"
 const summary = (caption: string) => ({ figure: { op: "add", a: "$read.workLeft", b: "$read.personalLeft" }, format: "number", caption });
 
 /**
- * A day with no to-dos (`poc.html` v88 tdFree), by how far it is from today; with none in either list at all, "No
- * to-dos yet" on any day (revision 10, board round 75b). Under the week's strip a later or a past day is said by name,
- * `{item.day}` being "Tue 2 Dec" (`laterOn`, `pastOn`; board rounds 75b and 77); its own sheet's title names it already.
+ * A day with no to-dos (`poc.html` tdFree): "No to-dos" on any day, and "Nothing to do yet" while neither list holds any
+ * (round 93; before it, "You're free today", a day by name under the strip and "No to-dos yet"). The keys stay, so an
+ * older build reads them as it did.
  */
 const FREE = {
-  today: "You're free today",
-  tomorrow: "You're free tomorrow",
-  later: "You're free",
-  past: "Nothing was due",
-  laterOn: "Nothing on {item.day}",
-  pastOn: "Nothing was due on {item.day}",
-  none: "No to-dos yet",
+  // Round 93 (board v120 tdFree): one pattern, "No <what>", and never the day, which is on show beside it; "Nothing to
+  // do yet" while the lists hold none.
+  today: "No to-dos",
+  tomorrow: "No to-dos",
+  later: "No to-dos",
+  past: "No to-dos",
+  laterOn: "No to-dos",
+  pastOn: "No to-dos",
+  none: "Nothing to do yet",
 };
 
 /** Work, then Personal, each by its tone. */
@@ -63,8 +65,8 @@ const LISTS = [
   { label: "Personal", days: "$read.personal", tone: "list2" },
 ];
 /**
- * A day's to-dos: a tap opens one, its tick marks it done; a High priority shows "High" on its row (round 51), Low and
- * Normal nothing.
+ * A day's to-dos: a tap opens one, its tick marks it done; a High priority shows "High priority" on its row (round 51;
+ * round 93: the same words as the preview's badge), Low and Normal nothing.
  */
 const DAY_ROWS = {
   titleField: "what",
@@ -72,7 +74,7 @@ const DAY_ROWS = {
   tap: [{ do: "openRow", row: "$item.id" }],
   tick: [{ do: "toggleDone", row: "$item.id" }],
   more: "and {item.more} more in Data",
-  badge: { field: "priority", is: "high", text: "High" },
+  badge: { field: "priority", is: "high", text: "High priority" },
 };
 
 /** A set's lists: Work's and Personal's rows read for it (`$read.todayWork`). */
@@ -87,10 +89,10 @@ const setLists = (when: When) => [
  * the others with any left ("4 due today"); the week's fold shows the one picked, a single day's with no day over it.
  */
 const SETS = [
-  { key: "overdue", label: "Overdue", word: "overdue", tone: "over", empty: "Nothing overdue", lists: setLists("over") },
-  { key: "today", label: "Today", word: "due today", tone: "accent", empty: "Nothing due today", soon: true, oneDay: true, noun: false, none: "none", lists: setLists("today") },
-  { key: "tomorrow", label: "Tomorrow", word: "due tomorrow", tone: "accent", empty: "Nothing due tomorrow", soon: true, oneDay: true, noun: false, none: "none", lists: setLists("tomorrow") },
-  { key: "week", label: "This week", word: "more this week", tone: "accent", empty: "Nothing more this week", soon: true, noun: false, lists: setLists("week") },
+  { key: "overdue", label: "Overdue", word: "overdue", tone: "over", empty: "No overdue to-dos", lists: setLists("over") },
+  { key: "today", label: "Today", word: "due today", tone: "accent", empty: "No to-dos today", soon: true, oneDay: true, noun: false, none: "none", lists: setLists("today") },
+  { key: "tomorrow", label: "Tomorrow", word: "due tomorrow", tone: "accent", empty: "No to-dos tomorrow", soon: true, oneDay: true, noun: false, none: "none", lists: setLists("tomorrow") },
+  { key: "week", label: "This week", word: "more this week", tone: "accent", empty: "No more to-dos this week", soon: true, noun: false, lists: setLists("week") },
 ];
 
 /**
@@ -274,7 +276,11 @@ export const MONTH_CARD = {
 const WHAT = { key: "what", label: "What", type: "text" as const, description: 'The to-do, in a few words, e.g. "Standup" or "Email Aisyah the pricing deck"', options: {} };
 /** Said with no day, a to-do is today's: the model is told so, and the server fills today when it leaves it out. */
 const DATE = { key: "date", label: "Date", type: "date" as const, description: 'The day it is due or happens, e.g. "Thursday" or "by Friday"; today when no day is said', options: { defaultNow: true } };
-const TIME = { key: "time", label: "Time", type: "text" as const, description: 'The time of day it happens, as 24-hour "HH:MM", e.g. "15:00" for 3pm; empty when no time is said', options: {} };
+/**
+ * A to-do's time of day, a clock field (revision 11, round 93): "HH:MM" or none, checked at save on every path (voice,
+ * the drawer, an AI client), so a time read from digits said as a code ("06:86") is never stored.
+ */
+const TIME = { key: "time", label: "Time", type: "text" as const, description: 'The time of day it happens, as 24-hour "HH:MM", e.g. "15:00" for 3pm; empty when no time is said', options: { clock: true } };
 const DONE = { key: "done", label: "Done", type: "boolean" as const, description: 'Whether it is done: true for something said as done ("called the bank, done"), false for a new to-do', options: {} };
 /** A to-do's Notes (round 44): its details, in the person's words; empty unless said. Never needed to save. */
 const NOTES = { key: "notes", label: "Notes", type: "text" as const, description: 'Any details about the to-do beyond what it is, e.g. "Use the November prices, and copy Farid"; empty when none are said', options: {} };
@@ -325,8 +331,8 @@ const drawer = (...fields: { field: string; default?: string }[]) => ({
 /**
  * A to-do's preview (`poc.html` tdView, round 45): its tick and title under To-do's badge, then its notes (nothing when
  * empty), then badges: when it's due ("Due today, 8 pm", nothing when undated), its list ("Work") and its priority
- * ("High priority", "Normal priority", "Low priority"; Normal for one from before priority, round 51); "View info"
- * folds when it was added and last edited.
+ * ("High priority", "Low priority"; round 93: Normal, and one from before priority, say nothing); "View info" folds
+ * when it was added and last edited.
  */
 const VIEW = {
   title: "what",
@@ -339,7 +345,7 @@ const VIEW = {
   ],
   more: [{ meta: "added" as const, label: "Added" }, { meta: "edited" as const, label: "Last edited" }],
 };
-/** Data's columns on both lists (`poc.html` tdDataView): What, Priority (Normal for one from before it), Due date, Done. */
+/** Data's columns on both lists (`poc.html` tdDataView): What, Priority ("Low", "High"; Normal empty), Due date, Done. */
 const COLUMNS = [{ field: "what" }, { field: "priority", or: "normal" }, WHEN, { field: "done" }];
 /** Both lists' data: Data's order and columns, the drawer, and the preview. */
 const LIST_DATA = { sort: SORT, columns: COLUMNS, add: drawer({ field: "priority", default: "normal" }), view: VIEW };
@@ -388,7 +394,10 @@ export const TO_DO_SPEC: TemplateSpec = {
   // 10: board v103 (rounds 75b to 78): the week in a card titled "Schedule" under the summary, which has no full stops
   // and says nothing with no to-dos at all; "Calendar" over the month; "No to-dos yet" on a day while there are none;
   // the sets' empty words ("Nothing due today"). An older build draws the same blocks.
-  revision: 10,
+  // 11: round 93's time, a clock field (`options.clock`): only "HH:MM", the hour 00 to 23 and the minutes 00 to 59, is
+  // saved. `templates:upgrade` gives both lists' time the option; a row saved before with another time keeps it, shows
+  // no time, and saves its other edits (RecordSchemaOptions `kept`). An older build reads the option as nothing.
+  revision: 11,
   layout: {
     fixed: true,
     lists: ["work", "personal"],

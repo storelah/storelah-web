@@ -991,7 +991,7 @@ unchanged for old builds. The new route needs its row in `docs/architecture/mobi
   opens its own today): the app with `template_slug`, `template_revision` and `config`; tables with their rules; components with
   `$answers` filled in; `setup.writes`. With an engine, also `engine_state`, the source and its first step, one Salary row dated
   her last payday with its posting and notice, and `next_due`.
-- `countAdoption` and `invalidateTenantSchema` run after commit.
+- `invalidateTenantSchema` runs after commit (nothing counts adoptions since round 93).
 - A replayed `clientKey` returns the same app, by a partial unique on `(tenant_id, client_key)`.
 - One app per template (the owner's decisions of 2026-11-04 for Expenses and 2026-11-06 for To-do), set up or adopted. A
   tenant that already has an app made from the template is refused with 409 "You already have Expenses. Open it from
@@ -1253,6 +1253,14 @@ two lists, Work and Personal, each to-do on its day. Its spec is `packages/share
   place with no change to its cards, rows or catalogue (`minCatalogue` stays 5: nothing a card draws is new, and an
   older build ignores what it doesn't read). Expenses' over-plan rule reads the engine's `overPlanShare`, and its card's
   pill `daysAfterToday`, two named figures of `money.today` beside `overPlan`.
+- **Revision 11** (2026-12-06, round 93): To-do's `time` is a clock field (`options.clock`): the record check takes
+  only 24-hour "HH:MM", the hour 00 to 23 and the minutes 00 to 59 (`CLOCK_PATTERN`, `registry/fields.ts`), on every
+  path (a capture's reading drops any other time to none, a spoken change or a form refuses it), so digits said as a
+  code ("six eight six six eight") are never a time ("06:86"). `templates:upgrade` gives both lists' time the option
+  in place; nothing rewrites a stored value. A row an older build saved with an impossible time keeps it, shows no time
+  (`clockTime` says nothing, Data's When the day alone) and saves its other edits: a write isn't held to the pattern
+  for a value it leaves as stored (`RecordSchemaOptions.kept`, record-change.ts). An older build reads the option as
+  nothing; its form's time is the server's to refuse.
 
 ## Rejected
 

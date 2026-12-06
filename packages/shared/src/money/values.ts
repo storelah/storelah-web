@@ -100,6 +100,8 @@ export type PayMonthDay = {
 export type PayMonthValues = PayMonthInfo & {
   /** "This November" for the pay month under way; others by their month, with the year only when it isn't that one's. */
   title: string;
+  /** The month it ends in, short: "Nov" ("This Nov pay month", round 93). */
+  short: string;
   /** What counts this pay month: its rows, expected rows due by today, and all expected rows in a later pay month. */
   moneyIn: Sen;
   /** The calendar's Money in, which also shows what's still to land this pay month. */
@@ -454,6 +456,7 @@ export function payMonth(facts: MoneyFacts, pm: number): PayMonthValues {
   return {
     ...info,
     title: payMonthTitle(facts, info, current),
+    short: monthShort(info.to),
     moneyIn: figures.moneyIn,
     moneyInShown: figures.moneyInShown,
     commitments: figures.commitments,

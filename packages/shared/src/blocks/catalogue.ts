@@ -469,6 +469,11 @@ export const BLOCKS: readonly BlockEntry[] = [
       salaryTotal: opt(Text(40)),
       nothing: opt(Text(60)),
       /**
+       * Round 93 (board v120 calDayBody), no `since`: a day with nothing on it at all, not today, says this ("No
+       * spending") in place of `empty`, which the quiet line under its other cards keeps. An older build says `empty`.
+       */
+      emptyDay: opt(Text(60)),
+      /**
        * Revision 10 (board round 75b, calDayBody), no `since`: today with nothing on it at all says `empty` "yet" over a
        * button of these words that adds a spend on it, to the card's own table. An older build has no button.
        */
@@ -782,6 +787,7 @@ const PAY_MONTH_VALUES: Record<string, ValueKind> = {
   name: "text",
   year: "number",
   title: "text",
+  short: "text",
   moneyIn: "money",
   moneyInShown: "money",
   commitments: "money",

@@ -74,7 +74,7 @@ test("usesLabel says New, whatever the stored count", () => {
   assert.equal(usesLabel(), "New");
 });
 
-const credited = { isDefault: true, authorName: "Storelah", status: "published", adoptCount: 14 };
+const credited = { isDefault: true, authorName: "Storelah", status: "published" };
 
 test("cardMeta credits Storelah's own templates to Storelah, verified, and says New, not the count", () => {
   assert.deepEqual(cardMeta(credited), {
@@ -86,7 +86,7 @@ test("cardMeta credits Storelah's own templates to Storelah, verified, and says 
 });
 
 test("cardMeta credits someone's template to them by name, never verified; Draft for a draft", () => {
-  assert.deepEqual(cardMeta({ ...credited, isDefault: false, authorName: " ada ", adoptCount: 1 }), {
+  assert.deepEqual(cardMeta({ ...credited, isDefault: false, authorName: " ada " }), {
     author: { name: "ada", official: false, initial: "A" },
     uses: "New",
   });
@@ -104,6 +104,6 @@ test("cardMeta credits someone's template to them by name, never verified; Draft
 
 test("bylineOf reads Storelah · New as the design does, never a count", () => {
   assert.equal(bylineOf(credited), "Storelah · New");
-  assert.equal(bylineOf({ ...credited, isDefault: false, authorName: "Ada", adoptCount: 3 }), "Ada · New");
+  assert.equal(bylineOf({ ...credited, isDefault: false, authorName: "Ada" }), "Ada · New");
   assert.equal(bylineOf({ ...credited, isDefault: false, authorName: "Ada", status: "draft" }), "Draft by Ada");
 });

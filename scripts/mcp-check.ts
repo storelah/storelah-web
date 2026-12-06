@@ -246,7 +246,7 @@ const KL_DAY = (offsetDays: number) => new Date(Date.now() + 8 * 3_600_000 - off
  * connection as the app's own writes would leave them (the triggers number the entries and date them).
  */
 async function seed(p: Person) {
-  // The person's first /mcp call already made their workspace (tenantForUser -> ensureWorkspace); else make it here.
+  // The person's first /mcp call already made their workspace (tenantForUser -> accountWorkspace, To-do in it); else make it here.
   const existing = (await pg.query<{ tenant_id: string | null }>(`select tenant_id from auth_users where id = $1`, [p.id])).rows[0]?.tenant_id;
   const tenant = existing ?? (await pg.query<{ id: string }>(`insert into tenants (name) values ('MCP check workspace') returning id`)).rows[0].id;
   if (!existing) await pg.query(`update auth_users set tenant_id = $1 where id = $2`, [tenant, p.id]);

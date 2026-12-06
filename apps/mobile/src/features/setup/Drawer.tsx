@@ -1,7 +1,11 @@
 // A sheet over a scrim (`poc.html` `.sheet-up`): radius 28 at the top, a grabber, its title and ✕. It slides up over 260 ms
-// and goes at once, as the prototype's does. A sheet that only explains (`.sheet-up.read`) sits wider, its title smaller,
-// with a line under it. Fields are filled, with no ring, darkening while typed in; a red ring only on error. The day
-// and date fields open a wheel in place. A choice of a few is one row opening a pull-down (R44 §2, SelectField), and a
+// and goes at once, as the prototype's does. It closes three ways (round 93, AUDIT #1): ✕, the dimmed page, and a swipe
+// down from its top (the grabber and the title's row) that follows the finger and closes past 30% of its height or on
+// a flick, else springs back (ui/FloatCard.tsx useSwipeDown); a held sheet refuses the swipe as it refuses the tap. A
+// sheet that only explains (`.sheet-up.read`) sits wider, its title smaller, with a line under it. Fields are filled,
+// with no ring, darkening while typed in; a red ring only on error. A day of the month opens a wheel in place; a date
+// opens the month popup (ui/DatePopup.tsx, round 93: one Pick a day). A choice of a few is one row opening a pull-down
+// (R44 §2, SelectField), and a
 // to-do's When one row opening a panel of Date and Time switches (R44 §5, WhenField).
 //
 // A sheet whose content changes in place (a row's preview turning into its edit form and back, `poc.html` v70) is one
@@ -28,16 +32,18 @@ import {
   type TextInputProps,
   type ViewStyle,
 } from "react-native";
+import { GestureDetector } from "react-native-gesture-handler";
 import Animated, { FadeIn, SlideInDown, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 
-import { addDays, dayMonth, dayWord, monthName, yearOf, type MonthDay, type Ymd } from "@storelah/shared/money/ymd";
+import { addDays, dayMonth, dayWord, yearOf, type MonthDay, type Ymd } from "@storelah/shared/money/ymd";
 
 import { VEIL_IN_MS, VEIL_OUT_MS } from "@/features/capture/Veil";
 import { FlowToast } from "@/features/numbers/FlowToast";
 import { useCurrency } from "@/lib/currency";
-import { FloatCard, useFloatCard } from "@/ui/FloatCard";
+import { DatePopup } from "@/ui/DatePopup";
+import { DRAWER_SWIPE, FloatCard, useFloatCard, useSwipeDown } from "@/ui/FloatCard";
 import { Icon } from "@/ui/Icon";
 import { PickMenu, type PickOption, type WindowRect } from "@/ui/Menu";
 import { EASE_OUT, EASE_PAGER } from "@/ui/motion";
@@ -46,9 +52,9 @@ import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
 import { COLORS, FONTS, useLook, useTheme, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
-import { amountText, DAY_CHOICES, DAY_LABELS, dayIndex, withCommas, yearChoices } from "./flow";
+import { amountText, DAY_CHOICES, DAY_LABELS, dayIndex, withCommas } from "./flow";
 import { ON_BRAND, useFlowText } from "./parts";
-import { monthOf, monthWeeks, shiftMonth, whenDay, whenTime, whenWords } from "./when";
+import { realTime, whenDay, whenTime, whenWords } from "./when";
 import { Wheel } from "./Wheel";
 
 /** Whether a Drawer is drawn inside a DrawerShell that is already up. */
@@ -93,6 +99,16 @@ export function DrawerShell({
     dim.set(withTiming(veiled ? 0 : 1, { duration: veiled ? VEIL_IN_MS : VEIL_OUT_MS, easing: EASE_OUT }));
   }, [veiled, dim]);
   const dimStyle = useAnimatedStyle(() => ({ opacity: dim.get() }));
+  // The drawer's swipe down, from its top only: below it a wheel or a list scrolls (round 93).
+  const tall = useSharedValue(0);
+  const { pan, drag } = useSwipeDown({
+    testID: `${testID}-sheet`,
+    enabled: !card && !held && !veiled,
+    onClose,
+    height: tall,
+    from: DRAWER_SWIPE.reach,
+  });
+  const follow = useAnimatedStyle(() => ({ transform: [{ translateY: drag.get() }] }));
   return (
     <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent>
       <PortalScope>
@@ -116,11 +132,18 @@ export function DrawerShell({
             <Animated.View
               key="sheet"
               entering={SlideInDown.duration(260).easing(EASE_PAGER)}
-              style={[styles.sheet, themed.page, { paddingBottom: Math.max(bottom, 34) }]}
-              accessibilityViewIsModal
-              testID={testID}
+              style={styles.sheetFrame}
             >
-              <InShell.Provider value>{children}</InShell.Provider>
+              <GestureDetector gesture={pan}>
+                <Animated.View
+                  onLayout={(e) => tall.set(e.nativeEvent.layout.height)}
+                  style={[styles.sheet, themed.page, { paddingBottom: Math.max(bottom, 34) }, follow]}
+                  accessibilityViewIsModal
+                  testID={testID}
+                >
+                  <InShell.Provider value>{children}</InShell.Provider>
+                </Animated.View>
+              </GestureDetector>
             </Animated.View>
           )}
           {over ? (
@@ -520,46 +543,39 @@ export function AmountField({
   );
 }
 
-/** A field that opens a wheel in place. */
-function WheelField({
+/** A field showing its value, opening what picks it: a wheel in place, or the month popup. */
+function PickField({
   label,
   shown,
-  testID,
-  children,
-  chips,
+  onPress,
+  icon,
   bad = false,
-  icon = "chevronDown",
+  testID,
 }: {
   label: string;
   shown: string;
-  testID: string;
-  children: ReactNode;
-  chips?: ReactNode;
+  onPress: () => void;
+  icon: "chevronDown" | "calendar";
   bad?: boolean;
-  icon?: "chevronDown" | "calendar";
+  testID: string;
 }) {
-  const [open, setOpen] = useState(false);
   const flow = useFlowText();
   const themed = useThemedStyles(makeThemed);
   return (
-    <Field label={label}>
-      <Pressable
-        onPress={() => setOpen(!open)}
-        accessibilityRole="button"
-        accessibilityLabel={`${label}, ${shown || "not set"}`}
-        style={[styles.input, themed.input, styles.pickField, bad ? themed.bad : null]}
-        testID={testID}
-      >
-        <Text style={shown ? flow.body : [styles.placeholder, themed.secondary]}>{shown || "Pick a date"}</Text>
-        <Icon name={icon} size={18} tone="ink" />
-      </Pressable>
-      {open ? children : null}
-      {chips}
-    </Field>
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${label}, ${shown || "not set"}`}
+      style={[styles.input, themed.input, styles.pickField, bad ? themed.bad : null]}
+      testID={testID}
+    >
+      <Text style={shown ? flow.body : [styles.placeholder, themed.secondary]}>{shown || "Pick a date"}</Text>
+      <Icon name={icon} size={18} tone="ink" />
+    </Pressable>
   );
 }
 
-/** "On": a day of the month, or the last day. */
+/** "On": a day of the month, or the last day, on a wheel in place (a day of the month is a number, not a date). */
 export function DayField({
   label,
   day,
@@ -571,83 +587,24 @@ export function DayField({
   onChange: (day: MonthDay) => void;
   testID: string;
 }) {
+  const [open, setOpen] = useState(false);
   return (
-    <WheelField label={label} shown={dayWord(day)} testID={testID}>
-      <Wheel
-        labels={DAY_LABELS}
-        start={dayIndex(day)}
-        onPick={(i) => onChange(DAY_CHOICES[i])}
-        label="Day of the month"
-        testID={`${testID}-wheel`}
-      />
-    </WheelField>
+    <Field label={label}>
+      <PickField label={label} shown={dayWord(day)} onPress={() => setOpen(!open)} icon="chevronDown" testID={testID} />
+      {open ? (
+        <Wheel
+          labels={DAY_LABELS}
+          start={dayIndex(day)}
+          onPick={(i) => onChange(DAY_CHOICES[i])}
+          label="Day of the month"
+          testID={`${testID}-wheel`}
+        />
+      ) : null}
+    </Field>
   );
 }
 
-const MONTHS = Array.from({ length: 12 }, (_, i) => monthName(`2026-${String(i + 1).padStart(2, "0")}-01`).slice(0, 3));
 const pad = (n: number) => String(n).padStart(2, "0");
-const lastDay = (year: number, month: number) => new Date(Date.UTC(year, month, 0)).getUTCDate();
-
-/** Day, month and year on three wheels, across `years` either side of `around`. */
-function DateWheels({
-  value,
-  around,
-  onChange,
-  testID,
-}: {
-  value: Ymd | null;
-  around: Ymd;
-  onChange: (date: Ymd) => void;
-  testID: string;
-}) {
-  const opening = value ?? around;
-  // From the date it opens on, so the list doesn't move under the wheel as it turns.
-  const [years] = useState(() => yearChoices(around, value));
-  const [parts, setParts] = useState({
-    y: yearOf(opening),
-    m: Number(opening.slice(5, 7)),
-    d: Number(opening.slice(8, 10)),
-  });
-  const change = (next: Partial<typeof parts>) => {
-    const merged = { ...parts, ...next };
-    setParts(merged);
-    onChange(`${merged.y}-${pad(merged.m)}-${pad(Math.min(merged.d, lastDay(merged.y, merged.m)))}`);
-  };
-  // Opened on no date, it means the one it shows.
-  useEffect(() => {
-    if (!value) onChange(around);
-    // Once, on opening.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  return (
-    <View style={styles.dateWheels}>
-      <Wheel
-        compact
-        labels={Array.from({ length: 31 }, (_, i) => String(i + 1))}
-        start={parts.d - 1}
-        onPick={(i) => (i + 1 === parts.d ? undefined : change({ d: i + 1 }))}
-        label="Day"
-        testID={`${testID}-day`}
-      />
-      <Wheel
-        compact
-        labels={MONTHS}
-        start={parts.m - 1}
-        onPick={(i) => (i + 1 === parts.m ? undefined : change({ m: i + 1 }))}
-        label="Month"
-        testID={`${testID}-month`}
-      />
-      <Wheel
-        compact
-        labels={years.map(String)}
-        start={years.indexOf(parts.y)}
-        onPick={(i) => (years[i] === parts.y ? undefined : change({ y: years[i] }))}
-        label="Year"
-        testID={`${testID}-year`}
-      />
-    </View>
-  );
-}
 
 const HOURS = Array.from({ length: 12 }, (_, i) => String(i + 1));
 const MINUTES = Array.from({ length: 12 }, (_, i) => pad(i * 5));
@@ -679,7 +636,7 @@ export function TimeWheels({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return (
-    <View style={styles.dateWheels}>
+    <View style={styles.wheels}>
       <Wheel
         compact
         labels={HOURS}
@@ -704,93 +661,6 @@ export function TimeWheels({
         label="Morning or afternoon"
         testID={`${testID}-half`}
       />
-    </View>
-  );
-}
-
-const WEEK_LETTERS = ["M", "T", "W", "T", "F", "S", "S"];
-
-/**
- * A compact month (Reminders' inline calendar) on white: its name with back and on arrows, weeks from Monday, today in
- * Storelah's blue and the chosen day filled with it.
- */
-export function MonthCalendar({
-  value,
-  today,
-  onPick,
-  testID,
-}: {
-  value: Ymd;
-  today: Ymd;
-  onPick: (date: Ymd) => void;
-  testID: string;
-}) {
-  const [month, setMonth] = useState(() => monthOf(value));
-  const themed = useThemedStyles(makeThemed);
-  const arrow = (by: number, name: "back" | "chevronRight", word: string) => (
-    <PressableScale
-      onPress={() => setMonth(shiftMonth(month, by))}
-      feedback="opacity"
-      accessibilityRole="button"
-      accessibilityLabel={word}
-      style={styles.calArrow}
-      testID={`${testID}-${by < 0 ? "back" : "on"}`}
-    >
-      <Icon name={name} size={18} tone="ink2" />
-    </PressableScale>
-  );
-  return (
-    <View style={[styles.cal, themed.page]} testID={testID}>
-      <View style={styles.calHead}>
-        <Text style={[styles.calTitle, themed.ink]} accessibilityRole="header" testID={`${testID}-month`}>
-          {`${monthName(month)} ${yearOf(month)}`}
-        </Text>
-        <View style={styles.calArrows}>
-          {arrow(-1, "back", "Previous month")}
-          {arrow(1, "chevronRight", "Next month")}
-        </View>
-      </View>
-      <View style={styles.calWeek}>
-        {WEEK_LETTERS.map((w, i) => (
-          <Text key={i} style={[styles.calLetter, themed.secondary]} importantForAccessibility="no">
-            {w}
-          </Text>
-        ))}
-      </View>
-      {monthWeeks(month).map((week, i) => (
-        <View key={i} style={styles.calWeek}>
-          {week.map((day, k) => {
-            if (!day) return <View key={k} style={styles.calDay} />;
-            const on = day === value;
-            const now = day === today;
-            return (
-              <Pressable
-                key={day}
-                onPress={() => onPick(day)}
-                accessibilityRole="button"
-                accessibilityLabel={whenDay(day, today)}
-                accessibilityState={{ selected: on }}
-                style={styles.calDay}
-                testID={`${testID}-${day}`}
-              >
-                <View style={[styles.calDot, on ? styles.calDotOn : null]}>
-                  <Text
-                    style={[
-                      styles.calNumber,
-                      themed.ink,
-                      now ? [styles.calToday, themed.brandInk] : null,
-                      on ? styles.calNumberOn : null,
-                    ]}
-                    tabular
-                  >
-                    {Number(day.slice(8, 10))}
-                  </Text>
-                </View>
-              </Pressable>
-            );
-          })}
-        </View>
-      ))}
     </View>
   );
 }
@@ -878,13 +748,12 @@ export const WHEN_PANEL = { row: 48, gap: 12, mark: 20, lineFrom: 32 };
 /**
  * To-do's Due date panel (board v103 `tdWhenPanel`, round 58, after Todoist's scheduler, Things' When and Apple
  * Reminders): a plain list split by hairlines. Today and Tomorrow, each with its weekday on the right; Another day, with
- * the date on the right once one is chosen, opening the drawn month under it (the app has no native date picker: adding
- * one is a native build); Time, once there is a day, as Add or the time with its remove, the time opening the forms'
+ * the date on the right once one is chosen, opening the month popup (ui/DatePopup.tsx, round 93); Time, once there is a day, as Add or the time with its remove, the time opening the forms'
  * wheel; and No date. Grey outline marks, a tick on the one chosen. No date clears the day and the time and closes it.
  */
 export function WhenPanel({
   date,
-  time,
+  time: stored,
   around,
   onChange,
   onClose,
@@ -903,6 +772,8 @@ export function WhenPanel({
   const theme = useTheme();
   const themed = useThemedStyles(makeWhenThemed);
   const grey = theme.secondaryText;
+  // One no clock can show is none: Time offers Add, and a day picked goes without it.
+  const time = realTime(stored);
   const tomorrow = addDays(around, 1);
   const chosen = !date ? "none" : date === around ? "today" : date === tomorrow ? "tomorrow" : "day";
   const [calendar, setCalendar] = useState(false);
@@ -948,16 +819,16 @@ export function WhenPanel({
     <View style={[styles.wp, inPlace ? styles.wpInPlace : null]} testID={`${testID}-panel`}>
       {row("today", "Today", WEEKDAY_SHORT(around), () => onChange({ date: around, time }), true)}
       {row("tomorrow", "Tomorrow", WEEKDAY_SHORT(tomorrow), () => onChange({ date: tomorrow, time }))}
-      {row("day", "Another day", chosen === "day" && date ? whenDay(date, around) : "", () => setCalendar(!calendar))}
+      {row("day", "Another day", chosen === "day" && date ? whenDay(date, around) : "", () => setCalendar(true))}
       {calendar ? (
-        <MonthCalendar
-          key={date ?? around}
-          value={date ?? around}
+        <DatePopup
+          value={date}
           today={around}
           onPick={(next) => {
             setCalendar(false);
             onChange({ date: next, time });
           }}
+          onClose={() => setCalendar(false)}
           testID={`${testID}-calendar`}
         />
       ) : null}
@@ -1048,6 +919,8 @@ export function WhenField({
   const t = useTheme();
   const themed = useThemedStyles(makeThemed);
   const shown = whenWords(date, time, around);
+  // A time with no day is today's; one no clock can show is none, so it dates nothing.
+  const at = realTime(time);
   return (
     <View style={styles.field}>
       <FieldLabel label={label} />
@@ -1068,8 +941,8 @@ export function WhenField({
       </Pressable>
       {open ? (
         <WhenPanel
-          date={date ?? (time ? around : null)}
-          time={time}
+          date={date ?? (at ? around : null)}
+          time={at}
           around={around}
           onChange={onChange}
           onClose={() => setOpen(false)}
@@ -1080,12 +953,18 @@ export function WhenField({
   );
 }
 
-/** A date with its wheels; `ongoing` adds the chip that clears it. */
+/**
+ * A date: a field showing it ("24 Nov 2026"), opening the month popup (ui/DatePopup.tsx, round 93: one Pick a day, as
+ * the board's From, Until and a spend's date), its days outside `min` and `max` not to be picked; `ongoing` adds the
+ * chip that clears it.
+ */
 export function DateField({
   label,
   value,
   around,
   onChange,
+  min,
+  max,
   ongoing = false,
   bad = false,
   testID,
@@ -1094,47 +973,59 @@ export function DateField({
   value: Ymd | null;
   around: Ymd;
   onChange: (date: Ymd | null) => void;
+  min?: Ymd;
+  max?: Ymd;
   ongoing?: boolean;
   bad?: boolean;
   testID: string;
 }) {
   const look = useLook();
   const themed = useThemedStyles(makeThemed);
+  const [open, setOpen] = useState(false);
   const shown = value ? `${dayMonth(value)} ${yearOf(value)}` : "";
   return (
-    <WheelField
-      label={label}
-      shown={shown}
-      testID={testID}
-      bad={bad}
-      icon="calendar"
-      chips={
-        ongoing ? (
-          <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel={label}>
-            <PressableScale
-              onPress={() => onChange(null)}
-              accessibilityRole="radio"
-              accessibilityLabel="Ongoing"
-              accessibilityState={{ selected: !value }}
-              style={[styles.chip, !value ? [styles.chipOn, { backgroundColor: look.paper }] : themed.surface]}
-              testID={`${testID}-ongoing`}
-            >
-              <Text style={[styles.chipWords, !value ? styles.chipWordsOn : themed.ink]}>Ongoing</Text>
-            </PressableScale>
-          </View>
-        ) : null
-      }
-    >
-      <DateWheels value={value} around={around} onChange={onChange} testID={testID} />
-    </WheelField>
+    <Field label={label}>
+      <PickField label={label} shown={shown} onPress={() => setOpen(true)} icon="calendar" bad={bad} testID={testID} />
+      {ongoing ? (
+        <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel={label}>
+          <PressableScale
+            onPress={() => onChange(null)}
+            accessibilityRole="radio"
+            accessibilityLabel="Ongoing"
+            accessibilityState={{ selected: !value }}
+            style={[styles.chip, !value ? [styles.chipOn, { backgroundColor: look.paper }] : themed.surface]}
+            testID={`${testID}-ongoing`}
+          >
+            <Text style={[styles.chipWords, !value ? styles.chipWordsOn : themed.ink]}>Ongoing</Text>
+          </PressableScale>
+        </View>
+      ) : null}
+      {open ? (
+        <DatePopup
+          value={value}
+          today={around}
+          min={min}
+          max={max}
+          onPick={(day) => {
+            setOpen(false);
+            onChange(day);
+          }}
+          onClose={() => setOpen(false)}
+          testID={`${testID}-calendar`}
+        />
+      ) : null}
+    </Field>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, justifyContent: "flex-end" },
   scrim: { flex: 1 },
+  // The slide up is the frame's, the swipe's follow the sheet's own, so the two never write one transform.
+  sheetFrame: { maxHeight: "92%" },
   sheet: {
-    maxHeight: "92%",
+    flexShrink: 1,
+    minHeight: 0,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     borderCurve: "continuous",
@@ -1199,7 +1090,7 @@ const styles = StyleSheet.create({
     lineHeight: 32,
     letterSpacing: -0.5,
   },
-  dateWheels: { flexDirection: "row", gap: 8 },
+  wheels: { flexDirection: "row", gap: 8 },
   // A row that opens a pull-down or a panel: 44 high, under its label as every field is (round 45), its value as an
   // input's, then the chevron at its end.
   row: { minHeight: 44, paddingVertical: 10, flexDirection: "row", alignItems: "center", gap: 12 },
@@ -1234,32 +1125,6 @@ const styles = StyleSheet.create({
   wpRemove: { width: 32, height: 44, marginLeft: -4, marginRight: -6, alignItems: "center", justifyContent: "center" },
   wpAdd: { height: 44, paddingHorizontal: 2, justifyContent: "center" },
   wpAddWords: { fontFamily: FONTS.medium, fontSize: 17, lineHeight: 22 },
-  // The compact month on the page's colour: its name and arrows, then seven columns of 40 high days.
-  cal: {
-    paddingHorizontal: 8,
-    paddingBottom: 8,
-    borderRadius: 10,
-    borderCurve: "continuous",
-  },
-  calHead: { height: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingLeft: 6 },
-  calTitle: { fontFamily: FONTS.semibold, fontSize: 17, lineHeight: 22 },
-  calArrows: { flexDirection: "row" },
-  calArrow: { width: 44, height: 40, alignItems: "center", justifyContent: "center" },
-  calWeek: { flexDirection: "row" },
-  calLetter: {
-    flex: 1,
-    textAlign: "center",
-    fontFamily: FONTS.medium,
-    fontSize: 13,
-    lineHeight: 24,
-  },
-  calDay: { flex: 1, height: 40, alignItems: "center", justifyContent: "center" },
-  calDot: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
-  calDotOn: { backgroundColor: COLORS.brand },
-  calNumber: { fontFamily: FONTS.regular, fontSize: 17, lineHeight: 22 },
-  calToday: { fontFamily: FONTS.semibold },
-  // White on the brand fill in both schemes (`--on-brand`).
-  calNumberOn: { fontFamily: FONTS.semibold, color: ON_BRAND },
   chips: { flexDirection: "row", gap: 6, marginTop: 2 },
   readOnly: { fontFamily: FONTS.regular, fontSize: 18, lineHeight: 24 },
   deleteWord: { height: 44, alignItems: "center", justifyContent: "center" },
@@ -1297,7 +1162,6 @@ const makeThemed = (t: ThemeLook) =>
     ink2: { color: t.ink.ink2 },
     secondary: { color: t.secondaryText },
     over: { color: t.over },
-    brandInk: { color: t.brandInk },
   });
 
 /** The Due date list's colours, which follow the scheme (B4's recipe, ui/tokens.ts useThemedStyles). */

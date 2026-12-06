@@ -1,9 +1,9 @@
 /**
  * Storelah's published templates, cached across requests (Next's data cache, tag "templates"): every gallery
  * (/templates, the empty Apps page, the phone's) reads the same list, which changes only when the seed runs or a
- * template is adopted (its count). The routes that change it call templatesChanged(), so the next read is fresh; the
- * seed script runs outside the server, and other replicas keep their own cache, so entries also refresh after
- * REFRESH_S at the latest.
+ * template is deleted (making an app from one no longer counts it, round 93). The routes that change it call
+ * templatesChanged(), so the next read is fresh; the seed script runs outside the server, and other replicas keep their
+ * own cache, so entries also refresh after REFRESH_S at the latest.
  *
  * Read as no one (`isMine` false): the list is the same for every reader.
  */

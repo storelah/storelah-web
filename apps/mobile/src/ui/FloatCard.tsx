@@ -12,7 +12,8 @@
 // only from the top of what scrolls inside: that scroll view is wrapped in the card's `scroll` gesture, which the swipe
 // runs alongside, so a drag down from a scrolled place scrolls back up and leaves the card where it is (TemplateGrid's
 // sideways scroll coordinates with its row swipe the same way). Its ✕ and the dimmed page are its holder's
-// (features/setup/Drawer.tsx DrawerShell).
+// (features/setup/Drawer.tsx DrawerShell). The swipe is `useSwipeDown`, which every drawer with a grab handle shares
+// (round 93, AUDIT #1).
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Dimensions,
@@ -23,19 +24,20 @@ import {
   type KeyboardEvent,
   type LayoutChangeEvent,
 } from "react-native";
-import { Gesture, GestureDetector, type NativeGesture } from "react-native-gesture-handler";
+import { Gesture, GestureDetector, type NativeGesture, type PanGesture } from "react-native-gesture-handler";
 import Animated, {
   interpolate,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
+  withSpring,
   withTiming,
   type SharedValue,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
 import { takePress } from "./last-press";
-import { EASE_OUT, EASE_PAGER } from "./motion";
+import { EASE_OUT, EASE_PAGER, SPRING_SHEET } from "./motion";
 import { useShelfInk } from "./tokens";
 
 /** The card's place, shape and motion. */
@@ -60,6 +62,101 @@ export const FLOAT_CARD = {
   /** The least a row's height is taken for, as a share of the card's (`poc.html`: .08). */
   minScaleY: 0.08,
 };
+
+/**
+ * A drawer's swipe down (round 93, AUDIT #1, the board's `.sheet-up` drag): past this share of its height, or on a flick
+ * down faster than `flick` pt/s, it slides the rest of the way in `outMs` and closes; short of that it springs back.
+ */
+export const DRAWER_SWIPE = {
+  share: 0.3,
+  flick: 800,
+  outMs: 180,
+  /** Where a drawer's swipe may start: its top this far, the grabber and the title's row (round 93). */
+  reach: 72,
+  /** A drawer still up this long after its swipe closed it (its close only stepped back) comes back into view. */
+  backMs: 300,
+};
+
+/**
+ * The swipe down that closes a sheet: the card's (round 46b) and, since round 93, every drawer's with a grab handle. It
+ * follows the finger down. The card's closes past `FLOAT_CARD.close` at once, else comes back over 180 ms; a drawer's
+ * (`height`, its laid-out height) closes past `DRAWER_SWIPE.share` of it or on a flick, sliding out first (at once
+ * under Reduce Motion), else springs back. With `inside`, what scrolls inside runs alongside and the swipe moves the
+ * sheet only when that began at its top; with `from`, it starts only in the sheet's top. Off (`enabled` false) while
+ * the sheet is held.
+ */
+export function useSwipeDown({
+  testID,
+  enabled,
+  onClose,
+  height,
+  from,
+  inside,
+}: {
+  testID: string;
+  enabled: boolean;
+  onClose: () => void;
+  height?: SharedValue<number>;
+  /** It starts only in the sheet's top this far (a drawer's head). */
+  from?: number;
+  inside?: { scroll: NativeGesture; scrollY: SharedValue<number> };
+}): { pan: PanGesture; drag: SharedValue<number> } {
+  const reduced = useReducedMotion();
+  const drag = useSharedValue(0);
+  // Whether the swipe began with what's inside scrolled to its top: only then does it move the sheet.
+  const fromTop = useSharedValue(false);
+  // Apart, so the worklets capture the shared value alone: `inside` also holds the scroll's NativeGesture, which can't be
+  // copied to the UI thread, and a worklet reading `inside.scrollY` takes all of `inside` (round 93: every preview card
+  // failed to render, "Cannot copy value of type NativeGesture").
+  const scrollY = inside?.scrollY;
+  const scroll = inside?.scroll;
+  // A drawer swiped away: closed. One whose close only steps back (its ✕ is "Back") is still up, so it comes back into
+  // view once the step is drawn; one that closed is gone by then.
+  const shut = useCallback(() => {
+    onClose();
+    setTimeout(() => drag.set(withSpring(0, SPRING_SHEET)), DRAWER_SWIPE.backMs);
+  }, [onClose, drag]);
+  const pan = useMemo(() => {
+    const g = Gesture.Pan()
+      .withTestId(`${testID}-swipe`)
+      .enabled(enabled)
+      .activeOffsetY(8)
+      .failOffsetY(-8)
+      .failOffsetX([-16, 16])
+      .onBegin(() => {
+        fromTop.set(!scrollY || scrollY.get() <= 0);
+      })
+      .onUpdate((e) => {
+        if (fromTop.get()) drag.set(Math.max(0, e.translationY));
+      })
+      .onEnd((e) => {
+        const pulled = drag.get();
+        if (!height) {
+          if (pulled > FLOAT_CARD.close) scheduleOnRN(onClose);
+          else drag.set(withTiming(0, { duration: 180, easing: EASE_OUT }));
+          return;
+        }
+        const tall = height.get();
+        const flicked = pulled > 0 && e.velocityY > DRAWER_SWIPE.flick;
+        if (pulled <= tall * DRAWER_SWIPE.share && !flicked) {
+          drag.set(withSpring(0, SPRING_SHEET));
+          return;
+        }
+        if (reduced) {
+          scheduleOnRN(shut);
+          return;
+        }
+        drag.set(
+          withTiming(tall, { duration: DRAWER_SWIPE.outMs, easing: EASE_OUT }, (done) => {
+            if (done) scheduleOnRN(shut);
+          }),
+        );
+      });
+    if (from) g.hitSlop({ top: 0, height: from });
+    return scroll ? g.simultaneousWithExternalGesture(scroll) : g;
+  }, [testID, enabled, scrollY, scroll, height, from, reduced, fromTop, drag, onClose, shut]);
+  return { pan, drag };
+}
 
 /** Where the card starts: moved and scaled to the tapped row, or a little smaller and lower with none. */
 export type GrowFrom = { dx: number; dy: number; sx: number; sy: number; opacity: number };
@@ -139,7 +236,6 @@ export function FloatCard({
   const progress = useSharedValue(0);
   const from = useSharedValue<GrowFrom | null>(null);
   const size = useSharedValue({ width: 0, height: 0 });
-  const drag = useSharedValue(0);
   const scrollY = useSharedValue(0);
   const started = useRef(false);
   // The card's first layout is where it rests: it grows to there from the row just pressed.
@@ -161,31 +257,10 @@ export function FloatCard({
     },
     [reduced, from, progress, size],
   );
-  // Whether the swipe began with what's inside scrolled to its top: only then does it move the card.
-  const fromTop = useSharedValue(false);
   // What scrolls inside: its own native drag, recognised together with the swipe rather than one taking the other's.
   const scroll = useMemo(() => Gesture.Native().withTestId(`${testID}-scroll`), [testID]);
-  const pan = useMemo(
-    () =>
-      Gesture.Pan()
-        .withTestId(`${testID}-swipe`)
-        .enabled(swipes)
-        .simultaneousWithExternalGesture(scroll)
-        .activeOffsetY(8)
-        .failOffsetY(-8)
-        .failOffsetX([-16, 16])
-        .onBegin(() => {
-          fromTop.set(scrollY.get() <= 0);
-        })
-        .onUpdate((e) => {
-          if (fromTop.get()) drag.set(Math.max(0, e.translationY));
-        })
-        .onEnd(() => {
-          if (drag.get() > FLOAT_CARD.close) scheduleOnRN(onClose);
-          else drag.set(withTiming(0, { duration: 180, easing: EASE_OUT }));
-        }),
-    [testID, swipes, scroll, scrollY, fromTop, drag, onClose],
-  );
+  const value = useMemo(() => ({ scrollY, scroll }), [scrollY, scroll]);
+  const { pan, drag } = useSwipeDown({ testID, enabled: swipes, onClose, inside: value });
   const style = useAnimatedStyle(() => {
     const f = from.get();
     // Not laid out yet: in place, unseen.
@@ -215,7 +290,6 @@ export function FloatCard({
     }),
     [under, rise.ms, reduced],
   );
-  const value = useMemo(() => ({ scrollY, scroll }), [scrollY, scroll]);
   return (
     <Animated.View style={[styles.frame, room]} pointerEvents="box-none" testID={`${testID}-frame`}>
       <GestureDetector gesture={pan}>

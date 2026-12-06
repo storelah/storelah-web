@@ -527,10 +527,9 @@ function whenText(date: string, time: string | undefined): SQL {
   const t = text(time);
   const hour = sql`split_part(${t}, ':', 1)::int`;
   const minutes = sql`split_part(${t}, ':', 2)`;
-  const clock = sql`case when ${t} ~ '^([01]?[0-9]|2[0-3]):[0-5][0-9]$'
-    then ((${hour} + 11) % 12 + 1)::text || case when ${minutes} = '00' then '' else '.' || ${minutes} end || case when ${hour} < 12 then ' am' else ' pm' end
-    else ${t} end`;
-  return sql`${day} || case when coalesce(${t}, '') <> '' then ', ' || ${clock} else '' end`;
+  // A time that can't be on a clock ("06:86", from an older build) is no time: the day alone, as clockTime says it.
+  const clock = sql`((${hour} + 11) % 12 + 1)::text || case when ${minutes} = '00' then '' else '.' || ${minutes} end || case when ${hour} < 12 then ' am' else ' pm' end`;
+  return sql`${day} || case when coalesce(${t}, '') ~ '^([01]?[0-9]|2[0-3]):[0-5][0-9]$' then ', ' || ${clock} else '' end`;
 }
 
 /**
@@ -546,10 +545,12 @@ function searchWhere(col: Col, { q, columns }: RowSearch): SQL {
   const tests: SQL[] = [];
   const shown = (f: Col["fields"][number], or?: string) => {
     if (f.type === "select") {
-      const hits = (f.options.choices ?? []).filter((c) => c.label.toLowerCase().includes(words)).map((c) => c.value);
+      // The column's `or` choice shows as an empty cell, as no value does (round 93, tableModel: Normal priority has no
+      // label), so it is never found by its words.
+      const hits = (f.options.choices ?? [])
+        .filter((c) => c.value !== or && c.label.toLowerCase().includes(words))
+        .map((c) => c.value);
       if (hits.length) tests.push(sql`${text(f.key)} in (${sql.join(hits.map((v) => sql`${v}`), sql`, `)})`);
-      // A row with none shows its column's `or` choice (tableModel: a to-do from before priority is "Normal").
-      if (or && hits.includes(or)) tests.push(sql`coalesce(${text(f.key)}, '') = ''`);
       return;
     }
     const cell = shownText(f);

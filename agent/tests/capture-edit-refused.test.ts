@@ -59,7 +59,51 @@ test("a spoken change sets values only: never a yes/no field (done) or a place",
   assert.doesNotMatch(req.system + req.prompt, /e\.g\.|for example|Example/i);
   // Numbers said in words are digits in every field, as EXTRACT writes them: the same rule, sent once from there.
   assert.ok(req.system.includes(NUMBERS_AS_DIGITS));
-  assert.match(req.system, /as said \(never translated or paraphrased; its numbers in digits\)/);
+  assert.match(req.system, /Text: the person's own words \(never translated or paraphrased\), with every number in them in digits/);
+  // Round 93: each text field's own line says so too; a table no view names asks nothing about a rename.
+  assert.equal((props.item as { description: string }).description, "Item. The item. Every number in it in digits, digit words said one by one written together as one number.");
+  assert.deepEqual((req.schema as { required: string[] }).required, ["changes"]);
+});
+
+test("round 93: words that only name the entry never rename it, and a change that only rewords is no change", () => {
+  const todo = [field("what", "text"), field("date", "date"), field("time", "text", { options: { clock: true } } as Partial<F>), field("notes", "text")];
+  const entry = { what: "Get work done for T P I thirty two Jira ticket", date: "2026-12-05", time: null, notes: null };
+  // The name is the preview's title; the answer says whether the words ask to rename it, and only then may it change.
+  const config = { data: { work: { view: { title: "what", rows: [], more: [] } } } };
+  assert.equal(change.nameField(config, "work"), "what");
+  assert.equal(change.nameField(config, "personal"), null);
+  assert.equal(change.nameField(null, "work"), null);
+  const said = "T P I thirty thirty two Jira ticket, add a description email module the UI description";
+  const req = change.changeRequest({ label: "Work", description: "Work to-dos", fields: todo }, entry, [entry.what], said, "2026-12-05T10:53:00+08:00", { currency: "MYR", locale: "en-MY" }, "what");
+  // The rename question first, so it is answered before any field is changed.
+  const schema = req.schema as { required: string[]; properties: Record<string, { type: string; description: string }> };
+  assert.deepEqual(Object.keys(schema.properties), ["rename", "changes"]);
+  assert.deepEqual(schema.required, ["rename", "changes"]);
+  assert.equal(schema.properties.rename.type, "boolean");
+  assert.equal(schema.properties.rename.description, "Whether the new words ask to rename the entry, giving its What a new value: false when they only say which entry it is.");
+  assert.match(req.system, /\(rename\), it is true only when they say to give it a new name or change what it is called; words that only say which entry it is, however worded or heard, are false, and then its name is left out/);
+  assert.match(req.system, /Words that name the entry, to say which one it is, are not a new value for it, even when they are worded or heard differently from what it holds: its name changes only when the words ask to rename it or give it a new name/);
+  assert.match(req.system, /Words added as a description, a detail or a note go in the field for notes or details, never into the name/);
+  assert.match(req.system, /A time field holds HH:mm in 24 hours, the hour 00 to 23 and the minutes 00 to 59, and only a time of day the words say/);
+  // A rewrite rule broke titles in trials ("TPI 3032"): never sent.
+  assert.doesNotMatch(req.system, /Never rewrite a value only to write it another way/);
+  const stutter = { what: "Get work done for TPI 3032 Jira ticket", notes: "Email module the UI description" };
+  assert.deepEqual(change.renamedOnly({ changes: stutter, rename: false }, "what"), { notes: stutter.notes });
+  assert.deepEqual(change.renamedOnly({ changes: stutter }, "what"), { notes: stutter.notes });
+  assert.deepEqual(change.renamedOnly({ changes: stutter, rename: true }, "what"), stutter);
+  assert.deepEqual(change.renamedOnly({ changes: stutter, rename: false }, null), stutter);
+  // Case, spacing, punctuation and number words for its digits: the same value, dropped, never written.
+  const none = { candidates: [] };
+  for (const what of ["Get work done for TPI 32 Jira ticket", "get work done for T. P. I. 32 jira ticket", "Get work done for TPI thirty-two Jira ticket."])
+    assert.deepEqual(change.changedValues(todo, entry, { what }, "fix it", none).after, {}, what);
+  assert.deepEqual(change.changedValues(todo, { ...entry, notes: "six eight six six eight" }, { notes: "68668" }, "fix it", none).after, {});
+  // Another number is another value: a stutter heard as a new name, or a point between digits, is a real change.
+  assert.deepEqual(change.changedValues(todo, entry, { what: stutter.what }, said, none).after, { what: stutter.what });
+  assert.deepEqual(change.changedValues(todo, { ...entry, notes: "15.5" }, { notes: "155" }, "make it 155", none).after, { notes: "155" });
+  // A time that can't be on a clock is no time: not checked as said, refused at the write by the field's pattern.
+  assert.deepEqual(change.changedValues(todo, entry, { time: "06:86" }, "six eight six", none), { before: { time: null }, after: { time: "06:86" }, unsaid: [] });
+  assert.deepEqual(change.changedValues(todo, entry, { time: "06:08" }, "six eight six", none).unsaid, ["time"]);
+  assert.deepEqual(change.changedValues(todo, entry, { time: "18:00" }, "at 6pm", none).unsaid, []);
 });
 
 test("CHANGE's answer: only fields that really change, never a cleared one, and a new number must have been said", () => {

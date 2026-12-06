@@ -8,6 +8,9 @@
 // corners, a 24 pt mark at 1.5). A table with no rows is the one empty state in its role's words (./data-empty.ts), with
 // nothing to add from it (round 88), in the middle of the room between the table's head and the bar (round 87); a search
 // that finds nothing says so with Clear search. While rows are read, three skeleton rows, never a spinner.
+//
+// Round 93 (AUDIT #4, one meaning per gesture): a to-do's row swipes left to Done, as on Notifications, with the undo
+// ring; any other typed row swipes left to Delete. A done to-do doesn't swipe.
 import { BlurView } from "expo-blur";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { RefreshControl, ScrollView, StyleSheet, TextInput, View } from "react-native";
@@ -18,6 +21,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path, Rect } from "react-native-svg";
 import { scheduleOnRN } from "react-native-worklets";
 
+import { isYes } from "@storelah/shared/records/filters";
 import {
   columnWidths,
   listsOf,
@@ -29,11 +33,13 @@ import {
 } from "@storelah/shared/templates/data-view";
 import type { TableData } from "@storelah/shared/templates/spec";
 
+import { useTickDue } from "@/features/home/up-next";
+import { useTakeExpanded } from "@/features/record/expand";
 import { RowDrawer, useRemoveRow, type DrawerTarget } from "@/features/record/RowDrawer";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { useMoneyFacts } from "@/lib/api/queries/money";
 import { flattenRows, useCollectionRows } from "@/lib/api/queries/rows";
-import { measureCell, TemplateGrid } from "@/renderer/blocks/TemplateGrid";
+import { measureCell, TemplateGrid, type GridSwipe } from "@/renderer/blocks/TemplateGrid";
 import type { Collection } from "@/renderer/views";
 import { Banner } from "@/ui/Banner";
 import { EmptyState } from "@/ui/EmptyState";
@@ -41,7 +47,7 @@ import { Icon } from "@/ui/Icon";
 import { useNoPageSwipe } from "@/ui/page-swipe";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, DATA_ADD_SHADOW, FONTS, useInk, useTheme, useThemedStyles, type ThemeLook } from "@/ui/tokens";
+import { COLORS, DATA_ADD_SHADOW, FONTS, useTheme, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
 import { useDataBarHeight } from "./data-bar";
 import { dataEmpty, noMatchesFor } from "./data-empty";
@@ -220,6 +226,7 @@ function Table({
   add,
   onAdded,
   onSettings,
+  landed,
 }: {
   bundle: AppBundle;
   col: Collection;
@@ -234,6 +241,7 @@ function Table({
   add: boolean;
   onAdded: () => void;
   onSettings?: (table: string) => void;
+  landed: boolean;
 }) {
   const slug = bundle.app.slug;
   const locked = col.writePolicy === "locked";
@@ -253,6 +261,9 @@ function Table({
     setAddSeen(add);
     if (add) setDrawer({ kind: "add" });
   }
+  // A preview's Expand elsewhere opened this table for its row: the row's form, once the page has landed (round 93).
+  const openExpanded = useCallback((id: string) => setDrawer({ kind: "row", id, edit: true }), []);
+  useTakeExpanded(slug, col.key, openExpanded, landed);
 
   // A locked table is read whole, so search can match its computed columns here.
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = base;
@@ -288,16 +299,33 @@ function Table({
     if (e.contentOffset.y + e.layoutMeasurement.height > e.contentSize.height - NEAR_END) scheduleOnRN(loadMore);
   });
   const press = useCallback((row: TableRowModel) => setDrawer({ kind: "row", id: row.id }), []);
-  const swipeDelete = useCallback((row: TableRowModel) => void remove(row.id), [remove]);
-  const ink = useInk();
   const barHeight = useDataBarHeight();
   const hasForm = !!data.add;
+  // A to-do (its preview ticks it: `data.view.tick`) swipes to Done unless it is done; any other typed row to Delete.
+  const tick = data.view?.tick;
+  const tickDue = useTickDue();
+  const done = useMemo(() => {
+    if (!tick) return null;
+    const rows = [...flattenRows(base.data), ...flattenRows(found.data)];
+    return new Set(rows.filter((r) => isYes(r.data[tick])).map((r) => r.id));
+  }, [tick, base.data, found.data]);
+  const swipe = useMemo<GridSwipe | null>(() => {
+    if (!canEdit || locked) return null;
+    if (tick && done) {
+      return {
+        word: "Done",
+        can: (r) => !r.app && !done.has(r.id),
+        onPress: (r) => void tickDue({ recordId: r.id, collectionId: col.id, field: tick }),
+      };
+    }
+    return hasForm ? { word: "Delete", can: (r) => !r.app, onPress: (r) => void remove(r.id) } : null;
+  }, [canEdit, locked, tick, done, tickDue, col.id, hasForm, remove]);
   const failed = !!base.error && !base.data;
   // The empty state alone under the table's head: the list grows to the bar, and it stands in the middle of that room.
   const alone = !failed && !reader.isPending && shown.length === 0;
   const empty = (
     <EmptyState
-      title={typed ? noMatchesFor(query) : dataEmpty(bundle.app.config, col)}
+      title={typed ? noMatchesFor(query) : dataEmpty(col)}
       action={typed ? { label: "Clear search", onPress: () => setQuery("") } : undefined}
       place="alone"
       testID={`table-${col.key}-empty`}
@@ -322,8 +350,7 @@ function Table({
             refreshing={refreshing}
             onRefresh={onRefresh}
             progressViewOffset={topInset}
-            // Under the band the page is white now (round 53), so the spinner is the page's ink.
-            tintColor={ink.ink3}
+            // No tint (round 93): the system's spinner keeps its haptic (RN #43388), one look everywhere.
           />
         }
         testID="app-scroll"
@@ -349,12 +376,11 @@ function Table({
             widths={widths}
             scrollY={scrollY}
             topInset={topInset}
-            swipes={canEdit && !locked && hasForm}
+            swipe={swipe}
             loading={reader.isPending}
             more={reader.isFetchingNextPage}
             empty={empty}
             onRowPress={press}
-            onDelete={swipeDelete}
             testID={`table-${col.key}`}
           />
         )}
@@ -426,6 +452,7 @@ export function TemplateData({
   refreshing,
   onRefresh,
   onSettings,
+  landed = true,
 }: {
   bundle: AppBundle;
   table?: string;
@@ -440,6 +467,8 @@ export function TemplateData({
   canEdit: boolean;
   refreshing: boolean;
   onRefresh: () => void;
+  /** The page has landed (its push ended): an Expand's row form may open (features/record/expand.ts). */
+  landed?: boolean;
 }) {
   const data = tableDataOf(bundle.app.config);
   const tables = useMemo(() => bundle.collections.filter((c) => data[c.key]), [bundle.collections, data]);
@@ -470,6 +499,7 @@ export function TemplateData({
       add={add}
       onAdded={onAdded}
       onSettings={onSettings}
+      landed={landed}
     />
   );
 }

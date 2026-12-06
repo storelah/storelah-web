@@ -179,9 +179,10 @@ describe("Up next's words", () => {
 });
 
 describe("the messages sheet's rows, one line each (round 46)", () => {
-  test("a to-do: its title, and when it's due on the right, with the founder's colon and ordinal", () => {
-    assert.deepEqual(lineRow(overdue("Fix the login bug")), { title: "Fix the login bug", right: "Overdue, 13th Nov" });
-    assert.deepEqual(lineRow(overdue("Fix", "1 Dec")), { title: "Fix", right: "Overdue, 1st Dec" });
+  test("a to-do: its title, and when it's due on the right, with the founder's colon", () => {
+    // Round 93's one due wording: "Overdue" alone, no date and no ordinal.
+    assert.deepEqual(lineRow(overdue("Fix the login bug")), { title: "Fix the login bug", right: "Overdue" });
+    assert.deepEqual(lineRow(overdue("Fix", "1 Dec")), { title: "Fix", right: "Overdue" });
     assert.deepEqual(lineRow(line("Call Mum")), { title: "Call Mum", right: "Due today, 8 pm" });
     assert.deepEqual(lineRow(line("Stand-up", { when: "3.30 pm" })), {
       title: "Stand-up",

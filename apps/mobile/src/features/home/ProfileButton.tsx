@@ -7,6 +7,7 @@ import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { StyleSheet, View } from "react-native";
 
+import { TourSpot } from "@/features/onboarding/spots";
 import { useMe } from "@/lib/api/queries/me";
 import { LINKS } from "@/lib/links";
 import { PressableScale } from "@/ui/Pressable";
@@ -22,30 +23,33 @@ export function ProfileButton() {
   const user = useMe().data?.user;
   // Who is signed in, in words: the name, else the email (a blank name).
   const who = user ? user.name.trim() || user.email : null;
+  // The first-open tour's last beat points at it (round 93, features/onboarding/spots.tsx).
   return (
-    <PressableScale
-      onPress={() => router.push(LINKS.settings)}
-      accessibilityRole="button"
-      accessibilityLabel={who ? `Settings, signed in as ${who}` : "Settings"}
-      style={[styles.button, { backgroundColor: ink.surface }]}
-      testID="home-profile"
-    >
-      {user?.image ? (
-        <Image
-          source={{ uri: user.image }}
-          style={styles.face}
-          contentFit="cover"
-          accessible={false}
-          testID="home-profile-image"
-        />
-      ) : who ? (
-        <View style={styles.face} testID="home-profile-initial">
-          <Text variant="headline" style={{ color: ink.ink }}>
-            {who.slice(0, 1).toUpperCase()}
-          </Text>
-        </View>
-      ) : null}
-    </PressableScale>
+    <TourSpot name="ai">
+      <PressableScale
+        onPress={() => router.push(LINKS.settings)}
+        accessibilityRole="button"
+        accessibilityLabel={who ? `Settings, signed in as ${who}` : "Settings"}
+        style={[styles.button, { backgroundColor: ink.surface }]}
+        testID="home-profile"
+      >
+        {user?.image ? (
+          <Image
+            source={{ uri: user.image }}
+            style={styles.face}
+            contentFit="cover"
+            accessible={false}
+            testID="home-profile-image"
+          />
+        ) : who ? (
+          <View style={styles.face} testID="home-profile-initial">
+            <Text variant="headline" style={{ color: ink.ink }}>
+              {who.slice(0, 1).toUpperCase()}
+            </Text>
+          </View>
+        ) : null}
+      </PressableScale>
+    </TourSpot>
   );
 }
 

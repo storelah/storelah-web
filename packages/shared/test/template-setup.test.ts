@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { formatValue } from "../src/blocks/bind";
 import { checkAnswers, engineStart, fillComponents, readyAmounts, setupMoney, setupRows, setupText, setupValue, setupValues } from "../src/templates/setup";
 import type { TemplateSpec } from "../src/templates/spec";
-import { AINA_ANSWERS, EXPENSES_V2 } from "./expenses-v2";
+import { AINA_ANSWERS, EXPENSES_LATER, EXPENSES_V2 } from "./expenses-v2";
 
 const setup = EXPENSES_V2.setup!;
 const refused = (answers: unknown) => {
@@ -18,6 +18,17 @@ test("Aina's answers pass, and setup's values come from them", () => {
   // What's left after commitments, and what saving RM 254 of it leaves to spend.
   assert.deepEqual(r.values, { left: 1270, toSpend: 1016 });
   assert.equal(r.answers.salary, 3300);
+});
+
+test("Later's answers (round 93) pass setup's checks: RM 3,000 on the 25th, nothing committed or saved", () => {
+  const r = checkAnswers(setup, EXPENSES_LATER, "2026-12-06");
+  assert.ok(r.ok);
+  assert.equal(r.currency, "MYR");
+  assert.deepEqual(r.answers, { salary: 3000, payday: 25, commitments: [], save: 0 });
+  assert.deepEqual(r.values, { left: 3000, toSpend: 3000 });
+  const money = setupMoney(EXPENSES_V2, r, "2026-12-06");
+  assert.ok(money);
+  assert.deepEqual([money.keepAmount, money.free, money.from, money.to], [0, 3000, "2026-11-25", "2026-12-24"]);
 });
 
 test("each step's own rules, in the prototype's words", () => {

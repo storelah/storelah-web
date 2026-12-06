@@ -6,8 +6,8 @@
  * header and every card's pager together, from the first pay month to six ahead. Revision 3 is v69: the pay month as a
  * sentence, on Home too; the reasoning in two sentences; the calendar in To-do's design. Revision 9 is board v93's pay
  * month sentence: "This pay month", plain dates, no full stops. Published from the web's
- * src/lib/templates/defaults.ts. Here because the tests of this package and the phone read it too. Nothing that runs on
- * the phone imports it: it reaches an app as a template, through the API.
+ * src/lib/templates/defaults.ts. Here because the tests of this package and the phone read it too. The phone takes only
+ * EXPENSES_SLUG and EXPENSES_LATER from it (round 93); the template reaches an app through the API.
  */
 import { CURRENCY_CODES, DEFAULT_CURRENCY } from "../money/currency";
 import type { HomeCardConfig, NotifyConfig } from "../notify/rules";
@@ -69,7 +69,10 @@ export const PAY_MONTH = {
               b: "sentence",
               id: "say",
               parts: [
-                { text: "This pay month", if: THIS },
+                // Round 93 (founder: "This Dec pay month for example"): named by the month it ends in, as the earlier
+                // ones are; a page read before `short` was sent says it plainly.
+                { text: "This {page.short} pay month", if: { all: [THIS, "$page.short"] } },
+                { text: "This pay month", if: { all: [THIS, { not: "$page.short" }] } },
                 { text: "{page.name}'s pay month", if: PAST },
                 { text: "{page.name}'s pay month is", if: LATER },
                 { text: PM_DATES, chip: "plain", label: PM_DATES_SAID, tap: MOVE_START },
@@ -106,7 +109,8 @@ export const PAY_MONTH = {
                     { label: "Money in", note: "Expected on payday", value: "$page.moneyIn", format: "rm", hiddenUnless: "showIncome", eye: true, if: LATER },
                     { label: "Commitments", note: "Leave on their own dates", value: "$page.commitments", format: "rmShort" },
                     { label: "Spent", note: "In {page.name}", value: "$page.spent", format: "rmShort", if: PAST },
-                    { label: "Spent", note: "So far this pay month", value: "$page.spent", format: "rmShort", if: THIS },
+                    { label: "Spent", note: "So far this {page.short} pay month", value: "$page.spent", format: "rmShort", if: { all: [THIS, "$page.short"] } },
+                    { label: "Spent", note: "So far this pay month", value: "$page.spent", format: "rmShort", if: { all: [THIS, { not: "$page.short" }] } },
                     { label: "Spent", note: "Nothing yet", value: "$page.spent", format: "rmShort", if: LATER },
                     // Board SHEETS.pm (v88, round 75b): with nothing left after commitments, no share to name.
                     { label: "Planned savings", note: "{page.keepPct}% of what's left after commitments", value: "$page.keepAmount", format: "rmShort", if: HAS_SHARE },
@@ -335,7 +339,10 @@ export const CALENDAR = {
                   in: "sheet",
                   today: "Today",
                   empty: "Nothing spent",
-                  nothing: "Nothing due",
+                  // Round 93's empty words (board v120 calDayBody): a day with nothing at all, and one that can't have
+                  // spending, with no commitments on it.
+                  emptyDay: "No spending",
+                  nothing: "No commitments",
                   add: "Add a spend",
                   spentLabel: "Spent",
                   spentRows: { rows: "$read.bought", titleField: "item", subField: "category", valueField: "amount", tap: [{ do: "openRow", row: "$item.id" }] },
@@ -570,7 +577,10 @@ export const EXPENSES_V2: TemplateSpec = {
   // says what was spent today. An older build draws To spend as one row.
   // 12: board v112 (round 87): the salary and money in shown until the eye hides them (`showIncome` defaults to shown).
   // Nothing else changes; an older build reads the same default.
-  revision: 12,
+  // 13: board v120 (round 93): the pay month named by the month it ends in ("This Nov pay month", "So far this Nov pay
+  // month", from the page's `short`), and a calendar day's empty words ("No spending", `emptyDay`; "No commitments"). An
+  // older build says "Nothing spent" for `emptyDay`.
+  revision: 13,
   layout: {
     fixed: true,
     home: { entries: { table: "expenses", title: "item", value: [{ field: "amount" }], day: "date" }, card: EXPENSES_CARD },
@@ -740,6 +750,17 @@ export const EXPENSES_V2: TemplateSpec = {
     { type: "form", version: 1, title: "Add additional income", config: { collection: "income", submitLabel: "Add additional income" } },
   ],
 };
+
+/**
+ * "Later" on the phone's "Set up Expenses" popup (round 93, the founder's 6 Dec: "Later -> default values for
+ * expenses"): the answers Expenses is set up with at once, through the same setup route its steps end with, so it is a
+ * real Expenses that passed the same checks. A salary of 3,000 in the setup's default currency (none is sent), paid on
+ * the 25th, no commitments, nothing saved; the person changes them in its Settings.
+ */
+export const EXPENSES_LATER = { salary: 3000, payday: 25, commitments: [], save: 0 } as const;
+
+/** Expenses' template slug: the older "personal-finance", which the gallery, `lookOf` and apps' template link use. */
+export const EXPENSES_SLUG = "personal-finance";
 
 /** The template page's words (`poc.html` SCREENS.template). */
 export const AINA_STORY = "Aina earns **RM 3,300** a month. **RM 2,030** of it goes to rent, her Myvi loan, PTPTN and her mum. She sees what is left to spend each day until her next payday.";

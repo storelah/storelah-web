@@ -18,7 +18,7 @@ import { TO_DO_SPEC, TODO_NOTIFY } from "@storelah/shared/templates/todo";
 import { moneyItems, upNextItems, type UpNextItem, type UpNextLine } from "@storelah/shared/notify/up-next";
 
 import NotificationsScreen from "../../app/(tabs)/notifications/index";
-import { heldLine, heldShift, HeldTop, HeldUnderBar } from "@/features/notifications/HeldUnderBar";
+import { heldLine, heldShift, HeldUnderBar } from "@/features/notifications/HeldUnderBar";
 import { gridPath, TitleGrid, TITLE_GRID } from "@/features/notifications/TitleGrid";
 import { DOCK_HEIGHT } from "@/features/shell/FloatingTabBar";
 import { useFlowToast } from "@/features/numbers/FlowToast";
@@ -38,6 +38,7 @@ jest.mock("expo-router", () => ({
   useRouter: () => ({ push: mockPush, navigate: jest.fn() }),
   useFocusEffect: (effect: () => unknown) => mockFocus.add(effect),
   useLocalSearchParams: () => mockParams,
+  usePathname: () => "/notifications",
 }));
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 jest.mock("@/lib/auth/session", () => ({
@@ -390,7 +391,7 @@ describe("Today", () => {
     expect(screen.getByTestId("notifications-empty-art", { includeHiddenElements: true })).toBeOnTheScreen();
     expect(screen.queryByTestId("notifications-empty-action")).toBeNull();
     // Round 87: in the middle of the room between the filter and the dock. The list is its frame less the dock (64
-    // over the 16 to the screen's foot) and where its top rests (iOS: the large title's inset, its first report).
+    // over the 16 to the screen's foot); since round 93 there is no large title's inset above it.
     expect(StyleSheet.flatten(screen.getByTestId("notifications-empty").props.style)).toMatchObject({
       flexGrow: 1,
       justifyContent: "center",
@@ -399,14 +400,13 @@ describe("Today", () => {
     await act(async () =>
       fireEvent(list, "layout", { nativeEvent: { layout: { x: 0, y: 0, width: 393, height: 852 } } }),
     );
-    await act(async () => fireEvent.scroll(list, { nativeEvent: { contentOffset: { x: 0, y: -155 } } }));
-    expect(StyleSheet.flatten(list.props.contentContainerStyle)).toEqual({ minHeight: 852 - 155 - (DOCK_HEIGHT + 16) });
+    expect(StyleSheet.flatten(list.props.contentContainerStyle)).toEqual({ minHeight: 852 - (DOCK_HEIGHT + 16) });
     mockItems = null;
     show();
     expect(screen.getByTestId("notifications-loading")).toBeOnTheScreen();
   });
 
-  it("says No reminders today with no apps at all, and Nothing coming up with no add, never loading for ever", async () => {
+  it("says No reminders today with no apps at all, and No reminders coming up with no add, never loading for ever", async () => {
     // No apps: Home's lines are never read, so Home's reminders never come (useUpNext stays null).
     mockItems = null;
     show({ apps: [], home: false });
@@ -416,7 +416,7 @@ describe("Today", () => {
     expect(screen.queryByTestId("notifications-loading")).toBeNull();
     expect(screen.queryByTestId("notifications-error")).toBeNull();
     await act(async () => fireEvent.press(tab("up")));
-    expect(await screen.findByText("Nothing coming up")).toBeOnTheScreen();
+    expect(await screen.findByText("No reminders coming up")).toBeOnTheScreen();
     // No app keeps lists of to-dos: nothing to add.
     expect(screen.queryByTestId("notifications-empty-action")).toBeNull();
     expect(calls.some((c) => c.url.includes("/api/home/now"))).toBe(false);
@@ -429,12 +429,19 @@ describe("Today", () => {
     expect(screen.getByRole("button", { name: "Try Again" })).toBeOnTheScreen();
   });
 
-  it("opens a to-do's preview over the list, and Expenses' figure its app's page", async () => {
+  it("opens a to-do's preview over the list, and Expenses' figure a preview in place, whose Expand opens its app", async () => {
     show();
     await waitFor(() => expect(cards().length).toBeGreaterThan(0));
     await act(async () => fireEvent.press(card("finance:plan")));
+    // Round 93: a tap never leaves the page; the figure's preview, its app's badge, Expand and Close, no foot.
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(await screen.findByTestId("status-preview")).toBeOnTheScreen();
+    expect(screen.getByTestId("status-preview-app")).toHaveTextContent("Expenses");
+    expect(screen.queryByTestId("row-preview-voice")).toBeNull();
+    await act(async () => fireEvent.press(screen.getByRole("button", { name: "Open in Expenses" })));
     // From here, so its back comes back here (AppPage `openedFrom`), not to Home.
     expect(mockPush).toHaveBeenCalledWith(LINKS.appFromNotifications("finance"));
+    expect(screen.queryByTestId("status-preview")).toBeNull();
     expect(LINKS.appFromNotifications("finance")).toBe("/apps/finance?from=notifications");
     // To-do keeps no data config here: its record sheet.
     await act(async () => fireEvent.press(card("todo:fix-login")));
@@ -522,12 +529,12 @@ describe("Coming up", () => {
 
   // Round 88 (founder: "the CTA for the empty placeholder should go because we want to encourage mic use"): no Add a
   // to-do, even with To-do there to add to.
-  it("says Nothing coming up with nothing ahead, with nothing to add from it", async () => {
+  it("says No reminders coming up with nothing ahead, with nothing to add from it", async () => {
     workRows = [];
     mockFacts = { ...FACTS, commitments: [] };
     show();
     await act(async () => fireEvent.press(tab("up")));
-    expect(await screen.findByText("Nothing coming up")).toBeOnTheScreen();
+    expect(await screen.findByText("No reminders coming up")).toBeOnTheScreen();
     expect(screen.queryByTestId("notifications-empty-action")).toBeNull();
     expect(screen.queryByText("Add a to-do")).toBeNull();
   });
@@ -641,37 +648,88 @@ describe("Done", () => {
 });
 
 describe("Pick a day and Home's line", () => {
-  it("a later day goes to Coming up with that day in the focus; an empty one says Nothing on Sun 22 Nov", async () => {
+  it("draws its title in the page, 700 28/34 as an app page's name, with Pick a day beside it (round 93)", async () => {
     show();
     await waitFor(() => expect(cards().length).toBeGreaterThan(0));
-    // The sheet is handed the days with reminders: today (Today's cards) and Coming up's.
-    await waitFor(() =>
-      expect(useNotificationsDay.getState().days).toEqual([TODAY, "2026-11-16", "2026-11-19", "2026-11-20"]),
-    );
+    expect(screen.getByRole("header", { name: "Notifications" })).toHaveStyle({
+      fontFamily: "Geist-Bold",
+      fontSize: 28,
+      lineHeight: 34,
+      letterSpacing: -0.56,
+    });
+    const button = screen.getByRole("button", { name: "Pick a day" });
+    expect(StyleSheet.flatten(button.props.style)).toMatchObject({ width: 44, height: 44, borderRadius: 22 });
+    expect(screen.queryByRole("button", { name: "Settings" })).toBeNull();
+  });
+
+  it("opens the month popup: reminders dotted, days before today spent, a pick goes to its day and closes", async () => {
+    show();
+    await waitFor(() => expect(cards().length).toBeGreaterThan(0));
+    await act(async () => fireEvent.press(screen.getByRole("button", { name: "Pick a day" })));
+    expect(screen.getByTestId("pick-day")).toBeOnTheScreen();
+    expect(screen.getByText("November 2026")).toBeOnTheScreen();
+    // Today (Sun 15) and the days Coming up has something on.
+    for (const day of [TODAY, "2026-11-16", "2026-11-19", "2026-11-20"])
+      expect(screen.getByTestId(`pick-day-dot-${day}`)).toBeOnTheScreen();
+    expect(screen.queryByTestId("pick-day-dot-2026-11-17")).toBeNull();
+    expect(screen.getByLabelText("Sunday 15 November, today, has notifications")).toBeOnTheScreen();
+    expect(screen.getByTestId("pick-day-today")).toBeOnTheScreen();
+    expect(screen.queryByTestId("pick-day-picked")).toBeNull();
+    expect(screen.getByTestId("pick-day-2026-11-14")).toBeDisabled();
+    // Only November has reminders: no other month.
+    expect(screen.getByRole("button", { name: "Earlier month" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Later month" })).toBeDisabled();
+    await act(async () => fireEvent.press(screen.getByTestId("pick-day-2026-11-19")));
+    expect(screen.queryByTestId("pick-day")).toBeNull();
+    expect(useNotificationsDay.getState().picked).toBe("2026-11-19");
+    expect(tab("up")).toBeSelected();
+    // Open again: the day picked on the grey disc; Close leaves the pick as it was.
+    await act(async () => fireEvent.press(screen.getByRole("button", { name: "Pick a day" })));
+    expect(within(screen.getByTestId("pick-day-2026-11-19")).getByTestId("pick-day-picked")).toBeOnTheScreen();
+    await act(async () => fireEvent.press(screen.getByTestId("pick-day-close")));
+    expect(screen.queryByTestId("pick-day")).toBeNull();
+    expect(useNotificationsDay.getState().picked).toBe("2026-11-19");
+  });
+
+  it("a later day goes to Coming up on the soft grey tile, a × under it; an empty one says No reminders", async () => {
+    show();
+    await waitFor(() => expect(cards().length).toBeGreaterThan(0));
     await act(async () => useNotificationsDay.getState().pick("2026-11-19"));
     expect(tab("up")).toBeSelected();
     const thu = await screen.findByTestId("notifications-day-2026-11-19");
-    // A picked later day is the one in focus, on the white tile, its weekday grey (round 87).
+    // Round 93: a picked later day on the soft grey, no shadow (the white tile is today's), its weekday grey.
     const picked = within(thu).getByTestId("notifications-focus", { includeHiddenElements: true });
-    expect(picked).toHaveStyle({ backgroundColor: "#ffffff" });
+    expect(picked).toHaveStyle({ backgroundColor: SHELF_LIGHT.surface });
+    expect(StyleSheet.flatten(picked.props.style).boxShadow).toBeUndefined();
     expect(within(picked).getByText("Thu", { includeHiddenElements: true })).toHaveStyle({
-      color: "#6b6b73",
+      color: SHELF_LIGHT.ink3,
       fontFamily: "Geist-Medium",
     });
-    expect(within(picked).getByText("19", { includeHiddenElements: true })).toHaveStyle({ color: "#0a0a0a" });
+    expect(within(picked).getByText("19", { includeHiddenElements: true })).toHaveStyle({ color: SHELF_LIGHT.ink });
+    // The × under its tile: 24 across, 8 under the 52 tile, centred on the 44 rail.
+    const clear = within(thu).getByRole("button", { name: "Clear the day" });
+    expect(StyleSheet.flatten(clear.props.style)).toMatchObject({ top: 60, left: 10, width: 24, height: 24 });
     await act(async () => useNotificationsDay.getState().pick("2026-11-22"));
     const sun = await screen.findByTestId("notifications-day-2026-11-22");
-    expect(within(sun).getByText("Nothing on Sun 22 Nov")).toBeOnTheScreen();
-    // Left in the cards' column, 4 above and below (round 87), with nothing to add (round 88).
-    expect(StyleSheet.flatten(within(sun).getByTestId("notifications-none-2026-11-22").props.style)).toMatchObject({
-      alignItems: "flex-start",
-      paddingTop: 4,
-      paddingBottom: 4,
+    expect(sun.props.accessibilityLabel).toMatch(/, no reminders$/);
+    // One quiet line level with the tile, no art, no date (the tile shows it), nothing to add.
+    expect(within(sun).getByTestId("notifications-none-2026-11-22")).toHaveTextContent("No reminders");
+    expect(within(sun).getByTestId("notifications-none-2026-11-22")).toHaveStyle({
+      fontSize: 16,
+      lineHeight: 22,
+      paddingVertical: 15,
+      color: SHELF_LIGHT.ink3,
     });
-    expect(within(sun).queryByTestId("notifications-none-2026-11-22-action")).toBeNull();
-    // Today goes back to Today.
+    expect(screen.queryByTestId("notifications-empty-art", { includeHiddenElements: true })).toBeNull();
+    // The × clears the pick, and the empty day goes with it.
+    await act(async () => fireEvent.press(within(sun).getByRole("button", { name: "Clear the day" })));
+    expect(useNotificationsDay.getState().picked).toBeNull();
+    expect(screen.queryByTestId("notifications-day-2026-11-22")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Clear the day" })).toBeNull();
+    // Today goes back to Today, its white tile with no ×.
     await act(async () => useNotificationsDay.getState().pick(TODAY));
     expect(tab("today")).toBeSelected();
+    expect(screen.queryByRole("button", { name: "Clear the day" })).toBeNull();
   });
 
   it("Home's line always lands on Today, on All", async () => {
@@ -719,14 +777,17 @@ describe("the app filter", () => {
     );
     expect(cards().every((c) => /^reminder-card-finance:/.test(c.props.testID))).toBe(true);
     expect(cards().length).toBeLessThan(before);
-    // Coming up: only Expenses' commitment; the sheet's dots follow.
+    // Coming up: only Expenses' commitment; the popup's dots follow.
     await act(async () => fireEvent.press(tab("up")));
     expect(cards().every((c) => /^reminder-card-finance:/.test(c.props.testID))).toBe(true);
-    await waitFor(() => expect(useNotificationsDay.getState().days).toEqual([TODAY, "2026-11-20"]));
+    const dots = () =>
+      screen.queryAllByTestId(/^pick-day-dot-/).map((d) => String(d.props.testID).slice("pick-day-dot-".length));
+    await act(async () => fireEvent.press(screen.getByRole("button", { name: "Pick a day" })));
+    expect(dots()).toEqual([TODAY, "2026-11-20"]);
+    await act(async () => fireEvent.press(screen.getByTestId("pick-day-close")));
     await act(async () => fireEvent.press(screen.getByTestId("notifications-app-all")));
-    await waitFor(() =>
-      expect(useNotificationsDay.getState().days).toEqual([TODAY, "2026-11-16", "2026-11-19", "2026-11-20"]),
-    );
+    await act(async () => fireEvent.press(screen.getByRole("button", { name: "Pick a day" })));
+    expect(dots()).toEqual([TODAY, "2026-11-16", "2026-11-19", "2026-11-20"]);
   });
 });
 
@@ -775,50 +836,46 @@ describe("the screen", () => {
   });
 });
 
-// Board v103 `.n-seg` and `n-tab`/`n-app`: the switch held under the bar, and a tab or an app shown from the top. iOS
-// rests the list below the large title (the offset it first reports, -168 on an iPhone 18 Pro), never at 0.
-describe("scrolling under the large title", () => {
-  const REST = -168;
+// Board v103 `.n-seg` and `n-tab`/`n-app`: the switch held at the page's top, and a tab or an app shown from the top.
+// Since round 93 the page has no native large title: the list starts under the status bar and rests at 0.
+describe("scrolling", () => {
   const list = () => screen.UNSAFE_getByType(ScrollView);
   const scrollTo = () => list().instance.scrollTo as jest.Mock;
   const report = (y: number) => fireEvent.scroll(list(), { nativeEvent: { contentOffset: { x: 0, y } } });
+  const layout = (id: string, y: number, height: number) =>
+    fireEvent(screen.getByTestId(id), "layout", { nativeEvent: { layout: { x: 0, y, width: 393, height } } });
   beforeEach(() => {
     mockFocus.clear();
   });
 
-  it("holds the switch under the collapsed bar, with a hairline once rows pass under it", () => {
+  it("holds the switch at the list's top edge, with a hairline once rows pass under it", () => {
     show();
     expect(list().props.stickyHeaderIndices).toEqual([1]);
     expect(list().props.StickyHeaderComponent).toBe(HeldUnderBar);
-    // The top is above 0 on iOS: a scroll there is not cut to 0.
-    expect(list().props.scrollToOverflowEnabled).toBe(true);
+    // No large title's inset to scroll into, and no offset past the content's end.
+    expect(list().props.contentInsetAdjustmentBehavior).toBe("never");
+    expect(list().props.scrollToOverflowEnabled).toBeUndefined();
 
-    // Held from where its top meets the bar's foot (100.67 on a phone with an island: 59 - 5.33 + 44 + 3).
-    const scroll = new Animated.Value(REST);
+    const scroll = new Animated.Value(0);
     render(
-      <HeldTop.Provider value={100}>
-        <HeldUnderBar onLayout={() => {}} scrollAnimatedValue={scroll}>
-          <Text>Today</Text>
-        </HeldUnderBar>
-      </HeldTop.Provider>,
+      <HeldUnderBar onLayout={() => {}} scrollAnimatedValue={scroll}>
+        <Text>Today</Text>
+      </HeldUnderBar>,
     );
     fireEvent(screen.getByTestId("notifications-held"), "layout", {
-      nativeEvent: { layout: { x: 0, y: 20, width: 393, height: 57 } },
+      nativeEvent: { layout: { x: 0, y: 70, width: 393, height: 57 } },
     });
-    const at = 20 - 100;
     const value = (node: Animated.AnimatedInterpolation<number>) =>
       (node as unknown as { __getValue(): number }).__getValue();
-    // At rest under the large title, and as it folds: where it is, no hairline.
-    for (const y of [REST, -120, at]) {
+    // At rest, and as the title scrolls away: where it is, no hairline.
+    for (const y of [0, 40, 70]) {
       scroll.setValue(y);
-      expect(value(heldShift(scroll, at))).toBe(0);
-      expect(value(heldLine(scroll, at))).toBe(0);
+      expect(value(heldShift(scroll, 70))).toBe(0);
+      expect(value(heldLine(scroll, 70))).toBe(0);
     }
     // Past it: it moves down as far as the list moves up, and the hairline is in.
     act(() => scroll.setValue(400));
-    expect(value(heldShift(scroll, at))).toBe(480);
-    expect(value(heldLine(scroll, at))).toBe(1);
-    expect(screen.getByTestId("notifications-held")).toHaveStyle({ transform: [{ translateY: 480 }] });
+    expect(screen.getByTestId("notifications-held")).toHaveStyle({ transform: [{ translateY: 330 }] });
     expect(screen.getByTestId("notifications-held-line")).toHaveStyle({
       position: "absolute",
       bottom: 0,
@@ -828,29 +885,45 @@ describe("scrolling under the large title", () => {
     });
   });
 
-  it("shows a tab's list from the top, the large title out, never at 0 under the bar", async () => {
+  it("shows a tab's list from the top: gliding from near it, at once from far down", async () => {
     show();
     await waitFor(() => expect(cards().length).toBeGreaterThan(0));
     scrollTo().mockClear();
-    report(REST);
     // At the top already: the list changes in place.
     await act(async () => fireEvent.press(tab("up")));
     expect(scrollTo()).not.toHaveBeenCalled();
-    // Far down the list: at once, to where it rests.
+    // Far down the list: at once.
     report(420);
     await act(async () => fireEvent.press(tab("today")));
-    expect(scrollTo()).toHaveBeenLastCalledWith({ y: REST, animated: false });
-    // Only the title begun to fold: it glides back.
-    report(REST + 40);
+    expect(scrollTo()).toHaveBeenLastCalledWith({ y: 0, animated: false });
+    // Only the title (44) scrolled away, short of the switch's foot: it glides back.
+    await act(async () => {
+      layout("notifications-title", 8, 44);
+      layout("notifications-switch", 0, 57);
+    });
+    report(40);
     await act(async () => fireEvent.press(screen.getByTestId("notifications-app-finance")));
-    expect(scrollTo()).toHaveBeenLastCalledWith({ y: REST, animated: true });
-    expect(scrollTo().mock.calls.every(([to]) => to.y === REST)).toBe(true);
+    expect(scrollTo()).toHaveBeenLastCalledWith({ y: 0, animated: true });
   });
 
-  it("Home's line brings it back at its top once it is in front, set back if it lands pulled past it", async () => {
+  it("brings a picked day's date just under the held switch, never above the list's top", async () => {
     show();
     await waitFor(() => expect(cards().length).toBeGreaterThan(0));
-    report(REST);
+    scrollTo().mockClear();
+    await act(async () => useNotificationsDay.getState().pick("2026-11-22"));
+    const sun = await screen.findByTestId("notifications-day-2026-11-22");
+    // The switch 57 tall, the body 180 down the list, the picked group 600 into it.
+    await act(async () => {
+      layout("notifications-switch", 0, 57);
+      layout("notifications-body", 180, 900);
+      fireEvent(sun, "layout", { nativeEvent: { layout: { x: 0, y: 600, width: 353, height: 92 } } });
+    });
+    expect(scrollTo()).toHaveBeenLastCalledWith({ y: 180 + 600 - 57 - 4, animated: true });
+  });
+
+  it("Home's line brings it back at its top once it is in front", async () => {
+    show();
+    await waitFor(() => expect(cards().length).toBeGreaterThan(0));
     report(300);
     scrollTo().mockClear();
     await act(async () => useNotificationsDay.getState().showToday());
@@ -860,15 +933,6 @@ describe("scrolling under the large title", () => {
       mockFocus.forEach((effect) => effect());
       await new Promise((done) => setTimeout(done, 50));
     });
-    expect(scrollTo()).toHaveBeenCalledWith({ y: REST, animated: false });
-    // iOS unfolds the bar and leaves it 52 past the top, with no finger on it: set back at the top.
-    scrollTo().mockClear();
-    report(REST - 52);
-    expect(scrollTo()).toHaveBeenCalledWith({ y: REST, animated: false });
-    // A finger pulling it down (to refresh) is left alone.
-    scrollTo().mockClear();
-    fireEvent(list(), "scrollBeginDrag", { nativeEvent: { contentOffset: { x: 0, y: REST } } });
-    report(REST - 60);
-    expect(scrollTo()).not.toHaveBeenCalled();
+    expect(scrollTo()).toHaveBeenCalledWith({ y: 0, animated: false });
   });
 });

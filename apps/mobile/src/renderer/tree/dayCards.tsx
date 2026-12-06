@@ -468,8 +468,11 @@ function SheetDay({ node, day, scope, leave }: BlockProps & { day: Day; scope: B
         <SheetQuiet text={day.when === "today" ? `${empty} yet` : empty} testID="day-nothing" />
       ) : (
         // Board round 75b (calDayBody): a day with nothing on it at all is the empty state. Its `add` words are an older
-        // build's button, no longer offered (round 88: the mic adds).
-        <EmptyState title={day.when === "today" ? `${empty} yet` : empty} testID="day-nothing" />
+        // build's button, no longer offered (round 88: the mic adds). Round 93: not today, its own words ("No spending").
+        <EmptyState
+          title={day.when === "today" ? `${empty} yet` : String(node.emptyDay ?? empty)}
+          testID="day-nothing"
+        />
       )}
     </>
   );

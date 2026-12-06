@@ -86,15 +86,6 @@ export const DAY_CHOICES: readonly MonthDay[] = [...Array.from({ length: 31 }, (
 export const DAY_LABELS = DAY_CHOICES.map(dayWord);
 export const dayIndex = (day: MonthDay): number => DAY_CHOICES.indexOf(day);
 
-/** The date wheel's years: five back and thirty ahead of today, and always the date's own year. */
-export function yearChoices(around: Ymd, value: Ymd | null): number[] {
-  const now = yearOf(around);
-  const own = value ? yearOf(value) : now;
-  const first = Math.min(now - 5, own);
-  const last = Math.max(now + 30, own);
-  return Array.from({ length: last - first + 1 }, (_, i) => first + i);
-}
-
 /** The sum of a list's amounts. */
 export const rowsTotal = (rows: readonly ListRow[]): number =>
   rows.reduce((sum, row) => sum + (typeof row.amount === "number" ? row.amount : 0), 0);

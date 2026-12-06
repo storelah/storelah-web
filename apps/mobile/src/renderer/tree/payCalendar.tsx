@@ -164,7 +164,7 @@ function PlainCalendar({ node }: BlockProps) {
   const scope = useBound(node);
 
   const ink = useCalendarInk();
-  const [, setPick] = useStateValue(node.pick as string);
+  const [pick, setPick] = useStateValue(node.pick as string);
   const [, openSheet] = useDaySheet(node.pick as string);
   const [showIncome] = useStateValue("showIncome");
   const [view] = useStateValue(typeof node.view === "string" ? node.view : undefined);
@@ -187,6 +187,8 @@ function PlainCalendar({ node }: BlockProps) {
       strong: step > 0,
       later: later && !heatOn,
       today: day.when === "today",
+      // The day tapped last (its sheet's), on the grey disc until the month changes (round 93).
+      picked: date === pick,
       dots: heatOn ? undefined : dotsOf(day, ink),
       onPress: canPick(day)
         ? () => {

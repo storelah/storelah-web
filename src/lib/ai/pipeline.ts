@@ -76,7 +76,7 @@ import { lastTable, rememberLastTable } from "@/lib/ingest/schema-cache";
 import type { ParsedValues } from "@/lib/ingest/types";
 import { putObject } from "@/lib/storage/s3";
 import { CHANGE_LOCKED, CHANGE_REFUSED, CHECK_AMOUNTS, EDIT_REFUSED, NO_PLACE_ERROR, ONLY_PLACE_ERROR, repeatsQuestion, UNFILLED_PREFIX, type ChangedEntry, type ChangeRefusal, type Unfilled } from "@/lib/held-reason";
-import { CHANGE_HISTORY_DAYS, CHANGE_HISTORY_MAX, CHANGE_LOOKUP_DAYS, changeable, changedValues, changeRequest, doneKeys, PICK_MAX, PICK_PER_TABLE, pickedEntry, pickRequest, type EntryCandidate } from "@/lib/ingest/change";
+import { CHANGE_HISTORY_DAYS, CHANGE_HISTORY_MAX, CHANGE_LOOKUP_DAYS, changeable, changedValues, changeRequest, doneKeys, nameField, PICK_MAX, PICK_PER_TABLE, pickedEntry, pickRequest, renamedOnly, type EntryCandidate } from "@/lib/ingest/change";
 import { repeatsAlready } from "@/lib/money/repeats";
 import { modelFields } from "@/lib/money/store";
 import { STT_FAILED_MESSAGE, SttFailedError, sttUsesVocabulary, transcribe, type Transcription } from "./asr";
@@ -440,10 +440,13 @@ async function extractEntries(transcript: string, collection: Pick<ExtractTable,
   return { entries: value.entries, ms: Date.now() - started, attempts };
 }
 
-/** CHANGE for one entry: only the fields the words ask to change (src/lib/ingest/change.ts changeRequest). */
-async function readChange(transcript: string, table: ExtractTable, values: Record<string, unknown>, said: readonly string[], now: string, locale: TenantLocale): Promise<{ changes: Record<string, unknown> }> {
-  const req = changeRequest(table, values, said, transcript, now, locale);
-  const { value } = await withUsageStep("change", () => generateValidatedJson<{ changes: Record<string, unknown> }>({ model: extractModel(), system: req.system, prompt: req.prompt, schema: req.schema, temperature: 0 }), "ingest");
+/**
+ * CHANGE for one entry: only the fields the words ask to change, and with `name` (the field it is called by) whether they
+ * ask to rename it (src/lib/ingest/change.ts changeRequest).
+ */
+async function readChange(transcript: string, table: ExtractTable, values: Record<string, unknown>, said: readonly string[], now: string, locale: TenantLocale, name: string | null = null): Promise<{ changes: Record<string, unknown>; rename?: boolean }> {
+  const req = changeRequest(table, values, said, transcript, now, locale, name);
+  const { value } = await withUsageStep("change", () => generateValidatedJson<{ changes: Record<string, unknown>; rename?: boolean }>({ model: extractModel(), system: req.system, prompt: req.prompt, schema: req.schema, temperature: 0 }), "ingest");
   return value;
 }
 
@@ -1139,12 +1142,14 @@ async function changeEntry(c: ChangeCtx, recordId: string, known?: EntryRow): Pr
   const done = doneKeys(read.cards, col.app.config, col.key);
   const table = { ...withContext, fields: withContext.fields.filter((f) => changeable(f) && shown.has(f.key) && !done.has(f.key)) };
   const c0 = Date.now();
-  const { changes } = await captureModels.change(transcript, table, entry, read.said, clock.now, locale);
+  // Its name changes only when the words ask to rename it (founder, 6 Dec): words that only point at it never do.
+  const name = nameField(col.app.config, col.key);
+  const changes = renamedOnly(await captureModels.change(transcript, table, entry, read.said, clock.now, locale, name), name);
   draft.timings.change = Date.now() - c0;
   const parseCtx = { ...clock, timeZone: ENTRY_TZ, currency: locale.currency, locale: locale.locale };
   const parsed = withoutProformOnes(transcript, parseValues(transcript, parseCtx));
   // Found by its words (the dock mic): a number the entry holds already pointed at it, and is no new value.
-  const { before, after, unsaid } = changedValues(table.fields, entry, changes ?? {}, transcript, parsed, !!known);
+  const { before, after, unsaid } = changedValues(table.fields, entry, changes, transcript, parsed, !!known);
   const decision = { ...c.decision, changeOf: { recordId, collectionId: col.id, fields: Object.keys(after) } };
   if (Object.keys(after).length === 0) return refuse("valuesOnly", decision);
   if (unsaid.length) return refuse("unsaid", { ...decision, numberCheck: { kinds: ["unsaid"], held: true } });

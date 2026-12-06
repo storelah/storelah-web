@@ -2,7 +2,7 @@
 // never a labelled form: the same layout as the preview, its top row the app's badge alone. The title (and a spend's
 // amount after its currency) and the note are typed straight into their places, each washed in the soft grey; the
 // badges open their choices: the due date the Due date panel under them (Drawer.tsx WhenPanel), a list or a choice
-// (List, Priority, Category) a small menu with a tick (ui/Menu.tsx PickMenu), a spend's day the drawn month. Then "View
+// (List, Priority, Category) a small menu with a tick (ui/Menu.tsx PickMenu), a spend's day the month popup. Then "View
 // info" and a red Delete, just above the foot, where the preview's two buttons now read Cancel and Done (round 81:
 // HIG's Cancel leading, Done trailing, so the button tapped becomes Done where it was). Done is off while a rule breaks, the
 // rule's words under the badges once something is changed; Cancel goes back to the preview with nothing changed. The
@@ -17,13 +17,14 @@ import type { TableField } from "@storelah/shared/templates/data-view";
 import type { TableView } from "@storelah/shared/templates/spec";
 
 import { dayWord } from "@/features/home/today";
-import { MonthCalendar, WhenPanel } from "@/features/setup/Drawer";
-import { whenWords } from "@/features/setup/when";
+import { WhenPanel } from "@/features/setup/Drawer";
+import { realTime, whenWords } from "@/features/setup/when";
 import { useCurrency } from "@/lib/currency";
 import type { TableRow } from "@/lib/api/queries/rows";
 import type { Collection } from "@/renderer/views";
 import { TickGlyph } from "@/renderer/tree/icons";
 import { Button } from "@/ui/Button";
+import { DatePopup } from "@/ui/DatePopup";
 import { useFloatCard } from "@/ui/FloatCard";
 import { PickMenu, type PickOption, type WindowRect } from "@/ui/Menu";
 import { Text } from "@/ui/Text";
@@ -56,7 +57,7 @@ export const IN_PLACE = {
 /** How long a menu waits for the keyboard to go before it measures its badge anyway. */
 const KEYBOARD_GONE_MS = 400;
 
-/** What a badge opens under the badges: the Due date panel, or a day's month (by its field). */
+/** What a badge opens: the Due date panel under the badges, or a day's month popup (by its field). */
 type Panel = { kind: "when" } | { kind: "day"; field: string } | null;
 
 /** The badge's down triangle, turned up while what it opens is open. */
@@ -224,6 +225,7 @@ export function InPlaceEdit({
   const lateInk = useShelfInk().lateInk;
   const currency = useCurrency();
   const { add, when, target, values, set, setValues, setProblem, problem, check, save, busy, negative, signed } = form;
+  const { dayLimits } = form;
   const [panel, setPanel] = useState<Panel>(null);
   // The rule's words show once something has been changed (board svCheck on input); Done is off while one breaks. A row
   // that already broke one when it opened (a title past its length, a spend with no day or a later one) says why at
@@ -247,7 +249,8 @@ export function InPlaceEdit({
     if ("when" in spec) {
       if (!when) return null;
       const date = values[when.date] || null;
-      const time = when.time ? values[when.time] || null : null;
+      // Round 93: a time an older build saved that can't be on a clock ("06:86") is none, as When says.
+      const time = realTime(when.time ? values[when.time] || null : null);
       const open = panel?.kind === "when";
       return (
         <EditBadge
@@ -409,7 +412,7 @@ export function InPlaceEdit({
       </View>
       {panel?.kind === "when" && when ? (
         <WhenPanel
-          date={values[when.date] || (when.time && values[when.time] ? today : null)}
+          date={values[when.date] || (when.time && realTime(values[when.time] || null) ? today : null)}
           time={when.time ? values[when.time] || null : null}
           around={today}
           onChange={(next) => {
@@ -427,13 +430,15 @@ export function InPlaceEdit({
         />
       ) : null}
       {panel?.kind === "day" ? (
-        <MonthCalendar
-          value={values[panel.field] || today}
+        <DatePopup
+          value={values[panel.field] || null}
           today={today}
+          {...dayLimits(panel.field)}
           onPick={(day) => {
             change(panel.field, day);
             setPanel(null);
           }}
+          onClose={() => setPanel(null)}
           testID={`row-${panel.field}-calendar`}
         />
       ) : null}

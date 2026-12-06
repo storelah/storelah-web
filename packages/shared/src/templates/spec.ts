@@ -55,8 +55,8 @@ const Value = Type.Union([Type.String({ maxLength: 200 }), Type.Number(), Type.B
  * names).
  *
  * A field's line may take, from revision 9 (round 51, a to-do's priority; an older build shows the value alone):
- * `suffix`, words after the value ("High priority"); `or`, the choice a row without a value reads as ("normal", so a
- * to-do from before priority reads "Normal priority"); and `strong`, the choice whose badge was drawn in the app's ink
+ * `suffix`, words after the value ("High priority"); `or`, the choice a row without a value has ("normal"), which says
+ * nothing (round 93: Normal priority has no label, nor has a to-do from before priority); and `strong`, the choice whose badge was drawn in the app's ink
  * (kept so stored specs stay valid; since board v110 every value badge is grey).
  */
 const ViewRow = Type.Union([
@@ -94,7 +94,8 @@ const CollectionData = closed({
   sort: Type.Array(closed({ by: Key, dir: literals(["asc", "desc"] as const) }), { maxItems: 4 }),
   columns: Type.Array(
     Type.Union([
-      // `or` (revision 9): the choice a row without a value shows, as a to-do from before priority shows "Normal".
+      // `or` (revision 9): the choice a row without a value has (a to-do from before priority is Normal); round 93: that
+      // choice shows as an empty cell, as no value does.
       closed({ field: Key, label: opt(Text(40)), or: opt(Key) }),
       closed({ meta: literals(["added_by"] as const), label: opt(Text(40)) }),
       closed({ computed: literals(["on", "until", "shown_from"] as const), label: opt(Text(40)) }),

@@ -95,7 +95,7 @@ In the app's colour, the full width of the window: a round glass back button and
 
 Rules the Templates board settled for every template in the Expo app. The approved design is `docs/design/expenses-template/poc.html`; each template's README says how it uses them.
 
-- **One screen title.** Every top-level title (Home, Notifications, an app's page, Templates, Settings) is iOS's Large Title, 34/41 bold, and the header's round buttons sit level with it, at the same height on every screen. Home's title is the wordmark, sized so its lowercase letters stand at the Large Title's x-height on its baseline.
+- **One screen title.** Every page's title (Notifications, an app's page, Templates, Settings) is 700 28/34 at -0.56, drawn in the page, left, scrolling with it, with the page's round buttons level with its middle (round 93, board v120 `.n-top .t-display` = `.aname`); no native large title that collapses to a centred one. Pushed pages lead with the round Back, 12 before the title. Home's title is the wordmark.
 - **Section titles** inside a screen are 26/32, weight 500, in the second ink (`ink-2`): quieter than the screen's title, never another bold heading. Home's Shelf has none: its messages pill and "Recently added · 72 ›" are buttons that say what they are.
 - **Home is the Shelf** (round 46). One white page: the wordmark, the messages pill ("6 new messages", 32 pt, the whole pill the button), one poster per app in a sideways row with a dot each, then Recently added across the apps. A poster carries the app's one figure, its one-tap add and "Open", which pushes the app's own Home page with a back button; there is no pager between apps. A figure the poster says is not said again on the page it opens, nor, since revision 9, on the app's own page: Expenses' Overview has no Today card, as the poster says "RM 9.50 spent today" (round 84).
 - **An app's badge** is its name on a 24 pt badge with 4 pt corners (Radix Themes' Badge, size 2: 4 by 8, Medium 12/16; round 81) in its template's poster colours (`ui/AppBadge`), wherever a row or a group has to say whose it is: Recently added's rows, the Messages sheet's groups. One component; never a second badge style, and never the app's name again beside it.
@@ -149,21 +149,25 @@ poster opens its app, and the Messages sheet is gone.
   second line, 8 px before the time; round 83) and a row's preview (round 81).
 - **The poster's name pill is Dark** (round 67): the poster's own `chip` with `chipInk` words (Expenses `#03045e` /
   `#fff`, To-do `#3d1a00` / `#fff`). Round 63's comments give the reason: a grey pill reads 1.43:1 on To-do's amber.
-- **Date marks**, the same in every calendar and the week strip: the day in focus is the
-  soft Storelah blue disc, `--brand-tint` `#e8efff` with a `--brand-ink` `#185aff` number (dark `#16234a` with
-  `#6b97ff`; round 66, Radix Themes' soft variant). Today, while another day is picked, is a soft grey disc
-  (`--surface-2`) with a 600 number. On a shaded Heatmap or To-do cell (round 68) the day in focus is a page-colour
-  (white) disc with a `#185aff` 600 number, and today aside has no disc, its number 600 in the step's own colour.
-  Notifications' date rail marks its day its own way (the timeline spec below). Never borders or rings.
+- **Date marks**, the same in every calendar, the week strip and Pick a day (founder, 1 Dec; round 93): today is its
+  number in 600 over a 2 px underline 4 under its baseline, in the number's colour; the day picked sits on a grey disc
+  with its number in ink (a month's grid and Pick a day the soft grey `--surface`, 30 px in a calendar cell, 28 in Pick
+  a day; the week strip `--surface-2`). No blue or accent on a date, never borders or rings. Notifications' date rail
+  keeps its tiles: today white with its red weekday, a picked later day on `--surface` with a small grey × under it.
+- **Pick a day** is one control: the month in a centred popup in the alert's frame (345 wide, radius 28, the scrim, the
+  alert's 220 ms entrance), its month the title 600 17/22 beside ‹ › and ×; a tap picks and closes, a tap outside
+  closes. Every date opens it (Notifications, To-do's Another day, a spend's date, From, Until). Wheels only for a
+  time; a day of the month stays a number.
 - **The calendar spec** (Expenses' calendar and To-do's month): cells 48 tall, 4 px gaps, radius 8; weekdays 500 12/16
   in `--ink-3` with no fill; dates 500 13/16; days still to come in `--ink-3`. The head is a plain title (500 14/20:
   "25 Oct – 24 Nov", "November", "This week") with 32 px ‹ ›; no big date.
 - **The timeline spec** (Notifications, board v110 rounds 81 and 83): a 44 px date rail, 14 px to the cards. Per date,
   its weekday in title case ("Mon", 500 13/16, `--ink-3`) over its number (700 20/24, -0.3 tracking, `--ink`), left
-  aligned in itself and centred in the rail, 6/8 px in; the day in focus (today on Today, the picked day on Coming up)
-  on a white tile with radius 10 and round 70's soft shadow (0 1 2 and 0 2 8 of rgba(17,17,26,.08/.10)), white in dark
-  mode too, its number `#0a0a0a`; today's weekday `#dc2626` 600, a picked later day's `#6b6b73` (round 87). No circle,
-  no blue. A 1 px line (`--line`; dark
+  aligned in itself and centred in the rail, 6/8 px in; today in focus on a white tile with radius 10 and round 70's
+  soft shadow (0 1 2 and 0 2 8 of rgba(17,17,26,.08/.10)), white in dark mode too, its number `#0a0a0a`, its weekday
+  `#dc2626` 600 (round 87); a picked later day on Coming up on the `--surface` tile, no shadow, a 24 px grey round ×
+  8 px under it that clears the pick, and with nothing on it one line "No reminders" (400 16/22 `--ink-3`) level with
+  the tile (round 93). No circle, no blue. A 1 px line (`--line`; dark
   `--line-strong`) down the rail's middle from 8 px under a date to 8 px over the next date; where it stops (the last
   date, or before a month row) it ends on a 5 px `--line-strong` dot. A date with nothing on it draws neither. Cards
   `--surface`, radius 16, padding 16, 8 px apart, 24 px between dates.

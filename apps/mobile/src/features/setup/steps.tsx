@@ -225,6 +225,7 @@ export function ListScreen({
   tally,
   allowShort,
   onNext,
+  opened = -1,
   loading = false,
   error = "",
 }: {
@@ -240,6 +241,8 @@ export function ListScreen({
   tally: { from: number; firstLabel: string; label: string; shortLabel: string };
   allowShort: boolean;
   onNext: () => void;
+  /** The row whose own sheet opens with the list (a commitment preview's Expand, round 93); -1 for none. */
+  opened?: number;
   /** Next has sent and waits for the answer. */
   loading?: boolean;
   /** What the engine said about the last try. */
@@ -249,7 +252,7 @@ export function ListScreen({
   const [digits, setDigits] = useState("");
   const [day, setDay] = useState<MonthDay>(1);
   const [picking, setPicking] = useState(false);
-  const [editing, setEditing] = useState<number | null>(null);
+  const [editing, setEditing] = useState<number | null>(opened >= 0 ? opened : null);
   const [problem, setProblem] = useState<{ field: "what" | "amount"; text: string } | null>(null);
   const out = rowsTotal(rows);
   const left = tally.from - out;

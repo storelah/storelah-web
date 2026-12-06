@@ -12,7 +12,9 @@
  * meanwhile; a To-do from revision 9 takes its Schedule card. Revision 11 (board v110) takes an Expenses from revision
  * 10 in place: Spending breakdown first and Daily spending last, Salary breakdown's To spend and To save, and Home's card
  * saying what was spent today, its rows, Plan and engine untouched. Revision 12 (board v112) takes one from revision 11
- * with only the salary shown until the eye hides it.
+ * with only the salary shown until the eye hides it. To-do's revision 11 (round 93) makes both lists' time a clock
+ * field: a row an older build saved with an impossible time ("06:86") keeps it and saves its other edits, and a new one
+ * is refused.
  *
  * Needs a real, migrated Postgres, so it is skipped unless TEST_DATABASE_URL is set (see tenant-isolation.test.ts).
  */
@@ -41,7 +43,7 @@ if (url) process.env.DATABASE_URL = url;
 const TODAY = "2026-11-15";
 
 async function load() {
-  const [client, t, drizzle, setup, rows, upgrade, templates, money] = await Promise.all([
+  const [client, t, drizzle, setup, rows, upgrade, templates, money, change, create] = await Promise.all([
     import("@/lib/db/client"),
     import("@/lib/db/schema"),
     import("drizzle-orm"),
@@ -50,8 +52,10 @@ async function load() {
     import("../../scripts/templates-upgrade"),
     import("@/lib/templates/templates"),
     import("@/lib/money/store"),
+    import("@/lib/record-change"),
+    import("@/lib/record-create"),
   ]);
-  return { ...client, t, ...drizzle, ...setup, ...rows, ...upgrade, adoptTemplate: templates.adoptTemplate, loadMoney: money.loadMoney };
+  return { ...client, t, ...drizzle, ...setup, ...rows, ...upgrade, adoptTemplate: templates.adoptTemplate, loadMoney: money.loadMoney, changeRecord: change.changeRecord, createRecord: create.createRecord };
 }
 type Lib = Awaited<ReturnType<typeof load>>;
 
@@ -636,7 +640,7 @@ describe("upgrading template apps", { skip }, () => {
     assert.deepEqual(await snapshot(tenantId, appId), after);
   });
 
-  test("an Expenses on revision 11 takes revision 12 in place: the salary shown until the eye hides it, and nothing else changes", async () => {
+  test("an Expenses on revision 11 takes the current revision in place: the salary shown until the eye hides it, the cards the spec's", async () => {
     const slug = await lib.storelahRow(`test-upgrade-r11-${randomUUID().slice(0, 8)}`, EXPENSES_V2);
     slugs.push(slug);
     const [{ id: tenantId }] = await lib.db.insert(lib.t.tenants).values({ name: "templates upgrade test" }).returning({ id: lib.t.tenants.id });
@@ -665,7 +669,8 @@ describe("upgrading template apps", { skip }, () => {
     assert.deepEqual(await lib.upgradeTemplateApps(slug, EXPENSES_V2, { log: false, today: TODAY }), [appId]);
 
     const after = await snapshot(tenantId, appId);
-    assert.equal(after.app.templateRevision, 12);
+    // 12, then 13 (round 93: the pay month by its month's short name, a calendar day's empty words).
+    assert.equal(after.app.templateRevision, EXPENSES_V2.revision);
     assert.deepEqual(shownByDefault(after), [["Pay month", true], ["Calendar", true], ["Salary breakdown", true]]);
     // Every card keeps its id and its place, and the cards are the spec's; its rows, frozen config and engine stay.
     assert.deepEqual(after.components.map((c) => [c.id, c.title]), before.components.map((c) => [c.id, c.title]));
@@ -697,11 +702,65 @@ describe("upgrading template apps", { skip }, () => {
     assert.deepEqual(await lib.upgradeTemplateApps(slug, TO_DO_SPEC, { log: false }), [appId]);
 
     const after = await snapshot(tenantId, appId);
-    assert.equal(after.app.templateRevision, 10);
+    assert.equal(after.app.templateRevision, TO_DO_SPEC.revision);
     assert.deepEqual(after.components.map((c) => c.id), before.components.map((c) => c.id));
     assert.deepEqual(after.components.map((c) => c.title), ["Schedule", "Calendar", "Add to Work", "Add to Personal"]);
     assert.deepEqual(after.components[0].config, WEEK_CARD.config);
     assert.deepEqual(after.records, before.records);
+    assert.deepEqual(await lib.upgradeTemplateApps(slug, TO_DO_SPEC, { log: false }), []);
+  });
+
+  test("a To-do on revision 10 takes 11: both lists' time a clock field, and a row with an impossible time keeps it and saves other edits", async () => {
+    const slug = await lib.storelahRow(`test-upgrade-todo-r10-${randomUUID().slice(0, 8)}`, TO_DO_SPEC);
+    slugs.push(slug);
+    const { tenantId, appId } = await todoRevisionOne(slug);
+    await lib.upgradeTemplateApps(slug, TO_DO_SPEC, { log: false });
+    // Put back to how revision 10 left it: a time that takes any text, and the founder's row from an older build.
+    const tables = await lib.withTenant(
+      tenantId,
+      async (tx) => {
+        const lists = await tx.select({ id: lib.t.collections.id, key: lib.t.collections.key }).from(lib.t.collections).where(lib.eq(lib.t.collections.appId, appId));
+        await tx.update(lib.t.fields).set({ options: {} }).where(lib.and(lib.inArray(lib.t.fields.collectionId, lists.map((c) => c.id)), lib.eq(lib.t.fields.key, "time")));
+        await tx.update(lib.t.apps).set({ templateRevision: 10 }).where(lib.eq(lib.t.apps.id, appId));
+        return Object.fromEntries(lists.map((c) => [c.key, c.id]));
+      },
+      { actor: "app" },
+    );
+    const [car] = await lib.withTenant(tenantId, (tx) =>
+      tx
+        .insert(lib.t.records)
+        .values({ tenantId, collectionId: tables.personal, data: { what: "Send the car for repair", date: TODAY, time: "06:86", done: false }, source: "form" })
+        .returning({ id: lib.t.records.id }),
+    );
+    const times = () =>
+      lib.withTenant(tenantId, (tx) =>
+        tx
+          .select({ table: lib.t.collections.key, options: lib.t.fields.options, description: lib.t.fields.description })
+          .from(lib.t.fields)
+          .innerJoin(lib.t.collections, lib.eq(lib.t.collections.id, lib.t.fields.collectionId))
+          .where(lib.and(lib.eq(lib.t.collections.appId, appId), lib.eq(lib.t.fields.key, "time"))),
+      );
+    const before = await snapshot(tenantId, appId);
+
+    assert.deepEqual(await lib.upgradeTemplateApps(slug, TO_DO_SPEC, { log: false }), [appId]);
+
+    const after = await snapshot(tenantId, appId);
+    assert.equal(after.app.templateRevision, TO_DO_SPEC.revision);
+    assert.deepEqual((await times()).map((f) => f.options), [{ clock: true }, { clock: true }]);
+    // No row is rewritten, the impossible time included.
+    assert.deepEqual(after.records, before.records);
+    assert.equal(after.records.find((r) => r.id === car.id)?.data.time, "06:86");
+    // That row still saves another edit, and the drawer's whole form with its time as it was; a new impossible time
+    // is refused on every path, a real one saved.
+    assert.deepEqual(await lib.changeRecord(tenantId, car.id, { notes: "Bring the warranty card" }, "person"), { ok: true, id: car.id });
+    assert.deepEqual(await lib.changeRecord(tenantId, car.id, { what: "Send the car in", time: "06:86", priority: "normal" }, "person"), { ok: true, id: car.id });
+    const refused = await lib.changeRecord(tenantId, car.id, { time: "07:86" }, "person");
+    assert.equal(refused?.ok, false);
+    assert.equal((await lib.createRecord(tenantId, tables.personal, { what: "Dentist", time: "24:00" }, "form", "person"))?.ok, false);
+    assert.deepEqual(await lib.changeRecord(tenantId, car.id, { time: "06:08" }, "person"), { ok: true, id: car.id });
+    const [row] = await lib.withTenant(tenantId, (tx) => tx.select({ data: lib.t.records.data }).from(lib.t.records).where(lib.eq(lib.t.records.id, car.id)));
+    assert.deepEqual([row.data.what, row.data.notes, row.data.time], ["Send the car in", "Bring the warranty card", "06:08"]);
+
     assert.deepEqual(await lib.upgradeTemplateApps(slug, TO_DO_SPEC, { log: false }), []);
   });
 });

@@ -205,7 +205,6 @@ export const Template = Type.Object({
   isDefault: Type.Boolean(),
   isMine: Type.Boolean(),
   status: literals(TEMPLATE_STATUSES),
-  adoptCount: Type.Number(),
   /** How many tables and components the spec holds. */
   collections: Type.Number(),
   components: Type.Number(),
@@ -524,6 +523,10 @@ export const MeResponse = Type.Object({
   readOnly: Type.Boolean(),
   usage: Type.Array(QuotaUsage),
   aiConsentAt: Type.Optional(Nullable(Iso)),
+  /** When the first-open tour was finished or skipped (round 93); absent from an older server. */
+  tourSeenAt: Type.Optional(Nullable(Iso)),
+  /** When the "Set up Expenses" popup was answered, Set up now or Later (round 93); absent from an older server. */
+  expensesOfferedAt: Type.Optional(Nullable(Iso)),
 });
 export const DeleteUserRequest = Type.Object({ callbackURL: Type.Optional(Type.String()) });
 export const AppsResponse = Type.Object({
@@ -882,6 +885,8 @@ export const CONTRACTS = {
   // §4.2, added
   me: c("GET", "/api/me", null, MeResponse),
   meConsent: c("POST", "/api/me/consent", null, Ok),
+  meTour: c("POST", "/api/me/tour", null, Ok),
+  meExpensesOffer: c("POST", "/api/me/expenses-offer", null, Ok),
   deleteUser: c("POST", "/api/auth/delete-user", DeleteUserRequest, Json),
   apps: c("GET", "/api/apps", null, AppsResponse),
   app: c("GET", "/api/apps/[slug]", null, AppBundleResponse),

@@ -5,7 +5,7 @@ import { HugeiconsIcon } from "@hugeicons/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import type { ReactNode } from "react";
-import { StyleSheet } from "react-native";
+import { RefreshControl, StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { NEEDS_NOTICE, type CaptureCard } from "@storelah/shared/capture/queue-core";
@@ -503,6 +503,34 @@ describe("Home", () => {
     expect(mockPush).toHaveBeenLastCalledWith("/apps/money");
     expect(useHomeStore.getState()).toMatchObject({ appsPage: true });
     expect(screen.queryByTestId("home-back")).toBeNull();
+  });
+
+  it("pulls to refresh on the Shelf: every read Home draws from, the system's untinted spinner (round 93)", async () => {
+    useHomeStore.setState({ appsPage: true });
+    show();
+    const pull = screen.UNSAFE_getByType(RefreshControl);
+    expect(pull.props.refreshing).toBe(false);
+    // The spinner comes in at the top of the Shelf's scroll view, so that starts under the status bar's solid strip,
+    // not behind it (the simulator showed none: iOS didn't move it by progressViewOffset), and its content moves up as
+    // far, so the page rests where it did.
+    expect(pull.props.progressViewOffset).toBeUndefined();
+    expect(StyleSheet.flatten(screen.getByTestId("home-shelf-page").props.style)).toMatchObject({
+      marginTop: metrics.insets.top,
+    });
+    expect(StyleSheet.flatten(screen.getByTestId("home-shelf-content").props.style)).toMatchObject({
+      marginTop: -metrics.insets.top,
+    });
+    expect(StyleSheet.flatten(screen.getByTestId("home-status-bar").props.style)).toMatchObject({
+      height: metrics.insets.top,
+    });
+    expect(pull.props.tintColor).toBeUndefined();
+    expect(pull.props.title).toBeUndefined();
+    const invalidate = jest.spyOn(client!, "invalidateQueries");
+    act(() => pull.props.onRefresh());
+    expect(screen.UNSAFE_getByType(RefreshControl).props.refreshing).toBe(true);
+    const keys = invalidate.mock.calls.map(([filters]) => JSON.stringify(filters?.queryKey));
+    expect(keys).toEqual([JSON.stringify(qk.apps), JSON.stringify(qk.homeNow), JSON.stringify(qk.collections)]);
+    await waitFor(() => expect(screen.UNSAFE_getByType(RefreshControl).props.refreshing).toBe(false));
   });
 
   it("starts each account on its apps page, and an app selected lands on that app", () => {

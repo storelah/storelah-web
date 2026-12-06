@@ -2,6 +2,7 @@
 // title, a to-do's done or an entry's amount, its plain lines (a note), its badges ("Food", "Due today, 8 pm"), and the
 // rest under "View info" ("Last edited: 5 hr ago"); and a commitment's, from its app's money facts (`n-commit`). Pure,
 // so it is tested alone.
+import { colonClock, dueOn, OVERDUE } from "@storelah/shared/day-first";
 import { clockTime, relativeTime } from "@storelah/shared/format";
 import { senText } from "@storelah/shared/money/currency";
 import { commitmentUntil } from "@storelah/shared/money/draft";
@@ -57,7 +58,8 @@ const dateOf = (value: unknown): string | null =>
 
 /**
  * One line, or null when it has nothing to say (an undated to-do's due date, a Work to-do with no type). A `when` badge
- * leads with its label ("Due today, 8 pm", "Due Fri 13 Nov"); a late one reads "Overdue since 13 Nov".
+ * says it in the one due wording (round 93, shared day-first.ts dueOn): "Due today, 8 pm", "Due tomorrow", "Due 27 Nov";
+ * a late one "Overdue".
  */
 function lineOf(spec: TableViewRow, row: TableRow, view: TableView, ctx: ViewContext, badge = false): ViewLine | null {
   const fieldOf = (key: string) => ctx.fields.find((f) => f.key === key);
@@ -67,11 +69,11 @@ function lineOf(spec: TableViewRow, row: TableRow, view: TableView, ctx: ViewCon
     if (!date) return null;
     const time = spec.when.time ? row.data[spec.when.time] : null;
     const late = !!view.tick && !isYes(row.data[view.tick]) && date < ctx.today;
-    if (late) return line(spec.label, `Overdue since ${dayMonth(date)}`, true);
-    const at = typeof time === "string" && time ? `, ${clockTime(time)}` : "";
-    const day = todoDay(date, ctx.today);
-    const lead = badge ? `${spec.label} ${/^To(day|morrow)$/.test(day) ? day.toLowerCase() : day}` : day;
-    return line(spec.label, `${lead}${at}`);
+    if (late) return line(spec.label, OVERDUE, true);
+    // Round 93: a time that can't be on a clock (an older build's "06:86") is none: clockTime and colonClock say "".
+    if (badge) return line(spec.label, dueOn(date, ctx.today, typeof time === "string" ? colonClock(time) : ""));
+    const clock = typeof time === "string" ? clockTime(time) : "";
+    return line(spec.label, `${todoDay(date, ctx.today)}${clock ? `, ${clock}` : ""}`);
   }
   if ("logged" in spec) {
     // The day only, as the board's dayWordY: "Today", "Yesterday", "Thu 5 Nov", with its year when not this one.
@@ -101,12 +103,12 @@ function lineOf(spec: TableViewRow, row: TableRow, view: TableView, ctx: ViewCon
   }
   const field = fieldOf(spec.field);
   if (!field) return null;
-  // Revision 9 (round 51): a row without a value reads as the spec's `or` ("Normal priority" for a to-do from before
-  // priority), its words followed by its `suffix`. The spec's `strong` choice is drawn as the rest: board v110's "High
-  // priority" is grey like the other badges.
+  // Revision 9 (round 51): the spec's `or` is the choice a row without a value has (Normal, for a to-do from before
+  // priority). Round 93 (founder: "Normal priority has no label"): that choice says nothing, a row with no value too;
+  // any other reads with its `suffix` ("High priority"). The spec's `strong` choice is drawn as the rest (board v110).
   const raw = row.data[spec.field];
-  const value = (raw == null || raw === "") && spec.or ? spec.or : raw;
-  const text = shownValue(field, value).trim();
+  if (spec.or && (raw == null || raw === "" || raw === spec.or)) return null;
+  const text = shownValue(field, raw).trim();
   return line(spec.label ?? field.label ?? field.key, text && spec.suffix ? `${text}${spec.suffix}` : text);
 }
 

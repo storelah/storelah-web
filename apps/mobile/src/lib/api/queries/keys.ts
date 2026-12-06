@@ -40,7 +40,6 @@ export const qk = {
   capture: (id: string) => ["capture", id] as const,
   /** Prefix of every templates query: the gallery lists and each template. */
   templates: ["templates"] as const,
-  templateLists: ["templates", "list"] as const,
   templateList: (o: { detail?: boolean } = {}) => ["templates", "list", o.detail ? "detail" : "summary"] as const,
   template: (slug: string) => ["templates", "one", slug] as const,
   /** Settings → Connected AIs: the server's link, the connected AI apps and their recent activity. */

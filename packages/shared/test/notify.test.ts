@@ -67,9 +67,9 @@ const expenses = (over: Partial<EvaluateInput> = {}) =>
 const lines = (entries: { when: string; subject: string; detail: string }[]) => entries.map((e) => [e.when, e.subject, e.detail]);
 
 describe("rules as data, checked with the spec", () => {
-  test("both templates carry their rules and cards, from revision 4 (now To-do's 10 and Expenses' 12), and pass", () => {
-    assert.deepEqual([TO_DO_SPEC.notify, TO_DO_SPEC.layout?.home?.card, TO_DO_SPEC.revision], [TODO_NOTIFY, TODO_CARD, 10]);
-    assert.deepEqual([EXPENSES_V2.notify, EXPENSES_V2.layout?.home?.card, EXPENSES_V2.revision], [EXPENSES_NOTIFY, EXPENSES_CARD, 12]);
+  test("both templates carry their rules and cards, from revision 4 (now To-do's 11 and Expenses' 13), and pass", () => {
+    assert.deepEqual([TO_DO_SPEC.notify, TO_DO_SPEC.layout?.home?.card, TO_DO_SPEC.revision], [TODO_NOTIFY, TODO_CARD, 11]);
+    assert.deepEqual([EXPENSES_V2.notify, EXPENSES_V2.layout?.home?.card, EXPENSES_V2.revision], [EXPENSES_NOTIFY, EXPENSES_CARD, 13]);
     for (const spec of [TO_DO_SPEC, EXPENSES_V2] as TemplateSpec[]) {
       const check = checkTemplateSpec(spec);
       assert.ok(check.ok, check.ok ? "" : check.errors.join("\n"));

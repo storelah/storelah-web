@@ -34,9 +34,20 @@ export type ExtractTable = { id: string; label: string; description: string; fie
 export type ExtractRequest = { system: string; prompt: string; schema: Record<string, unknown> };
 
 /**
+ * A field as its schema property describes it to EXTRACT and CHANGE: its label, then its context. Round 93: a text
+ * field's ends by saying its numbers are digits, as the model weighs these lines beside each value (a note kept "six
+ * eight six six eight" in words while only the system prompt said so); a clock field's says its hours and minutes.
+ */
+export function fieldBrief(f: Pick<Field, "label" | "description" | "type" | "options">): string {
+  const context = `${f.label}. ${f.description}`.trim();
+  if (f.type !== "text") return context;
+  const end = /[.!?]$/.test(context) ? "" : ".";
+  return `${context}${end} ${f.options.clock ? "The hour 00 to 23 and the minutes 00 to 59." : "Every number in it in digits, digit words said one by one written together as one number."}`;
+}
+
+/**
  * The request for one table. The transcript goes in as it is, and every field is described twice over: in the user
- * prompt (describeFields) and in its JSON schema property (label, then the field's context), so the model fills each
- * field per its context. `context`: the person's earlier entries in this table (memory.ts extractContext), or the
+ * prompt (describeFields) and in its JSON schema property (fieldBrief), so the model fills each field per its context. `context`: the person's earlier entries in this table (memory.ts extractContext), or the
  * number re-check's note.
  */
 export function extractRequest(
@@ -60,7 +71,7 @@ export function extractRequest(
     // A place is extracted as the words said; validateRecord stores it as { label }, and the device's coordinates are
     // attached afterwards only when it is the same place (src/lib/ingest/locate.ts).
     const place = f.type === "location" ? " The place as the person named it; null unless a place was said. Never guess one." : "";
-    props[f.key] = { ...base, description: `${f.label}. ${f.description}${place}` };
+    props[f.key] = { ...base, description: `${fieldBrief(f)}${place}` };
   }
   const entry = { type: "object", properties: props, required: collection.fields.map((f) => f.key), additionalProperties: false };
   const schema = { type: "object", properties: { entries: { type: "array", minItems: 1, items: entry } }, required: ["entries"], additionalProperties: false };

@@ -60,9 +60,9 @@ where the month changes.
 _Avoid_: Stop, dot, header
 
 **Day in focus**:
-The day a screen is about: today, or the day picked. On the Timeline its Date node sits on an ink tile; in To-do's
-week the picked day is a grey disc and today its underlined number; the calendars mark only today, its number
-underlined. Never an accent colour.
+The day a screen is about: today, or the day picked. On the Timeline today sits on a white tile and a picked other day
+on the soft grey; in To-do's week and the month grids the picked day is a grey disc and today its underlined number.
+Never an accent colour.
 _Avoid_: Selected day, highlight, ring
 
 **Pick a day**:
@@ -96,6 +96,12 @@ An app's tall card on the Shelf, in its template's poster colours: its name on a
 over "spent today") and a "+" for its one-tap add. A tap anywhere else on it opens the app. There is no Open button.
 _Avoid_: App card, tile, widget
 
+**Set up Expenses popup**:
+Shown once per account over Home to an account without Expenses, before the first-open tour: "Set up now" opens
+Expenses' setup; "Later" makes Expenses at once with set answers (RM 3,000 on the 25th, no commitments, nothing saved),
+changed later in its Settings.
+_Avoid_: Set up poster, onboarding (on screen), placeholder
+
 **Templates tile**:
 The last card on the Shelf, "Templates" over "Ready-made apps", which opens the Templates page. It replaces "Add an
 app".
@@ -107,8 +113,9 @@ long ago, as the app's badge and a timer ("10 minutes ago"). A tap opens the row
 _Avoid_: Feed, activity, history
 
 **Preview**:
-A row read before it is changed: a card that floats over the page, grown out of the row that was tapped. Edit changes
-it in place in the same card (Cancel, Done, Delete); adding something new is still a drawer.
+A row read before it is changed: a card that floats over the page, grown out of the row that was tapped. Edit, at its
+foot, changes it by voice; Expand, beside Close, opens it where it lives with its form (Cancel, Done, Delete), in the
+same card on its own app's page. Every Notifications card opens one in place. Adding something new is still a drawer.
 _Avoid_: Detail sheet, popup, modal
 
 **Day sheet**:

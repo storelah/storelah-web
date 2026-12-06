@@ -143,6 +143,9 @@ export const auth = betterAuth({
       tenantId: { type: "string", required: false, input: false },
       // Set only by POST /api/me/consent (src/lib/consent.ts), never from client input.
       aiConsentAt: { type: "date", required: false, input: false },
+      // Set only by POST /api/me/tour and /api/me/expenses-offer (src/lib/seen-once.ts), never from client input.
+      tourSeenAt: { type: "date", required: false, input: false },
+      expensesOfferedAt: { type: "date", required: false, input: false },
     },
     // The app's "Delete account" (authClient.deleteUser()); a social-only user needs a fresh session (sign in again).
     deleteUser: { enabled: true, beforeDelete: beforeDeleteUser },

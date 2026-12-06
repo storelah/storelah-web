@@ -39,6 +39,8 @@ jest.mock("expo-status-bar", () => {
 });
 jest.mock("@/features/capture/Veil", () => ({ DockVeil: () => null }));
 jest.mock("@/lib/activity", () => ({ useActivityHeartbeat: () => {} }));
+// The first-open tour (round 93) is its own test (__tests__/onboarding).
+jest.mock("@/features/onboarding/Tour", () => ({ TourHost: () => null }));
 // The bar's Unsaved count reads the capture log; these tests draw no bar of their own.
 jest.mock("@/lib/api/queries/captures", () => ({ useUnsavedCount: () => 0 }));
 // Expenses has a fixed layout and draws its own bottom bar on Data; Gym is an older app.

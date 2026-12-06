@@ -47,7 +47,8 @@ describe("the EXTRACT request", () => {
     assert.ok(req.prompt.includes(`Entry: """${NASI}"""`), "the raw transcript, not a rewrite");
     assert.match(req.prompt, /- item \(text\): Item\. What was bought/);
     const item = (req.schema as { properties: { entries: { items: { properties: Record<string, { description: string }> } } } }).properties.entries.items.properties.item;
-    assert.equal(item.description, "Item. What was bought");
+    // Round 93: a text field's line says its numbers are digits, beside the value the model writes.
+    assert.equal(item.description, "Item. What was bought. Every number in it in digits, digit words said one by one written together as one number.");
     assert.match(req.system, /The description is the field's meaning/);
     // A general rule for the speaker's own verb before a name, not a list of the verbs a bug happened to show.
     assert.match(req.system, /any verb in any language, tense or form, with the preposition that ties it to the thing/);
@@ -69,6 +70,28 @@ describe("the EXTRACT request", () => {
       // Work's type is gone: nothing asks the model for one.
       assert.doesNotMatch(req.prompt, /- type \(select\)/);
     }
+  });
+
+  test("round 93: every text field's numbers are digits, a to-do's time is a clock field, and a time is only one said", async () => {
+    const { TO_DO_SPEC } = await import("@storelah/shared/templates/todo");
+    for (const list of TO_DO_SPEC.collections) {
+      const table = { id: `c-${list.key}`, label: list.label, description: list.description, fields: list.fields.map((f) => field(f.key, f.label, f.type, f.description, f.options)) };
+      const req = extractRequest("Tomorrow, send the car for repair. Six eight six six eight.", table, "2026-12-05T10:53:00+08:00", { currency: "MYR", locale: "en-MY" });
+      const props = (req.schema as { properties: { entries: { items: { properties: Record<string, { description: string; pattern?: string }> } } } }).properties.entries.items.properties;
+      const digits = /\. Every number in it in digits, digit words said one by one written together as one number\.$/;
+      assert.match(props.what.description, /^What\. The to-do, in a few words, /, list.key);
+      assert.match(props.what.description, digits, list.key);
+      assert.match(props.notes.description, digits, list.key);
+      // The time: its hours and minutes, never "digits"; the model is not held to a pattern (an answer that missed it
+      // would fail the whole reading), the save is (lenient drops a time that can't be on a clock).
+      assert.equal(list.fields.find((f) => f.key === "time")?.options.clock, true, list.key);
+      assert.match(props.time.description, /The hour 00 to 23 and the minutes 00 to 59\.$/, list.key);
+      assert.equal(props.time.pattern, undefined, list.key);
+      assert.doesNotMatch(props.date.description, /digits/, list.key);
+    }
+    const { system } = extractRequest(NASI, EXPENSES, "2026-10-21T12:00:00+08:00", { currency: "MYR", locale: "en-MY" });
+    assert.match(system, /A time field holds a time of day only when the entry says one .* as 24-hour HH:MM with the hour 00 to 23 and the minutes 00 to 59\./);
+    assert.match(system, /A time is an hour with at most its minutes after it; more digit words than that, said one by one, are a code or a number and never a time, even after "at"\. A time that cannot be on a clock is null/);
   });
 
   test("the person's earlier entries (or the re-check's note) follow the user prompt", () => {

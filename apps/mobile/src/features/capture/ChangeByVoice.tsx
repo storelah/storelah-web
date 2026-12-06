@@ -1,5 +1,6 @@
-// "Edit by voice" on a row's preview (round 76; founder, 1 Dec): the first of the preview's two foot buttons, beside
-// Edit (board v110 `.sv-vmic`, round 81), that runs the dock mic's own flow aimed at that entry. A tap starts the
+// "Edit by voice" on a row's preview (round 76; founder, 1 Dec): the preview's one foot button (rounds 92 and 93, board
+// `.sv-foot .sv-vmic`: a round pill on the leading side, the mic and "Edit", heard as "Edit by voice"; editing by hand is
+// the card's Expand), that runs the dock mic's own flow aimed at that entry. A tap starts the
 // dock's recording (store/dock.ts, the recorder, the veil) with the entry as its one-shot target (store/dock-target.ts
 // `aim`), and the button turns brand blue with a white stop square and reads "Send"; a second tap (or the dock's) sends.
 // The capture then runs its normal stages to Saved, with no glide Home and no flight into a poster (JobCardStack
@@ -38,7 +39,7 @@ import { DOCK_HEIGHT, dockBottom, MIC_OFFSET, ORB_SIZE } from "@/features/shell/
 import { Button } from "@/ui/Button";
 import { haptic } from "@/ui/haptics";
 import { EASE_IN_OUT } from "@/ui/motion";
-import { PREVIEW_CARD, RADII, SPACE } from "@/ui/tokens";
+import { PREVIEW_CARD, SPACE } from "@/ui/tokens";
 import { useDockStore } from "@/store/dock";
 import { useDockTargetStore } from "@/store/dock-target";
 
@@ -108,10 +109,11 @@ export function ChangeByVoice({ recordId, testID = "row-preview-voice" }: { reco
   // The dock is off for a read-only session (or no one signed in): no mic then.
   if (!dock || !dock.voice || dock.disabled) return null;
   return (
-    // The breathing ring is on a box round the button, which takes the foot's share.
-    <Animated.View style={[PREVIEW_CARD.footButton, styles.ring, ring]}>
+    // The breathing ring is on a box round the pill, as round as it.
+    <Animated.View style={[styles.ring, ring]}>
       <Button
-        label={recording ? "Send" : "Edit by voice"}
+        label={recording ? "Send" : "Edit"}
+        accessibilityLabel={recording ? "Send" : "Edit by voice"}
         accessibilityHint={
           recording ? "Stops recording and sends the change" : dock.full ? "This week's entries are used" : undefined
         }
@@ -137,6 +139,7 @@ export function ChangeByVoice({ recordId, testID = "row-preview-voice" }: { reco
           )
         }
         onPress={press}
+        style={PREVIEW_CARD.voice}
         testID={testID}
       />
     </Animated.View>
@@ -197,7 +200,7 @@ export function ChangeByVoiceLayer({ recordId }: { recordId: string }) {
 }
 
 const styles = StyleSheet.create({
-  ring: { borderRadius: RADII.md },
+  ring: { borderRadius: PREVIEW_CARD.voice.borderRadius },
   // Recording: the stop square in the white words' colour, as the dock's mic has it.
   stop: { width: VOICE_MIC.stop, height: VOICE_MIC.stop, borderRadius: VOICE_MIC.stopRadius },
   // Where the dock's cards and voice stand over the page (DockOverlay's `above`): 12 in from the sides, above the dock.

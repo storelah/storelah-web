@@ -23,6 +23,9 @@ import { ROW_WASH, useInk, useLook } from "@/ui/tokens";
 /** How long after a change its preview still washes what it moved when it first shows (as recent-wash.ts). */
 export const CHANGE_WASH_WINDOW_MS = 10_000;
 
+/** What a change says as it lands, with Undo: a voice change's (board svApply) and, since round 93, a hand edit's. */
+export const CHANGED = "Changed";
+
 /** A change that just landed: its entry, its values before, and when. */
 export type ChangeMark = { recordId: string; before: Readonly<Record<string, unknown>>; at: number };
 

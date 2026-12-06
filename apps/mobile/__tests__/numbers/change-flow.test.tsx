@@ -1,7 +1,7 @@
 // "Change your numbers", on Aina's facts: each change opens from its Settings tile, the wheel moves the tally with no
 // network, each change sends one command, and its save goes back to Settings, or to the Data table that began it.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import type { CommandFacts } from "@storelah/shared/money/commands";
@@ -12,6 +12,7 @@ import { useSettingsHub } from "@/features/app/settings-hub";
 import { useNumbersDraft } from "@/features/numbers/draft";
 import { ChangeScreen } from "@/features/numbers/ChangeFlow";
 import { changePath } from "@/features/numbers/open-change";
+import { amountDigits } from "@/features/setup/flow";
 import { useFlowToast } from "@/features/numbers/FlowToast";
 import { StartSheet } from "@/features/numbers/StartSheet";
 import { qk } from "@/lib/api/queries/keys";
@@ -150,7 +151,7 @@ describe("Fix this row", () => {
     expect(sent()).toMatchObject({ kind: "fixCommitment", id: rent.id, amount: 5050 });
   });
 
-  it("an end date years ahead opens on its own year and stays as it was", async () => {
+  it("an end date years ahead opens the month popup on its own month and stays as it was", async () => {
     const rent = facts.commitments.find((c) => c.what === "Rent")!;
     const far = {
       ...facts,
@@ -159,7 +160,12 @@ describe("Fix this row", () => {
     useNumbersDraft.getState().open(SLUG, { moneyIn: 0, save: 25_400, commits: [] }, ["fix"], rent.id);
     draw(<ChangeScreen slug={SLUG} screen="fix" />, far);
     fireEvent.press(screen.getByTestId("fix-until"));
-    expect(screen.getByText("2035", HIDDEN)).toBeTruthy();
+    expect(screen.getByTestId("fix-until-calendar-month")).toHaveTextContent("June 2035");
+    expect(
+      within(screen.getByTestId("fix-until-calendar-2035-06-30")).getByTestId("fix-until-calendar-picked"),
+    ).toBeTruthy();
+    fireEvent.press(screen.getByTestId("fix-until-calendar-close"));
+    expect(screen.queryByTestId("fix-until-calendar")).toBeNull();
     expect(screen.getByText("30 Jun 2035")).toBeTruthy();
     await act(async () => fireEvent.press(screen.getByTestId("fix-save")));
     expect(sent()).toMatchObject({ kind: "fixCommitment", until: "2035-06-30" });
@@ -300,6 +306,19 @@ describe("My commitments", () => {
     draw(<ChangeScreen slug={SLUG} screen="commits" />);
     await screen.findByText("Your monthly commitments");
   };
+
+  it("opened from a commitment's preview, the list opens on that commitment's own sheet (round 93)", async () => {
+    const opening = openChange(facts);
+    const second = opening.commits[1];
+    useNumbersDraft
+      .getState()
+      .open(SLUG, opening, changePath(config, "commits")!, undefined, second.what.toUpperCase());
+    draw(<ChangeScreen slug={SLUG} screen="commits" />);
+    await screen.findByText("Your monthly commitments");
+    // Its sheet, headed by its name, its amount in the field.
+    expect(within(screen.getByTestId("row-sheet")).getByText(second.what)).toBeTruthy();
+    expect(screen.getByTestId("row-amount").props.value).toBe(amountDigits(second.amount / 100));
+  });
 
   it("tallies against next pay month's money in, and can go short", async () => {
     await list();

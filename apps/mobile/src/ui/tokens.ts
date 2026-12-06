@@ -991,47 +991,12 @@ export function useShelfInk(): ShelfInk {
 }
 
 /**
- * How a calendar marks a day (rounds 62 and 66; the calendar ports and Pick a day draw them, Home draws none): the day in
- * focus on a soft brand disc with its number in the brand's ink, SemiBold; a day set aside on the grey, or on the page's
- * own colour where it sits on a tint, its number in the page's ink. Board v92: on a shaded calendar cell the day in
- * focus is a page-colour disc (`focusOnTint`) and today aside has no disc (round 68). Notifications' date rail marks its
- * day in focus its own way since board v110 (features/notifications/Timeline.tsx).
+ * How a date is marked (founder, 1 Dec; board v120 round 93), in every calendar and Pick a day: today is its number in
+ * 600 over a 2 pt underline 4 under its baseline, in the number's colour (ui/Underline.tsx); a day picked sits on a
+ * grey disc with its number in ink (a month's grid and Pick a day the soft grey, `surface`; To-do's week strip the
+ * second grey, `surface2`). No blue or accent on a date. Notifications' date rail keeps its own tiles (TIMELINE_FOCUS).
  */
-export type DateMark = {
-  focusBg: string;
-  focusOnTint: string;
-  focusInk: string;
-  focusFont: string;
-  asideBg: string;
-  asideOnTint: string;
-  asideInk: string;
-};
-
-export const DATE_MARK: Schemed<DateMark> = {
-  light: {
-    focusBg: "#e8efff",
-    focusOnTint: "#ffffff",
-    focusInk: "#185aff",
-    focusFont: FONTS.semibold,
-    asideBg: "#ededef",
-    asideOnTint: "#ffffff",
-    asideInk: "#0a0a0a",
-  },
-  dark: {
-    focusBg: "#16234a",
-    focusOnTint: "#121214",
-    focusInk: "#6b97ff",
-    focusFont: FONTS.semibold,
-    asideBg: "#2c2c30",
-    asideOnTint: "#121214",
-    asideInk: "#f4f4f5",
-  },
-};
-
-/** The date marks in the system's scheme. */
-export function useDateMark(): DateMark {
-  return useSchemed(DATE_MARK);
-}
+export const PICKED_DISC = 30;
 
 /**
  * Notifications' date rail (board v110, rounds 81 and 83): which of the page's line tokens it takes. The 1 pt line down
@@ -1044,15 +1009,15 @@ export const TIMELINE_RAIL: Schemed<{ line: InkToken; end: InkToken }> = {
 };
 
 /**
- * The rail's day in focus (board v112 round 87 `.n-node:is(.now, .on)`, after Apple Calendar's icon; founder: "white bg,
- * red text above"): a white tile on round 70's soft shadow, white in dark mode too, with its number in the light page's
- * ink; today's weekday red (#dc2626, 4.83:1 on the white) and Semibold, a picked later day's the light page's grey.
+ * The rail's today in focus (board v112 round 87 `.n-node.now`, after Apple Calendar's icon; founder: "white bg, red
+ * text above"): a white tile on round 70's soft shadow, white in dark mode too, with its number in the light page's
+ * ink; its weekday red (#dc2626, 4.83:1 on the white) and Semibold. A picked later day sits on the page's soft grey
+ * instead, no shadow (round 93).
  */
 export const TIMELINE_FOCUS = {
   tile: "#ffffff",
   shadow: "0 1px 2px rgba(17, 17, 26, 0.08), 0 2px 8px rgba(17, 17, 26, 0.1)",
   num: SHELF_LIGHT.ink,
-  weekday: SHELF_LIGHT.ink3,
   today: COLORS.bad,
 } as const;
 
@@ -1527,10 +1492,16 @@ export const PREVIEW_BADGE = {
  * ink-2), and stays put while the rest scrolls; 10 under it the title. Its foot (`.sv-foot`), 18 under the rest: two
  * equal buttons 8 apart (`footButton`), each the app's default grey button (`.sv-b`: ui/Button.tsx `soft`). Editing,
  * Done is the one filled in the brand blue (`brand`, SemiBold); recording, Edit by voice is too (`.sv-vmic.rec`).
+ * Round 92/93: the preview's foot is one round pill on the leading side (`voice`, `.sv-foot .sv-vmic`: 44 tall, fully
+ * round, 14 in before the mic and 18 after the words); Expand sits 12 left of Close (`expandGap`, `.sv-tb`); "View info"
+ * is quieter (`more`: 13/18 Regular in ink-3, 2 to its chevron).
  */
 export const PREVIEW_CARD = {
   top: 16,
   close: { size: 32, radius: RADII.sm, glyph: 16 },
+  expandGap: 12,
+  voice: { paddingLeft: 14, paddingRight: 18, borderRadius: 22 },
+  more: { fontFamily: FONTS.regular, fontSize: 13, lineHeight: 18, gap: 2 },
   /** Under the top row to the title: the card's 14, 4 back. */
   underTop: 10,
   /**

@@ -171,8 +171,16 @@ test("the EXTRACT prompt states the value rules for any table", () => {
   assert.match(prompt, /Writing a number in digits is not changing the person's words/);
   assert.match(prompt, /written another way only when the person asks for it \(in words, or in a format they name\) or when its words are part of a name/);
   assert.match(prompt, /"three four eight" is 348, "zero one two" is 012/);
-  assert.match(prompt, /keeps every digit as said, leading zeros included; a number or money field holds the number/);
-  assert.match(prompt, /as said \(never translated or paraphrased; its numbers in digits\)/);
+  // Round 93: a code or a ticket is no name, its number words digits too; letters spelled one by one are one code; text
+  // and an action are the person's words with their numbers in digits, never "as said".
+  assert.match(prompt, /A code, an ID, a ticket, a reference or a phone number keeps every digit as said, leading zeros included, and its number words are digits too \(a code is not a name\); a number or money field holds the number/);
+  assert.match(prompt, /in a note or a name too and when they are said on their own: "three four eight" is 348/);
+  assert.match(prompt, /Letters spelled out one at a time \("T P I", "A\. B\. C\."\) are one word or code, written together in capitals \(TPI\)/);
+  assert.match(prompt, /Text: the person's own words for the thing \(never translated or paraphrased\), with every number in them in digits: keeping words never keeps a number word/);
+  assert.match(prompt, /holds the action with its verb, in the person's words with its numbers in digits/);
+  assert.doesNotMatch(prompt, /, as said/);
+  // A rewrite rule broke titles in trials ("TPI 3032"): never sent.
+  assert.doesNotMatch(prompt, /Never rewrite a value only to write it another way/);
   assert.match(prompt, /part of a name .* stays in the text as written/);
   // Two digits said before what they count, or with a hyphen, are a range ("two three": two or three), never one number.
   assert.match(prompt, /Two digit words said together right before a unit, a currency or the things counted \("two three" of them, or with a hyphen between\) are a range or two numbers, never one number: never join them/);

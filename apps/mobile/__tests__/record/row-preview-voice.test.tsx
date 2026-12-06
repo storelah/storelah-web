@@ -82,7 +82,7 @@ function Preview({ voice = "rec-1", layer = true }: { voice?: string; layer?: bo
         more={false}
         onMore={() => {}}
         onClose={() => {}}
-        onEdit={() => {}}
+        expand={{ label: "Open in Expenses", onPress: () => {} }}
         voice={voice}
       />
       {layer ? <ChangeByVoiceLayer recordId={voice} /> : null}
@@ -112,7 +112,7 @@ afterEach(() => {
 });
 
 describe("the preview's mic", () => {
-  it("sits beside Edit, and is not there without a dock above, or for a read-only session", () => {
+  it("is the foot's one round pill, Edit, and is not there without a dock above, or for a read-only session", () => {
     const { unmount } = render(<Preview />, { wrapper: Wrapper });
     expect(screen.queryByRole("button", { name: "Edit by voice" })).toBeNull();
     unmount();
@@ -123,17 +123,22 @@ describe("the preview's mic", () => {
       </DockProvider>,
       { wrapper: Wrapper },
     );
+    // Rounds 92 and 93: the foot's one button, heard as "Edit by voice", reading "Edit": a round pill in the app's grey,
+    // 14 in before the mic and 18 after its words; no manual Edit (Expand, beside Close, is that).
     expect(screen.getByRole("button", { name: "Edit by voice" })).toBeOnTheScreen();
-    expect(screen.getByRole("button", { name: "Edit" })).toBeOnTheScreen();
-    // The foot's first button, then Edit (round 81): the app's grey button, its words and mic in the page's ink.
-    const foot = screen
-      .getAllByRole("button")
-      .map((b) => b.props.accessibilityLabel as string)
-      .filter((name) => name === "Edit by voice" || name === "Edit");
-    expect(foot).toEqual(["Edit by voice", "Edit"]);
+    expect(screen.queryByTestId("row-preview-edit")).toBeNull();
     const voice = screen.getByTestId("row-preview-voice");
-    expect(voice).toHaveStyle({ backgroundColor: THEME.light.ink.surface, minHeight: 44, borderRadius: 14 });
-    expect(within(voice).getByText("Edit by voice")).toHaveStyle({ color: THEME.light.ink.ink, fontSize: 16 });
+    expect(voice).toHaveStyle({
+      backgroundColor: THEME.light.ink.surface,
+      minHeight: 44,
+      borderRadius: 22,
+      paddingLeft: 14,
+      paddingRight: 18,
+    });
+    expect(within(voice).getByText("Edit")).toHaveStyle({ color: THEME.light.ink.ink, fontSize: 16 });
+    // Expand, 12 left of Close in the same grey square (round 93).
+    expect(screen.getByRole("button", { name: "Open in Expenses" })).toHaveProp("testID", "row-preview-expand");
+    expect(screen.getByTestId("row-preview-expand")).toHaveStyle({ width: 32, height: 32, borderRadius: 10 });
   });
 
   it("is hidden for a read-only session", () => {
@@ -301,15 +306,15 @@ describe("the preview in each scheme (Settings › Appearance)", () => {
           more
           onMore={() => {}}
           onClose={() => {}}
-          onEdit={() => {}}
+          expand={{ label: "Edit", onPress: () => {} }}
         />
       </ThemeInkProvider>,
       { wrapper: Wrapper },
     );
-    // Close and Edit on the soft grey, Edit's words in the ink (board v110 dark: #1f1f22, #f4f4f5).
+    // Expand and Close on the soft grey (board v110 dark: #1f1f22); View info quiet, in ink-3 (round 92).
     expect(screen.getByTestId("row-preview-close")).toHaveStyle({ backgroundColor: t.ink.surface });
-    expect(screen.getByTestId("row-preview-edit")).toHaveStyle({ backgroundColor: t.ink.surface });
-    expect(within(screen.getByTestId("row-preview-edit")).getByText("Edit")).toHaveStyle({ color: t.ink.ink });
+    expect(screen.getByTestId("row-preview-expand")).toHaveStyle({ backgroundColor: t.ink.surface });
+    expect(screen.getByText("Hide info")).toHaveStyle({ color: t.ink.ink3, fontSize: 13, lineHeight: 18 });
     expect(screen.getByTestId("row-preview-title")).toHaveStyle({ color: t.ink.ink });
     expect(screen.getByTestId("row-preview-tick-ring")).toHaveStyle({ borderColor: t.tickRing });
     expect(screen.getByTestId("preview-Notes")).toHaveStyle({ color: t.ink.ink2 });
@@ -372,7 +377,6 @@ describe("one owner of the voice at a time, over the preview's Modal", () => {
           more={false}
           onMore={() => {}}
           onClose={onClose}
-          onEdit={() => {}}
           voice="rec-1"
         />
       </DrawerShell>

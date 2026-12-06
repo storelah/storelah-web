@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import type { ReactNode } from "react";
-import { Alert } from "react-native";
+import { Alert, StyleSheet } from "react-native";
 import * as WebBrowser from "expo-web-browser";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -113,6 +113,19 @@ describe("Settings", () => {
     expect(screen.getByText("Ada")).toBeOnTheScreen();
     expect(screen.getByText("ada@example.com")).toBeOnTheScreen();
     expect(screen.getByText("A")).toBeOnTheScreen();
+  });
+
+  it("scrolls under the status bar, not behind it, so its title never runs over the clock (round 93)", () => {
+    show(me());
+    // As Notifications: the page starts at the status bar's foot and the bar's strip is the page's own ground.
+    const page = screen.getByTestId("settings-screen");
+    expect(page.props.contentInsetAdjustmentBehavior).toBe("never");
+    expect(StyleSheet.flatten(page.props.style)).toMatchObject({ marginTop: METRICS.insets.top });
+    // The home indicator's room, which the automatic inset gave before, is the content's own.
+    expect(StyleSheet.flatten(page.props.contentContainerStyle).paddingBottom).toBeGreaterThanOrEqual(
+      METRICS.insets.bottom,
+    );
+    expect(page.props.scrollIndicatorInsets).toMatchObject({ bottom: METRICS.insets.bottom });
   });
 
   it("has Templates but no Chats", () => {
@@ -331,8 +344,32 @@ describe("Settings gate", () => {
     expect(screen.queryByText("status:light")).toBeNull();
   });
 
-  it("goes back when there is somewhere to go", () => {
+  it("draws no native header on its first screen: its title is in the page (round 93)", () => {
     withState("ready");
+    expect(mockScreen).toHaveBeenCalledWith("index", expect.objectContaining({ headerShown: false }));
+  });
+});
+
+// Board v120 round 93: Settings' head in the page, as Templates' (`.topbar.tpl-hd`): the round Back and the title in an
+// app page's 700 28/34, scrolling with the page; no native large title collapsing to a centred one.
+describe("Settings' head", () => {
+  it("is the round back button and Settings in 700 28/34", () => {
+    show(me());
+    expect(screen.getByRole("header", { name: "Settings" })).toHaveStyle({
+      fontFamily: "Geist-Bold",
+      fontSize: 28,
+      lineHeight: 34,
+      letterSpacing: -0.56,
+    });
+    expect(StyleSheet.flatten(screen.getByTestId("settings-head-back").props.style)).toMatchObject({
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+    });
+  });
+
+  it("goes back when there is somewhere to go", () => {
+    show(me());
     fireEvent.press(screen.getByRole("button", { name: "Back" }));
     expect(mockBack).toHaveBeenCalled();
     expect(mockReplace).not.toHaveBeenCalled();
@@ -340,7 +377,7 @@ describe("Settings gate", () => {
 
   it("goes to Apps when opened cold, so it is never a dead end", () => {
     mockCanGoBack.mockReturnValue(false);
-    withState("ready");
+    show(me());
     fireEvent.press(screen.getByRole("button", { name: "Back" }));
     expect(mockReplace).toHaveBeenCalledWith("/apps");
     expect(mockBack).not.toHaveBeenCalled();

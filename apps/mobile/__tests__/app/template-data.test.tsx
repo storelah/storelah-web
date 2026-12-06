@@ -15,6 +15,7 @@ import { DATA_SEARCH, hasTemplateData, TemplateData } from "@/features/app/Templ
 import { FlowToast, useFlowToast } from "@/features/numbers/FlowToast";
 import { UndoRing, useUndo } from "@/features/shell/UndoRing";
 import type { AppBundle } from "@/lib/api/queries/apps";
+import { TemplateGrid, type GridSwipe } from "@/renderer/blocks/TemplateGrid";
 import { TickGlyph } from "@/renderer/tree/icons";
 import { useRowTinted } from "@/store/tinted";
 import { setAppearance } from "@/ui/appearance";
@@ -34,7 +35,12 @@ jest.mock("@/lib/api/client", () => {
   };
 });
 const mockPush = jest.fn();
-jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush, back: jest.fn() }) }));
+// On the app's own page: a preview's Expand edits in place (round 93, features/record/expand.ts).
+const mockPath = { current: "/apps/expenses" };
+jest.mock("expo-router", () => ({
+  useRouter: () => ({ push: mockPush, back: jest.fn() }),
+  usePathname: () => mockPath.current,
+}));
 /** Data's "+" and pencil, and a locked row's "Change in Settings": the app's Settings, from a table. */
 const mockSettings = jest.fn();
 
@@ -180,14 +186,22 @@ describe("Data", () => {
     expect(hasTemplateData({ engine: {} })).toBe(false);
   });
 
-  it("its pull's spinner is the page's ink: the page under the band is white (round 53)", async () => {
+  it("its pull's spinner is the system's own, untinted, so iOS keeps its refresh haptic (round 93)", async () => {
     draw(
       <LookProvider look={lookOf("personal-finance")}>
         <Page />
       </LookProvider>,
     );
     expect(await screen.findByText("Roti", HIDDEN)).toBeTruthy();
-    expect(screen.UNSAFE_getByType(RefreshControl).props.tintColor).toBe(COLORS.ink3);
+    expect(screen.UNSAFE_getByType(RefreshControl).props.tintColor).toBeUndefined();
+  });
+
+  it("a spend swipes left to Delete, never Done (round 93: one meaning per gesture)", async () => {
+    draw(<Page />);
+    expect(await screen.findByText("Roti", HIDDEN)).toBeTruthy();
+    const swipe = screen.UNSAFE_getByType(TemplateGrid).props.swipe as GridSwipe;
+    expect(swipe.word).toBe("Delete");
+    expect(swipe.can({ id: "s1", seq: 1, cells: [], said: "", app: false })).toBe(true);
   });
 
   it("lists all four tables, a lock on the ones only the engine writes", async () => {
@@ -382,7 +396,7 @@ describe("Drawers", () => {
     fireEvent.press(await screen.findByTestId("table-income-row-2"));
     // Its preview first (`poc.html` v70 entry-view), its amount with its sign; Edit turns the card into itself, editable.
     expect(await screen.findByTestId("row-preview-amount")).toHaveTextContent("−RM 200.00");
-    fireEvent.press(screen.getByTestId("row-preview-edit"));
+    fireEvent.press(screen.getByTestId("row-preview-expand"));
     expect(await screen.findByLabelText(/^Edit additional income/)).toBeTruthy();
     // Board v103 ipEntry: "−RM" then the digits, typed where they stand.
     expect(screen.getByText("−RM")).toBeTruthy();
@@ -475,10 +489,26 @@ describe("Drawers", () => {
     expect(mockSettings).toHaveBeenCalledWith("plan");
   });
 
+  it("a preview's Expand away from the app opens Data on its table, with its form open (round 93)", async () => {
+    // Opened as if elsewhere (Notifications): Expand says where it goes, closes the card and opens the app there.
+    mockPath.current = "/notifications";
+    try {
+      draw(<Page />);
+      fireEvent.press(await screen.findByTestId("table-expenses-row-1"));
+      const expand = await screen.findByRole("button", { name: "Open in Expenses" });
+      await act(async () => fireEvent.press(expand));
+      expect(mockPush).toHaveBeenCalledWith("/apps/expenses?view=data&table=expenses&from=notifications");
+      // Data, on that table, takes the row and opens its form at once.
+      expect(await screen.findByLabelText(/^Edit spend/)).toBeTruthy();
+    } finally {
+      mockPath.current = "/apps/expenses";
+    }
+  });
+
   it("deleting a typed row offers the undo ring", async () => {
     draw(<Page />);
     fireEvent.press(await screen.findByTestId("table-expenses-row-1"));
-    fireEvent.press(await screen.findByTestId("row-preview-edit"));
+    fireEvent.press(await screen.findByTestId("row-preview-expand"));
     expect(await screen.findByLabelText(/^Edit spend/)).toBeTruthy();
     await act(async () => fireEvent.press(screen.getByTestId("row-delete")));
     expect(post("/records/delete")).toEqual({ ids: ["s1"] });
@@ -547,14 +577,48 @@ describe("To-do's Data", () => {
     expect(screen.getByText("15 November, 9 pm", HIDDEN)).toBeTruthy();
     // Open ones first; only the done one has its tick, and nothing says "Yes".
     expect(screen.getByLabelText("Plan the week, Priority Low, Due date 15 November, 9 pm")).toBeTruthy();
-    expect(screen.getByLabelText("Fix the login bug, Priority Normal, Due date 16 November")).toBeTruthy();
+    // Round 93: Normal priority has no label, in its cell or in what VoiceOver hears.
+    expect(screen.getByLabelText("Fix the login bug, Due date 16 November")).toBeTruthy();
     expect(screen.getByLabelText("Investor call, Priority High, Due date 12 November, 11 am, Done Yes")).toBeTruthy();
     expect(screen.getByText("Priority", HIDDEN)).toBeTruthy();
     expect(screen.queryByText("Yes", HIDDEN)).toBeNull();
     expect(screen.UNSAFE_getAllByType(TickGlyph)).toHaveLength(1);
   });
 
-  test("an empty list says No Work to-dos yet, with nothing to add from it", async () => {
+  test("a to-do swipes left to Done with the undo ring, a done one not at all; a spend swipes to Delete (round 93)", async () => {
+    mockApiFetch.mockImplementation(async (path: string) =>
+      path.includes("collections/col-work/rows")
+        ? { rows: WORK, nextCursor: null }
+        : path.includes("/api/records/")
+          ? { ok: true }
+          : { rows: [], nextCursor: null },
+    );
+    render(
+      <SafeAreaProvider
+        initialMetrics={{
+          frame: { x: 0, y: 0, width: 402, height: 874 },
+          insets: { top: 62, bottom: 34, left: 0, right: 0 },
+        }}
+      >
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <TodoPage />
+        </QueryClientProvider>
+      </SafeAreaProvider>,
+    );
+    expect(await screen.findByText("Plan the week")).toBeTruthy();
+    const swipe = screen.UNSAFE_getByType(TemplateGrid).props.swipe as GridSwipe;
+    expect(swipe.word).toBe("Done");
+    const model = (id: string) => ({ id, seq: 0, cells: [], said: "", app: false });
+    expect(swipe.can(model("w2"))).toBe(true);
+    expect(swipe.can(model("w1"))).toBe(false);
+    expect(swipe.can({ ...model("w9"), app: true })).toBe(false);
+    await act(async () => swipe.onPress(model("w2")));
+    const patch = mockApiFetch.mock.calls.find(([path]) => String(path).endsWith("/api/records/w2"));
+    expect(JSON.parse(patch?.[1].body)).toMatchObject({ data: { done: true }, intent: "tick" });
+    expect(useUndo.getState().offer?.what).toBe("Done");
+  });
+
+  test("an empty list says Nothing in Work yet, with nothing to add from it", async () => {
     mockApiFetch.mockImplementation(async () => ({ rows: [], nextCursor: null }));
     render(
       <SafeAreaProvider
@@ -568,18 +632,16 @@ describe("To-do's Data", () => {
         </QueryClientProvider>
       </SafeAreaProvider>,
     );
-    expect(await screen.findByText("No Work to-dos yet")).toBeTruthy();
+    expect(await screen.findByText("Nothing in Work yet")).toBeTruthy();
     expect(screen.queryByTestId("table-work-empty-action")).toBeNull();
   });
 });
 
-// Board v103: an empty table's words come from the role it plays in its app, never from the app's name.
+// Board v120 (round 93): an empty table says one pattern by its own name, a list of to-dos too, never the app's name.
 describe("Data's empty words", () => {
-  it("names a list's to-dos, and any other table by its name", () => {
-    const config = { layout: { lists: ["work"] }, engine: { tables: { spending: "out", moneyIn: "in" } } };
-    expect(dataEmpty(config, { key: "work", label: "Work" })).toBe("No Work to-dos yet");
-    expect(dataEmpty(config, { key: "out", label: "Spending" })).toBe("Nothing in Spending yet");
-    expect(dataEmpty({}, { key: "plan", label: "Plan" })).toBe("Nothing in Plan yet");
+  it("names the table, a list of to-dos as any other", () => {
+    expect(dataEmpty({ label: "Work" })).toBe("Nothing in Work yet");
+    expect(dataEmpty({ label: "Spending" })).toBe("Nothing in Spending yet");
   });
 
   it("says what a search found nothing for", () => {

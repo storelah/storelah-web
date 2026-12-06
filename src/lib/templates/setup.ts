@@ -7,7 +7,7 @@
  * audited, so the cursor ends on the next payday.
  *
  * Nothing is left behind when any step fails. A replayed `clientKey` returns the app it made, by the partial unique on
- * `apps (tenant_id, client_key)`, also when two arrive at once. The adoption count and the schema cache follow the commit.
+ * `apps (tenant_id, client_key)`, also when two arrive at once. The schema cache is dropped after it.
  *
  * One app per template: a tenant that already has one (madeFrom, ./templates.ts) is refused with its slug, so a deep
  * link or a second Start can't make "Expenses 2". The check runs under a lock per tenant and template, so two at once
@@ -28,7 +28,7 @@ import { ENGINE_TABLES, engineOf, readFacts, writeEffects, type EngineTable, typ
 import { limitErrorMessage } from "@/lib/record-limits";
 import { writeRecords } from "@/lib/record-write";
 import { blueprintOf, checkTemplateSpec } from "./spec";
-import { alreadyHave, countAdoption, freeAppName, getTemplate, lockTemplateUse, madeFrom, TEMPLATE_GONE, templateLink } from "./templates";
+import { alreadyHave, freeAppName, getTemplate, lockTemplateUse, madeFrom, TEMPLATE_GONE, templateLink } from "./templates";
 
 /** The phone's key for one setup: it sends the same key again when it retries. */
 export const CLIENT_KEY = /^[A-Za-z0-9_-]{8,64}$/;
@@ -139,7 +139,6 @@ export async function setupTemplate(
       },
       { actor: "app" },
     );
-    await countAdoption(tenantId, slug);
     return { ok: true, slug: made.slug, name, replayed: false };
   } catch (e) {
     // The same setup sent twice at once meets the first on the client key's index, or on the slug's they both picked:

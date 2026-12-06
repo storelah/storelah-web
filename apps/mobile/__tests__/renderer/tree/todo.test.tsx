@@ -25,7 +25,6 @@ import { dayByName } from "@/renderer/tree/listCards";
 import { setAppearance } from "@/ui/appearance";
 import {
   COLORS,
-  DATE_MARK,
   EXPENSES_LOOK,
   FONTS,
   SHELF,
@@ -380,12 +379,14 @@ describe("the week", () => {
       "Plan the week",
       "Buy groceries",
     ]);
-    // No list names over or under them; each time in plain words; a High priority says so before its time (round 51).
+    // No list names over or under them; each time in plain words; a High priority says "High priority" before its time (rounds 51, 93).
     expect(list.queryAllByText(/^(Work|Personal|Task)$/)).toHaveLength(0);
     expect(list.getAllByText("8 pm")).toHaveLength(2);
     expect(list.getByText("9 pm")).toBeTruthy();
-    expect(screen.getByLabelText("Review the pricing deck, High, 8 pm").props.accessibilityHint).toBe("Opens it");
-    expect(list.getAllByText("High")).toHaveLength(1);
+    expect(screen.getByLabelText("Review the pricing deck, High priority, 8 pm").props.accessibilityHint).toBe(
+      "Opens it",
+    );
+    expect(list.getAllByText("High priority")).toHaveLength(1);
     expect(screen.getByLabelText("Plan the week, 9 pm")).toBeTruthy();
   });
 
@@ -609,7 +610,7 @@ describe("the week strip", () => {
   test("seven days in a row, today picked, its to-dos under it at once with no head; a tap moves the pick", () => {
     draw(WEEK_R9);
     expect(screen.getByText("Sun")).toHaveStyle({ color: COLORS.ink });
-    expect(screen.getByTestId("tile-mark-2026-11-15")).toHaveStyle({ backgroundColor: DATE_MARK.light.asideBg });
+    expect(screen.getByTestId("tile-mark-2026-11-15")).toHaveStyle({ backgroundColor: THEME.light.ink.surface2 });
     expect(screen.getByTestId("tile-date-2026-11-15")).toHaveStyle({ color: COLORS.ink });
     expect(screen.getByTestId("tile-today-2026-11-15")).toBeTruthy();
     expect(screen.queryByTestId("tile-today-badge")).toBeNull();
@@ -622,25 +623,25 @@ describe("the week strip", () => {
       "Plan the week",
       "Buy groceries",
     ]);
-    // Round 51: a High priority's row says "High" before its time, on the soft grey in To-do's ink; Normal says nothing.
+    // Round 51: a High priority's row says "High priority" (round 93) before its time, on the soft grey in To-do's ink; Normal says nothing.
     const deck = idOf("Review the pricing deck");
     expect(screen.getByTestId(`todo-${deck}-badge`)).toHaveStyle({ backgroundColor: COLORS.surface, height: 20 });
     // In the look's ink: the fixture draws in the default look, as To-do's page draws in its own (#c2410c).
-    expect(within(screen.getByTestId(`todo-${deck}-badge`)).getByText("High")).toHaveStyle({
+    expect(within(screen.getByTestId(`todo-${deck}-badge`)).getByText("High priority")).toHaveStyle({
       color: EXPENSES_LOOK.accentInk,
       fontSize: 12,
     });
     expect(screen.queryByTestId(`todo-${idOf("Plan the week")}-badge`)).toBeNull();
     expect(screen.queryByTestId(`todo-${idOf("Call Mum")}-badge`)).toBeNull();
     fireEvent.press(screen.getByTestId("tile-2026-11-13"));
-    expect(screen.getByTestId("tile-mark-2026-11-13")).toHaveStyle({ backgroundColor: DATE_MARK.light.asideBg });
+    expect(screen.getByTestId("tile-mark-2026-11-13")).toHaveStyle({ backgroundColor: THEME.light.ink.surface2 });
     expect(StyleSheet.flatten(screen.getByTestId("tile-mark-2026-11-15").props.style).backgroundColor).toBeUndefined();
     expect(screen.getByTestId("tile-today-2026-11-15")).toBeTruthy();
     expect(screen.getByTestId("tile-2026-11-13").props.accessibilityState).toEqual({ selected: true });
     expect(screen.getByTestId("day-list")).toBeTruthy();
   });
 
-  test("a day gone with nothing on it says so by name (board v103 tdFree, rounds 75b and 77)", () => {
+  test("a day gone with nothing on it says No to-dos, never its day (board v120 tdFree, round 93)", () => {
     const data = blocks(WEEK_R9.config) as {
       reads: Record<string, { kind?: string; days?: { date: string; rows: unknown[] }[] }>;
     };
@@ -654,9 +655,9 @@ describe("the week strip", () => {
     expect(free).toBeDefined();
     draw(WEEK_R9, data as unknown as Record<string, unknown>);
     fireEvent.press(screen.getByTestId(`tile-${free}`));
-    // A day gone by, by name under the strip ("Nothing was due on Tue 10 Nov"; its sheet says "Nothing was due"), with
-    // no Add.
-    expect(screen.getByTestId("todo-day-free")).toHaveTextContent(`Nothing was due on ${dayByName(free!)}`);
+    // A day gone by under the strip: "No to-dos", never its day, which the strip shows (round 93), with no Add.
+    expect(screen.getByTestId("todo-day-free")).toHaveTextContent("No to-dos");
+    expect(screen.getByTestId("todo-day-free")).not.toHaveTextContent(dayByName(free!));
     expect(screen.queryByTestId("todo-day-add")).toBeNull();
     expect(screen.queryByText("Nothing planned")).toBeNull();
   });
@@ -670,10 +671,10 @@ describe("in light and dark (Settings › Appearance)", () => {
   test.each(["light", "dark"] as const)("the strip's marks in %s: today alone, picked alone, both", (scheme) => {
     act(() => setAppearance(scheme));
     const t = THEME[scheme];
-    const grey = DATE_MARK[scheme].asideBg;
+    const grey = t.ink.surface2;
     const disc = (date: string) => StyleSheet.flatten(screen.getByTestId(`tile-mark-${date}`).props.style);
     const number = (date: string) => StyleSheet.flatten(screen.getByTestId(`tile-date-${date}`).props.style);
-    const blue = [DATE_MARK[scheme].focusBg, DATE_MARK[scheme].focusInk, COLORS.brand];
+    const blue = [COLORS.brand, t.brandInk];
     draw(WEEK_R9);
     // Today picked (nothing else picked yet): the grey disc and the underline, SemiBold in ink.
     expect(disc("2026-11-15").backgroundColor).toBe(grey);
@@ -721,12 +722,12 @@ describe("in light and dark (Settings › Appearance)", () => {
     draw(WEEK_R9);
     expect(screen.getByText("Sun")).toHaveStyle({ color: t.ink.ink });
     expect(screen.getByText("Mon")).toHaveStyle({ color: t.secondaryText });
-    expect(screen.getByTestId("tile-mark-2026-11-15")).toHaveStyle({ backgroundColor: DATE_MARK[scheme].asideBg });
+    expect(screen.getByTestId("tile-mark-2026-11-15")).toHaveStyle({ backgroundColor: THEME[scheme].ink.surface2 });
     const deck = idOf("Review the pricing deck");
     // `.pri-b` on `--surface` in the look's words (#caf0f8 for Expenses' in dark), the title in ink, the ring in
     // `--shf-tick`.
     expect(screen.getByTestId(`todo-${deck}-badge`)).toHaveStyle({ backgroundColor: t.ink.surface });
-    expect(within(screen.getByTestId(`todo-${deck}-badge`)).getByText("High")).toHaveStyle({
+    expect(within(screen.getByTestId(`todo-${deck}-badge`)).getByText("High priority")).toHaveStyle({
       color: lookInk(EXPENSES_LOOK, scheme).accentInk,
     });
     expect(screen.getByText("Review the pricing deck")).toHaveStyle({ color: t.ink.ink });

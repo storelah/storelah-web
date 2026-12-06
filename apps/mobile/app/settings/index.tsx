@@ -2,8 +2,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRouter, type Href } from "expo-router";
 import { useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ProfileCard } from "@/features/profile/ProfileCard";
+import { PageHead } from "@/features/shell/headers";
 import { UsageQuotas } from "@/features/profile/UsageQuotas";
 import { useMe } from "@/lib/api/queries/me";
 import { LINKS } from "@/lib/links";
@@ -68,6 +70,7 @@ function AppearanceRow() {
  */
 export default function SettingsScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const { data: me } = useMe();
   const [signingOut, setSigningOut] = useState(false);
@@ -84,7 +87,16 @@ export default function SettingsScreen() {
 
   return (
     <PortalScope>
-      <Screen contentContainerStyle={styles.content} testID="settings-screen">
+      {/* The page starts at the status bar's foot, as Notifications' does (round 93): it scrolls under the bar's solid
+          strip (the stack's page colour, `poc.html` .sb-solid), never behind the clock. */}
+      <Screen
+        contentInsetAdjustmentBehavior="never"
+        style={{ marginTop: insets.top }}
+        contentContainerStyle={[styles.content, { paddingBottom: SPACE.md + insets.bottom }]}
+        scrollIndicatorInsets={{ bottom: insets.bottom }}
+        testID="settings-screen"
+      >
+        <PageHead title="Settings" testID="settings-head" />
         {me ? <ProfileCard user={me.user} /> : <Skeleton height={96} radius={RADII.lg} />}
         <UsageQuotas usage={me?.usage ?? []} />
         <ListSection>
@@ -136,5 +148,6 @@ export default function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  content: { gap: SPACE.lg },
+  // Its head 8 + 4 under the status bar, as Templates' (round 93).
+  content: { gap: SPACE.lg, paddingTop: SPACE.sm },
 });

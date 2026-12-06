@@ -7,7 +7,7 @@ import { randomUUID } from "expo-crypto";
 import { useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
-import { currentPm, pmOf } from "@storelah/shared/money/calendar";
+import { currentPm, pmOf, shownStart } from "@storelah/shared/money/calendar";
 import { applyCommand, previewChange, type ChangeDraft, type CommandFacts } from "@storelah/shared/money/commands";
 import {
   commitmentDraft,
@@ -337,10 +337,12 @@ function AddAnother({ slug, facts, onClose }: Body & { onClose: () => void }) {
         />
       </Field>
       <DayField label="On" day={day} onChange={setDay} testID="add-source-day" />
+      {/* Round 93, the board's From: none before the first pay month's start, as addSource refuses. */}
       <DateField
         label="From"
         value={from}
         around={facts.today}
+        min={shownStart(facts.state, 0)}
         onChange={(d) => setFrom(d ?? facts.today)}
         bad={problem?.field === "from"}
         testID="add-source-from"
@@ -525,13 +527,16 @@ function Commitments({ slug, config, facts, step }: Body & { step: ListStep }) {
   const router = useRouter();
   const chrome = useChrome(step.id);
   const finish = useFinish(slug, config);
-  const { base, commits, set } = useNumbersDraft();
+  const { base, commits, set, focus } = useNumbersDraft();
   const { send, error, sending } = useSend(slug);
   const scope = useChangeScope(config);
   const words = step.change;
+  // Opened from a commitment's preview: its own sheet, over the list (round 93).
+  const [opened] = useState(() => (focus ? commits.findIndex((c) => nameKey(c.what) === nameKey(focus)) : -1));
   return (
     <ListScreen
       chrome={chrome}
+      opened={opened}
       title={setupText(words?.title ?? step.title, scope)}
       sub={words?.sub ?? step.sub}
       rows={toRows(commits)}

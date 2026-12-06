@@ -72,13 +72,9 @@ export const COMING_UP_DAYS = 14;
 /** What each tab says with nothing on it (board v103 `esBox`, rounds 75b and 77), with nothing to add (round 88). */
 export const TIMELINE_EMPTY = {
   today: "No reminders today",
-  up: "Nothing coming up",
+  // Round 93 (board v120): the page's noun, as Today's.
+  up: "No reminders coming up",
 } as const;
-
-/** A picked day with nothing on it: "Nothing on Tue 2 Dec" (board `esDay`: its weekday, day and short month, always). */
-export function nothingOn(day: Ymd): string {
-  return `Nothing on ${WEEKDAYS[weekdayOf(day)]} ${Number(day.slice(8, 10))} ${MONTHS[Number(day.slice(5, 7)) - 1]}`;
-}
 
 /** The app filter's first choice (board v103 `.n-apps`, rounds 76 and 77): every app's reminders. */
 export const TIMELINE_ALL = "all";

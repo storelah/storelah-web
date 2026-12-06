@@ -10,8 +10,13 @@ import { MAX_FIELD_TEXT } from "./fields";
 /** 2000 -> "2,000", without Intl (Hermes builds differ). */
 const grouped = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
-/** How to fix a value of each type, said once per field. */
-export function hintFor(field: Pick<FieldLike, "type">): string {
+/** Whether a field is a clock field (`options.clock`), from options a form may hold as anything (null on the wire). */
+const isClock = (options: unknown) =>
+  typeof options === "object" && options !== null && "clock" in options && options.clock === true;
+
+/** How to fix a value of each type, said once per field; a clock field's time as its pattern takes it (round 93). */
+export function hintFor(field: Pick<FieldLike, "type"> & { options?: unknown }): string {
+  if (field.type === "text" && isClock(field.options)) return "Enter a time as HH:MM, from 00:00 to 23:59.";
   switch (field.type) {
     case "number":
       return "Enter a number.";
@@ -43,7 +48,7 @@ const isValidatorText = (e: string) => /^(?:row \d+: )?\//.test(e);
  * becomes the entry's message.
  */
 export function fieldErrors(
-  fields: readonly Pick<FieldLike, "key" | "type">[],
+  fields: readonly (Pick<FieldLike, "key" | "type"> & { options?: unknown })[],
   errors: readonly string[],
 ): { fields: Record<string, string>; message: string | null } {
   const out: Record<string, string> = {};
@@ -66,7 +71,7 @@ export const ENTRY_INVALID = "Check what you typed and try again.";
  * column become ENTRY_INVALID.
  */
 export function entryErrorText(
-  fields: readonly Pick<FieldLike, "key" | "label" | "type">[],
+  fields: readonly (Pick<FieldLike, "key" | "label" | "type"> & { options?: unknown })[],
   errors: readonly string[],
 ): string {
   const out: string[] = [];

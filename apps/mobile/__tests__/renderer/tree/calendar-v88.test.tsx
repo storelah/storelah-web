@@ -183,16 +183,23 @@ describe("Expenses' calendar", () => {
     ]);
   });
 
-  test("no date looks picked (round 77): today is its number in 600 over a 2 pt underline in its own colour", () => {
+  test("today is its number in 600 over a 2 pt underline; the day tapped sits on the 30 pt grey disc (round 93)", () => {
     draw(OFF_CARD);
     expect(within(day("2026-11-15")).getByText("15")).toHaveStyle({ fontFamily: "Geist-SemiBold", color: COLORS.ink });
     expect(screen.getByTestId("cal-day-2026-11-15-today")).toHaveStyle({ height: 2, backgroundColor: COLORS.ink });
     expect(within(day("2026-11-02")).getByText("2")).toHaveStyle({ fontFamily: "Geist-Medium" });
-    // A tap opens the day's sheet and marks nothing.
+    // Nothing tapped: no disc. A tap opens the day's sheet and puts that day on the soft grey disc, its number in ink.
+    expect(screen.queryByTestId(/-picked$/)).toBeNull();
     fireEvent.press(day("2026-11-05"));
-    expect(screen.queryByTestId(/-focus$/)).toBeNull();
-    expect(screen.queryByTestId(/-aside$/)).toBeNull();
-    expect(day("2026-11-05").props.accessibilityState?.selected).toBeFalsy();
+    expect(screen.getByTestId("cal-day-2026-11-05-picked")).toHaveStyle({
+      width: 30,
+      height: 30,
+      borderRadius: 15,
+      backgroundColor: COLORS.surface,
+    });
+    expect(within(day("2026-11-05")).getByText("5")).toHaveStyle({ color: COLORS.ink });
+    expect(day("2026-11-05")).toBeSelected();
+    expect(screen.getAllByTestId(/-picked$/)).toHaveLength(1);
   });
 
   test("on a filled cell, today's underline takes the step's own ink, as its number does", () => {
@@ -302,7 +309,7 @@ describe("Expenses' calendar", () => {
     expect(screen.getByTestId("day-money-in")).not.toHaveTextContent(/RM|3,300/);
   });
 
-  test("an empty day is the empty state (round 75b): nothing spent, today's yet, nothing to add (round 88); a day to come has only what's on it", () => {
+  test("an empty day is the empty state (round 75b): No spending, today's Nothing spent yet, nothing to add (round 88); a day to come has only what's on it", () => {
     // Spending as the app holds it, with its date, which the add drawer sets.
     const spending = {
       ...previewCollection(EXPENSES_V2.collections.find((c) => c.key === "expenses")!),
@@ -312,7 +319,8 @@ describe("Expenses' calendar", () => {
       { config: CALENDAR.config as Record<string, unknown>, data: DATA, table: spending as unknown as Collection },
     ]);
     fireEvent.press(day("2026-11-02"));
-    expect(screen.getByTestId("day-nothing-title")).toHaveTextContent("Nothing spent");
+    // Round 93 (board v120 calDayBody): a day gone with nothing at all says "No spending".
+    expect(screen.getByTestId("day-nothing-title")).toHaveTextContent("No spending");
     expect(screen.queryByTestId("day-nothing-action")).toBeNull();
     fireEvent.press(day("2026-11-15"));
     expect(within(screen.getByTestId("exp-day-sheet")).getByText("Today")).toBeTruthy();
@@ -505,8 +513,8 @@ describe("To-do's month", () => {
     expect(screen.getByTestId("todo-day-list")).toBeTruthy();
     fireEvent.press(screen.getByTestId("todo-day-sheet-close"));
     expect(screen.queryByTestId("todo-day-sheet")).toBeNull();
-    // Round 77: no date looks picked; today is its number SemiBold over its underline.
-    expect(screen.queryByTestId("date-2026-11-16-focus")).toBeNull();
+    // Round 93: the day opened stays on the grey disc; today is its number SemiBold over its underline.
+    expect(screen.getByTestId("date-2026-11-16-picked")).toHaveStyle({ backgroundColor: COLORS.surface });
     expect(within(date("2026-11-15")).getByText("15")).toHaveStyle({ fontFamily: "Geist-SemiBold" });
     expect(screen.getByTestId("date-2026-11-15-today")).toBeTruthy();
   });
@@ -575,21 +583,21 @@ describe("To-do's month", () => {
     });
   });
 
-  test("a free day says so, a day ahead and a past day alike, with nothing to add (round 88)", () => {
+  test("a free day says No to-dos, a day ahead and a past day alike (round 93), with nothing to add (round 88)", () => {
     const { client } = drawTodo(MONTH_CARD);
     act(() => client.setQueryData(qk.app(SLUG), { collections: [{ ...WORK, recordCount: 4 }, wire("personal")] }));
     fireEvent.press(date("2026-11-25"));
-    expect(within(screen.getByTestId("todo-day-sheet")).getByText("You're free")).toBeTruthy();
+    expect(within(screen.getByTestId("todo-day-sheet")).getByText("No to-dos")).toBeTruthy();
     expect(screen.queryByTestId("todo-day-free-action")).toBeNull();
     fireEvent.press(screen.getByTestId("todo-day-sheet-close"));
     fireEvent.press(date("2026-11-02"));
-    expect(within(screen.getByTestId("todo-day-sheet")).getByText("Nothing was due")).toBeTruthy();
+    expect(within(screen.getByTestId("todo-day-sheet")).getByText("No to-dos")).toBeTruthy();
     expect(screen.queryByTestId("todo-day-free-action")).toBeNull();
   });
 });
 
 describe("To-do with no to-dos at all", () => {
-  test("every day says No to-dos yet (round 75b), with nothing to add (round 88)", () => {
+  test("every day says Nothing to do yet (rounds 75b and 93), with nothing to add (round 88)", () => {
     const { client } = drawTodo(MONTH_CARD);
     act(() =>
       client.setQueryData(qk.app(SLUG), {
@@ -600,11 +608,11 @@ describe("To-do with no to-dos at all", () => {
       }),
     );
     fireEvent.press(date("2026-11-25"));
-    expect(screen.getByTestId("todo-day-free-title")).toHaveTextContent("No to-dos yet");
+    expect(screen.getByTestId("todo-day-free-title")).toHaveTextContent("Nothing to do yet");
     expect(screen.queryByTestId("todo-day-free-action")).toBeNull();
     fireEvent.press(screen.getByTestId("todo-day-sheet-close"));
     fireEvent.press(date("2026-11-02"));
-    expect(screen.getByTestId("todo-day-free-title")).toHaveTextContent("No to-dos yet");
+    expect(screen.getByTestId("todo-day-free-title")).toHaveTextContent("Nothing to do yet");
     expect(screen.queryByTestId("todo-day-free-action")).toBeNull();
   });
 });

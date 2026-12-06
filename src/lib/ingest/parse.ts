@@ -497,6 +497,16 @@ function numWord(w: string): NumWord | null {
 /** A spoken number word the parser reads ("five", "fifty", "hundred", "lima"). */
 export const isNumberWord = (w: string): boolean => numWord(w) !== null;
 
+/**
+ * The number a word says on its own, in English or Malay: a digit word, a teen or a tens word ("thirty" = 30); null for
+ * any other word (a scale word, "hundred", says nothing alone). For comparing two wordings of one value (change.ts):
+ * read-only, never a value saved.
+ */
+export function wordNumber(w: string): number | null {
+  const n = numWord(w);
+  return n && (n.kind === "unit" || n.kind === "teen" || n.kind === "tens") ? n.n : null;
+}
+
 /** Words that say one digit: "zero" to "nine", "oh", "kosong" to "sembilan". */
 const DIGIT_WORDS: Record<string, number> = { ...EN_UNITS, ...MS_UNITS, oh: 0 };
 /** One digit, said or written ("0" to "9"). Own keys only: "constructor" is no digit. */

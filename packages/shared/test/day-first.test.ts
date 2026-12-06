@@ -5,26 +5,25 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { agoWords, colonClock, dayFirst, dueWords, leadDayTime, OVERDUE, restyleWhen } from "../src/day-first";
+import { agoWords, colonClock, dueOn, dueWords, leadDayTime, OVERDUE, restyleWhen } from "../src/day-first";
 
 const TODAY = "2026-11-15";
 /** A moment on `day` at `hm`, Kuala Lumpur time. */
 const at = (day: string, hm: string) => `${day}T${hm}:00+08:00`;
 const NOW = at(TODAY, "13:00");
 
-describe("the day first, then the time", () => {
-  test("today, tomorrow, yesterday, last Friday, else the date with no ordinal", () => {
-    assert.equal(dayFirst("Due", TODAY, TODAY, "8 pm"), "Due today, 8 pm");
-    assert.equal(dayFirst("Due", "2026-11-16", TODAY, "8 pm"), "Due tomorrow, 8 pm");
-    assert.equal(dayFirst("Added", "2026-11-14", TODAY, "9:15 pm"), "Added yesterday, 9:15 pm");
-    assert.equal(dayFirst("Added", "2026-11-13", TODAY, "8:15 am"), "Added last Friday, 8:15 am");
-    // Seven days back is still "last Sunday"; eight is a date.
-    assert.equal(dayFirst("Added", "2026-11-08", TODAY), "Added last Sunday");
-    assert.equal(dayFirst("Added", "2026-11-07", TODAY), "Added 7 Nov");
+describe("the one due wording (round 93)", () => {
+  test("today, tomorrow, else the date with no ordinal, a day past as its date too", () => {
+    assert.equal(dueOn(TODAY, TODAY, "8 pm"), "Due today, 8 pm");
+    assert.equal(dueOn("2026-11-16", TODAY, "8 pm"), "Due tomorrow, 8 pm");
+    assert.equal(dueOn("2026-11-16", TODAY), "Due tomorrow");
     // Ahead, past tomorrow: the date, never "next".
-    assert.equal(dayFirst("Due", "2026-11-20", TODAY, "5 pm"), "Due 20 Nov, 5 pm");
-    assert.equal(dayFirst("Due", "2027-01-07", TODAY), "Due 7 Jan");
-    assert.equal(dayFirst("Due", "2026-12-01", TODAY), "Due 1 Dec");
+    assert.equal(dueOn("2026-11-20", TODAY, "5 pm"), "Due 20 Nov, 5 pm");
+    assert.equal(dueOn("2027-01-07", TODAY), "Due 7 Jan");
+    assert.equal(dueOn("2026-12-01", TODAY), "Due 1 Dec");
+    // Behind: the date, never "yesterday" or "last Friday" (a done to-do's preview).
+    assert.equal(dueOn("2026-11-14", TODAY), "Due 14 Nov");
+    assert.equal(dueOn("2026-11-13", TODAY, "3 pm"), "Due 13 Nov, 3 pm");
   });
 
   test("a phrase with and without its time", () => {
@@ -37,14 +36,20 @@ describe("the day first, then the time", () => {
     assert.equal(colonClock("15:30"), "3:30 pm");
     assert.equal(colonClock("00:05"), "12:05 am");
     assert.equal(colonClock("12:00"), "12 pm");
-    assert.equal(colonClock("soon"), "soon");
+    // Round 93: a time that can't be on a clock is no time, never the raw text.
+    assert.equal(colonClock("soon"), "");
+    assert.equal(colonClock("06:86"), "");
+    assert.equal(colonClock("24:00"), "");
+    assert.equal(
+      dueWords({ date: "2026-11-24", time: "06:86" }, "2026-11-24"),
+      dueWords({ date: "2026-11-24" }, "2026-11-24"),
+    );
   });
 
-  test("words written elsewhere take the Messages sheet's ordinal and the colon colonClock writes", () => {
-    // The server's due words (notify/evaluate.ts dueWhen, format.ts clockTime). Home's own dates have no ordinal.
-    assert.equal(restyleWhen("13 Nov"), "13th Nov");
-    assert.equal(restyleWhen("1 Dec"), "1st Dec");
-    assert.equal(restyleWhen("22 Jan"), "22nd Jan");
+  test("words written elsewhere take the colon colonClock writes, and a date no ordinal", () => {
+    // The server's due words (notify/evaluate.ts dueWhen, format.ts clockTime). Round 93: no ordinals anywhere.
+    assert.equal(restyleWhen("13 Nov"), "13 Nov");
+    assert.equal(restyleWhen("1 Dec"), "1 Dec");
     assert.equal(restyleWhen("3.30 pm"), colonClock("15:30"));
     assert.equal(restyleWhen("8 pm"), "8 pm");
     assert.equal(restyleWhen("12.05 am"), colonClock("00:05"));
@@ -94,6 +99,7 @@ describe("when a to-do is due", () => {
     assert.equal(dueWords({ date: TODAY, time: null }, TODAY), "Due today");
     assert.equal(dueWords({ date: "2026-11-16", time: "20:00" }, TODAY), "Due tomorrow, 8 pm");
     assert.equal(dueWords({ date: "2026-11-16" }, TODAY), "Due tomorrow");
+    assert.equal(dueWords({ date: TODAY, time: "06:86" }, TODAY), "Due today");
     assert.equal(dueWords({ date: "2026-11-20", time: "17:00" }, TODAY), "Due 20 Nov, 5 pm");
     assert.equal(dueWords({ date: "2026-11-20" }, TODAY), "Due 20 Nov");
   });

@@ -34,20 +34,19 @@ export function useTemplate(slug: string) {
 const post = <T>(path: string) => apiFetch<T>(path, { method: "POST" });
 
 /**
- * After an app is made from a template: the apps, Home's posters and lines (GET /api/home/now holds the new app's card;
- * Home stays mounted under the template's screens, so nothing else reads it again and its poster stood blank until a
- * relaunch) and every list (its adoption count).
+ * After an app is made from a template: the apps, and Home's posters and lines (GET /api/home/now holds the new app's
+ * card; Home stays mounted under the template's screens, so nothing else reads it again and its poster stood blank
+ * until a relaunch). The template lists don't change: nothing counts adoptions since round 93.
  */
 function appMade(client: QueryClient): Promise<void> {
   return Promise.all([
     client.invalidateQueries({ queryKey: qk.apps }),
     client.invalidateQueries({ queryKey: qk.homeNow }),
-    client.invalidateQueries({ queryKey: qk.templateLists }),
   ]).then(() => {});
 }
 
-/** POST /api/templates/:slug/adopt → {slug, name}: a new app from the template's structure. The apps list, Home and
- *  the template's adoption count refetch; the caller navigates to the new app's slug. */
+/** POST /api/templates/:slug/adopt → {slug, name}: a new app from the template's structure. The apps list and Home
+ *  refetch; the caller navigates to the new app's slug. */
 export function useAdoptTemplate() {
   const client = useQueryClient();
   return useMutation({

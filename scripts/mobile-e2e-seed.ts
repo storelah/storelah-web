@@ -177,8 +177,9 @@ async function main() {
   const args = process.argv.slice(2);
   const email = args.find((a) => !a.startsWith("--")) ?? DEFAULT_EMAIL;
   const { userId, cookieHeader } = await mintSession({ email });
-  // Consent is the gate's last step: given here, the flows land on the Apps tab.
-  await db.update(t.authUsers).set({ aiConsentAt: new Date() }).where(eq(t.authUsers.id, userId));
+  // Consent is the gate's last step: given here, the flows land on the Apps tab. The first-open tour (round 93) is
+  // marked seen too, so it doesn't stand over Home in the flows, and so is the "Set up Expenses" popup.
+  await db.update(t.authUsers).set({ aiConsentAt: new Date(), tourSeenAt: new Date(), expensesOfferedAt: new Date() }).where(eq(t.authUsers.id, userId));
   const tenantId = await ensureWorkspace(userId, email.split("@")[0]);
   const apps = await withTenant(tenantId, (tx) => tx.select({ id: t.apps.id }).from(t.apps).where(eq(t.apps.tenantId, tenantId)));
   if (apps.length > 0 && args.includes("--reseed")) {
