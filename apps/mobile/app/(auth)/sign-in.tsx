@@ -22,6 +22,7 @@ import { useSession } from "@/lib/auth/session";
 import { agreeBeforeSignIn, clearPendingConsent, giveConsent } from "@/lib/consent";
 import { Banner } from "@/ui/Banner";
 import { WORDMARK_SVG_DARK } from "@/ui/BrandMarks";
+import { label } from "@/ui/copy";
 import { CapTextScale, Text } from "@/ui/Text";
 import { FONTS, useTheme } from "@/ui/tokens";
 
@@ -116,7 +117,7 @@ export default function SignIn() {
               onPress={openPrivacyPolicy}
               style={styles.link}
             >
-              Privacy Policy
+              {label("Privacy Policy")}
             </Text>
             .
           </Text>
