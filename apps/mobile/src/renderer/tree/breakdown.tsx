@@ -22,7 +22,7 @@ import {
   BREAKDOWN,
   FONTS,
   type BreakdownInk,
-  useCategoryScale,
+  useCategoryShades,
   useLookInk,
   useSchemed,
   useTheme,
@@ -36,7 +36,7 @@ import type { Day } from "./days";
 import { ChevronDownGlyph } from "./icons";
 import { keyFigure } from "./keyRows";
 import { toneColor } from "./look";
-import { choiceLabels, shadeFor } from "./shades";
+import { categoryChoices, shadeFor } from "./shades";
 import { useTip } from "./Tip";
 
 /** One of a row's parts (revision 11): To spend's Already spent and Remaining free to spend. */
@@ -117,16 +117,21 @@ function toneOf(tone: string, look: LookInk, own: BreakdownInk, t: ThemeLook): s
   return toneColor(tone, look, t);
 }
 
-/** A category's or a commitment's row (`.bk-c li`, and Spending breakdown's list): a swatch or none, its name, its figure. */
+/**
+ * A category's or a commitment's row (`.bk-c li`, and Spending breakdown's list): a swatch or none, its name, its figure,
+ * which `quiet` puts in the quiet ink (Spending breakdown with nothing spent, `.spent.none .hkey .a`).
+ */
 export function CategoryRow({
   label,
   figure,
   swatch,
+  quiet,
   testID,
 }: {
   label: string;
   figure: string;
   swatch?: string;
+  quiet?: boolean;
   testID?: string;
 }) {
   const look = useThemedStyles(makeTreeLook);
@@ -136,7 +141,7 @@ export function CategoryRow({
       <Text style={[styles.kidName, look.kid]} numberOfLines={1}>
         {label}
       </Text>
-      <Text style={[styles.kidFigure, look.kid]} tabular>
+      <Text style={[styles.kidFigure, quiet ? { color: look.quiet } : look.kid]} tabular>
         {figure}
       </Text>
     </View>
@@ -159,7 +164,7 @@ type Shown = { row: Row; value: number; figure: string; bad: boolean; color: str
 export function BreakdownBlock({ node }: BlockProps) {
   const scope = useBound(node);
   const look = useLookInk();
-  const scale = useCategoryScale();
+  const shades = useCategoryShades();
   const theme = useTheme();
   const own = useSchemed(BREAKDOWN);
   const tree = useThemedStyles(makeTreeLook);
@@ -177,9 +182,9 @@ export function BreakdownBlock({ node }: BlockProps) {
         )
       : [];
   const days = typeof node.days === "string" ? ((resolve(node.days, scope) as Day[] | undefined) ?? []) : [];
-  const labels = typeof node.cats === "string" ? choiceLabels(col, config, node.cats) : [];
-  // The categories in Spending breakdown's shades (round 80), so the bar and the ring agree.
-  const shade = (label: string) => shadeFor(label, labels, scale, theme.ink.ink3);
+  const choices = typeof node.cats === "string" ? categoryChoices(col, config, node.cats) : [];
+  // The categories in Spending breakdown's shades (round 97: each its own, by its value), so the bar and the ring agree.
+  const shade = (label: string) => shadeFor(label, choices, shades, theme.ink.ink3);
   const rows = ((node.rows ?? []) as Row[]).filter((r) => r.if === undefined || holds(r.if, scope));
   const numberOf = (written: unknown) => {
     const raw = valueOf(written, scope);

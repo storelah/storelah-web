@@ -182,7 +182,7 @@ test("Gym's membership cost and weekly goal each live on one card", async () => 
   assert.deepEqual(holding("exercise", "goal"), [["This week", 4]]);
 });
 
-test("Expenses is published with the prototype's six categories, set up by its steps, and no widgets", async () => {
+test("Expenses is published with the prototype's eight categories, set up by its steps, and no widgets", async () => {
   const seeded = await seededSpecs();
   const { spec } = seeded.find((s) => s.slug === "personal-finance")!;
   assert.deepEqual(spec, { ...EXPENSES_V2, preview: spec.preview });
@@ -190,7 +190,7 @@ test("Expenses is published with the prototype's six categories, set up by its s
   assert.equal(spec.preview?.today, "2026-11-15");
   const category = spec.collections.find((c) => c.key === "expenses")!.fields.find((f) => f.key === "category")!;
   // poc.html's CATS, and the description names each, so speech can file to any of them.
-  assert.deepEqual(category.options?.choices?.map((c) => c.label), ["Food", "Transport", "Shopping", "Fun", "Health", "Other"]);
+  assert.deepEqual(category.options?.choices?.map((c) => c.label), ["Food", "Transport", "Shopping", "Fun", "Groceries", "Personal care", "Health", "Other"]);
   for (const { label } of category.options!.choices!) assert.ok(category.description.includes(label), label);
   assert.deepEqual([...new Set(spec.components.map((c) => c.type))].sort(), ["blocks", "form"]);
   assert.deepEqual(spec.components.filter((c) => c.type === "blocks").map((c) => c.title), ["Pay month", "Spending breakdown", "Calendar", "Salary breakdown", "Daily spending"]);
