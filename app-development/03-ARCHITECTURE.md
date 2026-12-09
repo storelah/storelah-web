@@ -61,7 +61,8 @@ babel.config.js    babel-preset-expo
 jest.config.js     preset jest-expo; moduleNameMapper @storelah/shared/(.*);
                    transformIgnorePatterns node_modules/(?!(\.pnpm|react-native|@react-native|expo|@expo|@storelah|...));
                    mocks: expo-audio, expo-sqlite (memory), expo-secure-store, @livekit/react-native, skia (shipped mock),
-                   expo-haptics, expo-apple-authentication
+                   expo-haptics, expo-apple-authentication, expo-gl (a plain view, no context unless a test hands one),
+                   react-native-enriched-html (a TextInput holding the note; both hand-written in `__mocks__/`)
 scripts/           gates.sh, fetch-fonts.mjs
 .maestro/          Maestro flows (config.yaml orders them; subflows/ shared steps): sign-in, apps-grid, app-views, records,
                    structure, edit-mode, notifications, settings, sign-out; later capture-text, capture-voice, offline-outbox,

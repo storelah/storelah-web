@@ -9,7 +9,7 @@
 // placed on the bottom right?"), folding the rest above the foot, each "Label: words" ("List: Work", "Last edited: 5 hr
 // ago"); the sheet remembers it while it's open. Round 93 (founder: "expand ... opens that item where it lives, with
 // its manual editor"): Expand, beside Close in its grey, is the way to edit by hand: round 96, the item's page over the
-// screen it was opened on (./InPlaceEdit.tsx in RowDrawer's page, ./expand.ts). It's drawn in a floating card (round 46b,
+// screen it was opened on (./InPlaceEdit.tsx in RowDrawer's page). It's drawn in a floating card (round 46b,
 // ui/FloatCard.tsx), inside the row's DrawerShell. While the row is on its way, PreviewSkeleton holds its shape. Ticking pops the tick (0.7 →
 // 1.15 → 1 over 260 ms, none under Reduce Motion); "View info" turns its chevron and eases the rest in from 6 pt above
 // over 200 ms (Reanimated skips it under Reduce Motion, so the rest just appears).

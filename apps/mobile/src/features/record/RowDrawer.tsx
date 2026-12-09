@@ -5,7 +5,7 @@
 //
 // A typed row of a table with a `data.view` opens as its preview first (`poc.html` v70 viewSheet, RowPreview), the same
 // in every template. The preview floats (round 46b): a card grown out of the row that was tapped (DrawerShell `card`,
-// ui/FloatCard.tsx). Its Expand (rounds 93 and 96, ./expand.ts) opens the row's page over the screen it was on, its
+// ui/FloatCard.tsx). Its Expand (rounds 93 and 96) opens the row's page over the screen it was on, its
 // form laid out as a page (DrawerShell `page`, InPlaceEdit `page`): full width and height, Back and the app's name on
 // top, Cancel and Done at the foot. Back, Cancel, Done and the trash each close it onto exactly where it was opened (the
 // screen under it is never touched). Data's row opened with `edit` turns the card into its form in place (board v110,
@@ -79,8 +79,8 @@ import { rowView, type ViewLine } from "./preview";
 import { PreviewSkeleton, RowPreview } from "./RowPreview";
 
 /**
- * The add form, with `preset` values set (a To-do day sheet's date), or a row by its id; `edit`, a preview's Expand from
- * elsewhere: the row's form open at once (round 93).
+ * The add form, with `preset` values set (a To-do day sheet's date), or a row by its id; `edit`: the row's form open at once in the card
+ * (Data's row; the app's Expand opens the row's page instead, round 96).
  */
 export type DrawerTarget =
   { kind: "add"; preset?: Readonly<Record<string, string>> } | { kind: "row"; id: string; edit?: boolean };
@@ -347,7 +347,7 @@ function RowSheet({
   col: Collection;
   tables: Record<string, TableData>;
   id: string;
-  /** Its form open at once: a preview's Expand from elsewhere opened it here (./expand.ts). */
+  /** Its form open at once: Data opened the row with `edit`. */
   edit: boolean;
   today: Ymd;
   facts: CommandFacts | null;
