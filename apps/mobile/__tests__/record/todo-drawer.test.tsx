@@ -27,7 +27,7 @@ import { qk } from "@/lib/api/queries/keys";
 import { COLORS, PREVIEW_BADGE, THEME, TICK_FILL, TICK_RING } from "@/ui/tokens";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
-// On the app's own page; a preview's Expand opens the row's page over it (round 96, features/record/expand.ts).
+// On the app's own page; a preview's Expand opens the row's page over it (round 96, DrawerShell `page`).
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: jest.fn(), back: jest.fn() }),
   usePathname: () => "/apps/todo",

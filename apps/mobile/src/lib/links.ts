@@ -42,14 +42,6 @@ export const LINKS = {
     ];
     return unbuilt(`/apps/${encodeURIComponent(slug)}${q.length > 0 ? `?${q.join("&")}` : ""}`);
   },
-  /**
-   * An app's Data on one table, opened by a preview's Expand (round 93, features/record/expand.ts) with the row's form
-   * open; from Notifications, its back goes back there.
-   */
-  rowIn: (slug: string, table: string, fromNotifications = false) =>
-    unbuilt(
-      `/apps/${encodeURIComponent(slug)}?view=data&table=${encodeURIComponent(table)}${fromNotifications ? `&from=${OPENED_FROM_NOTIFICATIONS}` : ""}`,
-    ),
   /** An app's overview opened from Home's sheet ("Open <app>"): it fades in over Home. */
   appFromSheet: (slug: string) => unbuilt(`/apps/${encodeURIComponent(slug)}?from=${OPENED_FROM_SHEET}`),
   /** An app's overview opened from a Notifications card: back returns to Notifications. */

@@ -35,7 +35,7 @@ jest.mock("@/lib/api/client", () => {
   };
 });
 const mockPush = jest.fn();
-// On the app's own page: a preview's Expand edits in place (round 93, features/record/expand.ts).
+// On the app's own page: a preview's Expand opens the row's page over it (round 96, DrawerShell `page`).
 const mockPath = { current: "/apps/expenses" };
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: mockPush, back: jest.fn() }),
