@@ -624,6 +624,11 @@ export const SIGN_IN = {
   cardShadow: "0 1px 2px rgba(0, 58, 112, 0.12), 0 12px 32px -8px rgba(0, 58, 112, 0.34)",
   questionShadow: "0 10px 24px -10px rgba(0, 58, 112, 0.55)",
   floor: "#f4f7fb",
+  /**
+   * The week in 3D (round 96 `r96Three`): the rest of each day's bar, the cool light from behind, and the mesh's blue
+   * bounced up into the bars' sides. The food is Expenses' own colour; the key light, the floor and the rims are white.
+   */
+  scene: { bar: "#f7f9fc", rimLight: "#c8eeff", bounce: "#0a63b0" },
   google: {
     fill: "#ffffff",
     edge: "#747775",

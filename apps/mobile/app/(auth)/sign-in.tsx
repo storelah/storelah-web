@@ -13,7 +13,7 @@ import { SvgXml } from "react-native-svg";
 
 import { GoogleButton } from "@/features/sign-in/GoogleButton";
 import { SignInMesh } from "@/features/sign-in/Mesh";
-import { WelcomePicture } from "@/features/sign-in/WelcomePicture";
+import { LiveWelcomePicture } from "@/features/sign-in/LiveWeek";
 import { ApiFailure } from "@/lib/api/client";
 import { qk } from "@/lib/api/queries/keys";
 import { authClient } from "@/lib/auth/client";
@@ -94,7 +94,7 @@ export default function SignIn() {
           <View accessible accessibilityRole="image" accessibilityLabel="storelah" style={styles.wordmark}>
             <SvgXml xml={WORDMARK_SVG_DARK} width={146} height={29} />
           </View>
-          <WelcomePicture />
+          <LiveWelcomePicture />
         </View>
         <View style={styles.words}>
           <Text variant="largeTitle" tone="ink" numberOfLines={1} adjustsFontSizeToFit style={styles.headline}>
