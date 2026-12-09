@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { TourSpot } from "@/features/onboarding/spots";
 import { ProfileCard } from "@/features/profile/ProfileCard";
 import { PageHead } from "@/features/shell/headers";
 import { UsageQuotas } from "@/features/profile/UsageQuotas";
@@ -100,13 +101,16 @@ export default function SettingsScreen() {
         {me ? <ProfileCard user={me.user} /> : <Skeleton height={96} radius={RADII.lg} />}
         <UsageQuotas usage={me?.usage ?? []} />
         <ListSection>
-          <ListRow
-            icon="ai"
-            title="Connected AIs"
-            subtitle="Ask Claude or ChatGPT about what you keep here"
-            onPress={() => router.push(LINKS.connectedAis)}
-            testID="settings-connected-ais"
-          />
+          {/* The first open's guide points at it: "Tap Connected AIs" (features/onboarding/spots.tsx). */}
+          <TourSpot key="connected-ais" name="cais">
+            <ListRow
+              icon="ai"
+              title="Connected AIs"
+              subtitle="Ask Claude or ChatGPT about what you keep here"
+              onPress={() => router.push(LINKS.connectedAis)}
+              testID="settings-connected-ais"
+            />
+          </TourSpot>
           <ListRow
             icon="apps"
             title="Templates"

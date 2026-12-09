@@ -3,7 +3,7 @@
 // runs every card's load on the server and answers per card, so one failing card is a Problem card and the rest
 // still draw. Until a card's data is there it shows its view's skeleton; under new page filters (`f`) only the cards
 // on a collection whose filters changed fall back to it (filter chips never do: they update in place).
-import { useMemo, type ReactNode } from "react";
+import { useContext, useMemo, type ReactNode } from "react";
 import { StyleSheet, useWindowDimensions } from "react-native";
 
 import type { ResponseOf } from "@storelah/shared/api/contracts";
@@ -21,6 +21,9 @@ import type { WidgetConfig } from "@storelah/shared/registry/types/widget";
 import { isLayoutFixed } from "@storelah/shared/templates/spec";
 import { activeTheme } from "@storelah/shared/theme/palettes";
 
+import { cardKey, useLentOverview } from "@/features/onboarding/lend";
+import { GUIDE_CARD_KEYS, GUIDE_CARD_LIFT } from "@/features/onboarding/script";
+import { TourSpot } from "@/features/onboarding/spots";
 import { useOverviewData } from "@/lib/api/queries/data";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { Banner } from "@/ui/Banner";
@@ -32,6 +35,7 @@ import { Fit } from "./Fit";
 import { CardBoundary, Problem } from "./Problem";
 import { CardSkeleton } from "./Skeleton";
 import { SortableBento, type SortableTile } from "./SortableBento";
+import { TreeScrollContext } from "./tree/scroll";
 import { viewFor, type Collection, type RenderCtx } from "./views";
 
 type Comp = AppBundle["components"][number];
@@ -188,7 +192,11 @@ export function Renderer({
   const components = useMemo(() => overviewComponents(bundle), [bundle]);
   // No Overview components, no query: there is nothing to ask for.
   const query = useOverviewData(slug, f, { enabled: components.length > 0 });
-  const overview = query.data;
+  // The first open's card steps lend Expenses' Overview the sample account's data, for display only
+  // (features/onboarding/lend.ts); the person's own is drawn again the moment they end.
+  const lent = useLentOverview(bundle, components, query.data);
+  const overview = lent ?? query.data;
+  const tree = useContext(TreeScrollContext);
   const byKey = useMemo(() => new Map(bundle.collections.map((c) => [c.key, c])), [bundle.collections]);
   // The filters the route asks for, parsed as the server parses them, to tell which cards placeholder data still fits.
   const current = useMemo(() => parsePageFilters([...f], bundle.collections), [f, bundle.collections]);
@@ -216,13 +224,22 @@ export function Renderer({
   }
 
   const { shown, formFor } = arrangeOverview(components);
-  const stale = query.isPlaceholderData;
+  const stale = !lent && query.isPlaceholderData;
 
   const cardOf = (comp: Comp) =>
     cardNode(comp, { bundle, overview, stale, current, byKey, f, onFilters, formFor, colors });
   const tile = (comp: Comp, stacked: boolean): SortableTile => {
     const { size, fit } = tileOf(comp);
-    const node = cardOf(comp);
+    const key = cardKey(comp.config);
+    // The first open's card steps light these, scrolled 16 under the bar (features/onboarding/spots.tsx).
+    const node =
+      stacked && key && GUIDE_CARD_KEYS.includes(key) ? (
+        <TourSpot name={`card:${key}`} show={() => tree?.toCard(comp.id, -GUIDE_CARD_LIFT)}>
+          {cardOf(comp)}
+        </TourSpot>
+      ) : (
+        cardOf(comp)
+      );
     return {
       id: comp.id,
       size,

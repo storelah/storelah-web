@@ -13,6 +13,7 @@ import Animated, { useAnimatedStyle, withTiming, type SharedValue } from "react-
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { BinTarget } from "@/features/capture/BinTarget";
+import { TourSpot } from "@/features/onboarding/spots";
 import { Segmented } from "@/renderer/blocks/Segmented";
 import { Icon, type IconName } from "@/ui/Icon";
 import { PaletteRings } from "@/ui/PaletteRings";
@@ -122,15 +123,18 @@ export function TemplateBar({
       {hd ? <PaletteRings colors={steps.slice(1)} radii={RINGS.header} testID="app-bar-rings" /> : null}
       <Animated.View style={[styles.line, hd ? styles.lineOnPaper : themed.line, moved]} />
       <View style={styles.row}>
-        <PressableScale
-          onPress={onBack}
-          accessibilityRole="button"
-          accessibilityLabel={openedFrom === "notifications" ? "Back to Notifications" : "Back to Home"}
-          style={[styles.glass, glass]}
-          testID="app-back"
-        >
-          <GlassIcon name="back" onPaper={hd} />
-        </PressableScale>
+        {/* The first open's guide points at it: "Go back" (features/onboarding/spots.tsx). */}
+        <TourSpot name={`app-back:${slug}`}>
+          <PressableScale
+            onPress={onBack}
+            accessibilityRole="button"
+            accessibilityLabel={openedFrom === "notifications" ? "Back to Notifications" : "Back to Home"}
+            style={[styles.glass, glass]}
+            testID="app-back"
+          >
+            <GlassIcon name="back" onPaper={hd} />
+          </PressableScale>
+        </TourSpot>
         <BinTarget slug={slug} style={styles.nameBox}>
           <Text
             style={[styles.name, hd ? styles.onPaper : themed.name]}

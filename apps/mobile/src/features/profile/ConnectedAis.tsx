@@ -6,6 +6,7 @@ import { formatDateTime } from "@storelah/shared/format";
 import { activityApp, claudeConnectUrl, CONNECT_COPY, connectionWhen } from "@storelah/shared/mcp/connected-ais";
 import { mcpResourceUrl } from "@storelah/shared/mcp/scopes";
 
+import { TourSpot } from "@/features/onboarding/spots";
 import { useApps } from "@/lib/api/queries/apps";
 import { useClearActivity, useConnections, useDisconnect } from "@/lib/api/queries/connections";
 import { API_URL, failureText } from "@/lib/api/client";
@@ -73,29 +74,34 @@ export function ConnectedAis({ readOnly }: { readOnly: boolean }) {
 function ConnectWays({ mcpUrl }: { mcpUrl: string }) {
   return (
     <>
-      <Card style={styles.block}>
-        <Text variant="body">Claude</Text>
-        <Text variant="caption" tone="ink2">
-          {CONNECT_COPY.claudePhone}
-        </Text>
-        <Button
-          label="Connect Claude"
-          accessibilityHint="Opens Claude on the web"
-          onPress={() => void Linking.openURL(claudeConnectUrl(mcpUrl)).catch(() => {})}
-          testID="connect-claude"
-        />
-      </Card>
-      <Card style={styles.block}>
-        <Text variant="body">ChatGPT</Text>
-        <Text variant="caption" tone="ink2">
-          {CONNECT_COPY.chatgpt}
-        </Text>
-        <Text variant="body">{label("Other Apps")}</Text>
-        <Text variant="caption" tone="ink2">
-          {CONNECT_COPY.otherApps}
-        </Text>
-        <CopyLink url={mcpUrl} />
-      </Card>
+      {/* The first open's last bubble lights both cards: "Connect Claude or ChatGPT here anytime." */}
+      <TourSpot name="connect:claude">
+        <Card style={styles.block}>
+          <Text variant="body">Claude</Text>
+          <Text variant="caption" tone="ink2">
+            {CONNECT_COPY.claudePhone}
+          </Text>
+          <Button
+            label="Connect Claude"
+            accessibilityHint="Opens Claude on the web"
+            onPress={() => void Linking.openURL(claudeConnectUrl(mcpUrl)).catch(() => {})}
+            testID="connect-claude"
+          />
+        </Card>
+      </TourSpot>
+      <TourSpot name="connect:chatgpt">
+        <Card style={styles.block}>
+          <Text variant="body">ChatGPT</Text>
+          <Text variant="caption" tone="ink2">
+            {CONNECT_COPY.chatgpt}
+          </Text>
+          <Text variant="body">{label("Other Apps")}</Text>
+          <Text variant="caption" tone="ink2">
+            {CONNECT_COPY.otherApps}
+          </Text>
+          <CopyLink url={mcpUrl} />
+        </Card>
+      </TourSpot>
     </>
   );
 }
