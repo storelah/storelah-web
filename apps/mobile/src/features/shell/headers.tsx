@@ -95,15 +95,16 @@ export function PickDayButton({ onPress }: { onPress: () => void }) {
  * A pushed page's head drawn in the page (board v120 round 93, `.topbar.tpl-hd` as Templates' page draws it): the 44 pt
  * round back button (the page's grey in light, the board's glass in dark, where the dark grey sinks into the page) and,
  * 12 on, the title in PAGE_TITLE, on one 44 pt row that scrolls with the page. Settings' first screen has nothing below
- * it in its own stack: Back returns to the tabs, or opened cold (a deep link) to Apps, so it is never a dead end.
+ * it in its own stack: Back returns to the tabs, or opened cold (a deep link) to Apps, so it is never a dead end. A
+ * page that isn't a route (a row's page, round 96) says what its Back does (`onBack`).
  */
-export function PageHead({ title, testID }: { title: string; testID: string }) {
+export function PageHead({ title, onBack, testID }: { title: string; onBack?: () => void; testID: string }) {
   const nav = useRouter();
   const theme = useTheme();
   return (
     <View style={styles.head} testID={testID}>
       <PressableScale
-        onPress={() => (nav.canGoBack() ? nav.back() : nav.replace("/apps"))}
+        onPress={onBack ?? (() => (nav.canGoBack() ? nav.back() : nav.replace("/apps")))}
         accessibilityRole="button"
         accessibilityLabel="Back"
         style={[styles.circle, { backgroundColor: theme.dark ? theme.glassFill : theme.ink.surface }]}

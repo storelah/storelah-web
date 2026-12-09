@@ -1,32 +1,37 @@
-// A row's preview made editable in its own card (board v110 `ipCard`, `ipTodo`, `ipEntry`; rounds 47, 48, 58 and 81),
-// never a labelled form: the same layout as the preview, its top row the app's badge alone. The title (and a spend's
-// amount after its currency) and the note are typed straight into their places, each washed in the soft grey; the
-// badges open their choices: the due date the Due date panel under them (Drawer.tsx WhenPanel), a list or a choice
-// (List, Priority, Category) a small menu with a tick (ui/Menu.tsx PickMenu), a spend's day the month popup. Then "View
-// info" and a red Delete, just above the foot, where the preview's two buttons now read Cancel and Done (round 81:
-// HIG's Cancel leading, Done trailing, so the button tapped becomes Done where it was). Done is off while a rule breaks, the
-// rule's words under the badges once something is changed; Cancel goes back to the preview with nothing changed. The
-// form itself (values, rules, save) is RowDrawer's useEntryForm.
-import { useRef, useState, type Ref } from "react";
+// A row's preview made editable (board v127 `ipCard`, `ipTodo`, `ipEntry`; rounds 47, 48, 58, 81, 96 and 97), never a
+// labelled form: the same layout as the preview, its top row the app's badge alone. The title (and a spend's amount
+// after its currency) and the note are typed straight into their places, seamless (round 97: no wash, box or ring; the
+// caret in the brand's ink); the one badge opens its choices: the due date the Due date panel under it (Drawer.tsx
+// WhenPanel), a choice (Category) a small menu with a tick (ui/Menu.tsx PickMenu); money in's "Money in" changes
+// nothing. What the badge no longer shows is changed under View info (round 97): "List:", "Priority:", a spend's "Day:"
+// (its month popup), each on the badges' own pill. Then the row of the trash (leading, a red trash-2 on the grey
+// button) and View info (trailing), just above the foot, where the preview's buttons now read Cancel and Done (round
+// 81: HIG's Cancel leading, Done trailing). Done is off while a rule breaks, the rule's words under the badge once
+// something is changed; Cancel goes back with nothing changed. As the item's page (round 96, a preview's Expand,
+// `page`): a top bar with Back and the app's name in place of the badge, the details and the trash's row at its foot.
+// The form itself (values, rules, save) is RowDrawer's useEntryForm.
+import { useRef, useState, type ReactNode, type Ref } from "react";
 import { Keyboard, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Svg, { Path } from "react-native-svg";
 
 import { isYes } from "@storelah/shared/records/filters";
 import type { TableField } from "@storelah/shared/templates/data-view";
-import type { TableView } from "@storelah/shared/templates/spec";
+import type { TableView, TableViewRow } from "@storelah/shared/templates/spec";
 
 import { dayWord } from "@/features/home/today";
 import { WhenPanel } from "@/features/setup/Drawer";
+import { PageHead } from "@/features/shell/headers";
 import { realTime, whenWords } from "@/features/setup/when";
 import { useCurrency } from "@/lib/currency";
 import type { TableRow } from "@/lib/api/queries/rows";
 import type { Collection } from "@/renderer/views";
-import { TickGlyph } from "@/renderer/tree/icons";
+import { TickGlyph, TrashGlyph } from "@/renderer/tree/icons";
 import { Button } from "@/ui/Button";
 import { DatePopup } from "@/ui/DatePopup";
 import { useFloatCard } from "@/ui/FloatCard";
 import { PickMenu, type PickOption, type WindowRect } from "@/ui/Menu";
+import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
 import {
   FONTS,
@@ -39,9 +44,9 @@ import {
   type ThemeLook,
 } from "@/ui/tokens";
 
-import type { ViewLine } from "./preview";
+import { lineLabel, type ViewLine } from "./preview";
 import type { EntryForm } from "./RowDrawer";
-import { MoreButton, MoreLines, PreviewFoot, PreviewTop } from "./RowPreview";
+import { MoreButton, MoreLine, MoreLines, PreviewBadge, PreviewFoot, PreviewTop } from "./RowPreview";
 
 /**
  * The washed words and the badges (board v110 `.sv-ip .sv-w`; `.sv81.sv-ip .sv-badges .sv-bdg`, `.dd-row`, round 82
@@ -194,15 +199,17 @@ export function InPlaceEdit({
   row,
   today,
   lists,
+  badgeLines,
   more,
   moreOpen,
   onMore,
   onCancel,
   onDelete,
   deleting,
+  page = false,
 }: {
   form: EntryForm;
-  /** The app's name, on its badge. */
+  /** The app's name, on its badge (on the item's page, its top bar's title). */
   app: string;
   /** The template the app was made from: its badge's colour. */
   templateSlug: string | null | undefined;
@@ -211,13 +218,21 @@ export function InPlaceEdit({
   row: TableRow;
   today: string;
   lists: { cols: Collection[] } | null;
+  /** The preview's badge lines: what a badge that can't be changed here says ("Money in"). */
+  badgeLines: readonly ViewLine[];
   /** The preview's "View info" lines, and whether they show. */
   more: readonly ViewLine[];
   moreOpen: boolean;
   onMore: () => void;
+  /** Cancel, and on the item's page Back. */
   onCancel: () => void;
   onDelete: () => void;
   deleting: boolean;
+  /**
+   * The item's page (round 96, a preview's Expand): laid out as a page, a top bar with Back and the app's name in place
+   * of the badge, View info and the trash at the foot over Cancel and Done.
+   */
+  page?: boolean;
 }) {
   const card = useFloatCard();
   const theme = useTheme();
@@ -240,12 +255,20 @@ export function InPlaceEdit({
   const fieldOf = (key: string) => target.fields.find((f) => f.key === key) as TableField | undefined;
   const addOf = (key: string) => add.fields.find((f) => f.field === key);
   const done = view.tick ? isYes(row.data[view.tick]) : false;
+  const fields = col.fields as TableField[];
 
   const title = addOf(view.title);
   const amount = view.amount ? addOf(view.amount) : undefined;
   const notes = (view.rows ?? []).flatMap((r) => ("field" in r && addOf(r.field)?.lines ? [addOf(r.field)!] : []));
+  // Round 97 (board `.sv-ip .sv-w`): the title, note and amount are typed where they sit, in the preview's own type, with
+  // no wash, box or ring; the caret and the selection in the brand's ink show where the typing goes.
+  const caret = { selectionColor: theme.brandInk, cursorColor: theme.brandInk };
 
-  const badges = (view.badges ?? []).map((spec, i) => {
+  /**
+   * What changes one line of the view here: the Due date badge, a list's or a choice's menu (List, Priority, Category),
+   * a day's month popup; null for a line that can't be changed here (Added, Last edited, "Money in").
+   */
+  const editorOf = (spec: TableViewRow, i: number): ReactNode => {
     if ("when" in spec) {
       if (!when) return null;
       const date = values[when.date] || null;
@@ -255,7 +278,7 @@ export function InPlaceEdit({
       return (
         <EditBadge
           key={`when-${i}`}
-          words={whenWords(date, time, today)}
+          words={whenWords(date, time, today).replace(/^No date$/, spec.none ?? "No date")}
           label={when.label}
           open={open}
           late={!!date && date < today && !done}
@@ -298,7 +321,8 @@ export function InPlaceEdit({
             value: key,
             label: `${words}${suffix}`,
           }))}
-          value={values[key] ?? ""}
+          // A to-do from before priority reads as its view's `or`, Normal (round 51).
+          value={values[key] || ("or" in spec && spec.or ? spec.or : "")}
           onPick={(next) => change(key, next)}
           testID={`row-${key}`}
         />
@@ -322,13 +346,38 @@ export function InPlaceEdit({
       );
     }
     return null;
+  };
+
+  // Round 97 (founder: "always have one badge present at all times only"): the one badge, changed here when it can be;
+  // money in's "Money in" as the preview draws it.
+  const badges = (view.badges ?? []).map((spec, i) => {
+    const editor = editorOf(spec, i);
+    if (editor) return editor;
+    const line = badgeLines.find((l) => l.label === lineLabel(spec, fields));
+    return line ? <PreviewBadge key={`badge-${i}`} line={line} /> : null;
   });
+  // What the badge no longer shows is changed under View info (round 97, board `svInfo`): "List:", "Priority:", a
+  // spend's "Day:", each with its badge; then the lines nothing changes ("Last edited: 5 min ago").
+  const info = (view.more ?? []).map((spec, i) => {
+    const label = lineLabel(spec, fields);
+    const editor = editorOf(spec, i + (view.badges?.length ?? 0));
+    if (editor)
+      return (
+        <View key={`info-${i}`} style={styles.infoRow} testID={`row-info-${label}`}>
+          <Text style={[styles.infoLabel, themed.secondary]}>{`${label}:`}</Text>
+          {editor}
+        </View>
+      );
+    const line = more.find((l) => l.label === label);
+    return line ? <MoreLine key={`info-${i}`} line={line} /> : null;
+  });
+  const hasInfo = info.some(Boolean);
 
   const words = problem?.text ?? ((touched || brokeOnOpen) && broken ? broken.text : "");
   const body = (
     <ScrollView
-      style={styles.scroll}
-      contentContainerStyle={styles.body}
+      style={[styles.scroll, page ? styles.pageScroll : null]}
+      contentContainerStyle={[styles.body, page ? styles.pageBody : null]}
       bounces={false}
       keyboardShouldPersistTaps="handled"
       // A drag puts the keyboard away, as setup's screens do: neither the dimmed page nor a swipe closes this card.
@@ -348,7 +397,7 @@ export function InPlaceEdit({
           </View>
         ) : null}
         {title ? (
-          // The wash hugs the words (`.sv-w` is inline): the box takes the line, the field only what it holds.
+          // The words keep the preview's place (`.sv-w` is inline): the box takes the line, the field only what it holds.
           <View style={styles.hug}>
             <TextInput
               value={values[title.field] ?? ""}
@@ -361,14 +410,8 @@ export function InPlaceEdit({
               multiline
               submitBehavior="blurAndSubmit"
               returnKeyType="done"
-              style={[
-                styles.wash,
-                themed.surface,
-                styles.title,
-                themed.ink,
-                styles.fits,
-                done ? themed.secondary : null,
-              ]}
+              {...caret}
+              style={[styles.inPlace, styles.title, themed.ink, styles.fits, done ? themed.secondary : null]}
               testID={`row-${title.field}`}
             />
           </View>
@@ -386,7 +429,8 @@ export function InPlaceEdit({
               placeholder={amount.int ? "0" : "0.00"}
               placeholderTextColor={theme.placeholder}
               accessibilityLabel="Amount"
-              style={[styles.wash, themed.surface, styles.title, themed.ink, styles.amount]}
+              {...caret}
+              style={[styles.inPlace, styles.title, themed.ink, styles.amount]}
               testID={`row-${amount.field}`}
             />
           </View>
@@ -402,7 +446,8 @@ export function InPlaceEdit({
             placeholder="Add a note"
             placeholderTextColor={theme.placeholder}
             accessibilityLabel={f.label ?? fieldOf(f.field)?.label ?? "Note"}
-            style={[styles.wash, themed.surface, styles.note, themed.ink2, styles.fits]}
+            {...caret}
+            style={[styles.inPlace, styles.note, themed.ink2, styles.fits]}
             testID={`row-${f.field}`}
           />
         </View>
@@ -447,27 +492,36 @@ export function InPlaceEdit({
           {words}
         </Text>
       ) : null}
-      {more.length ? (
-        <>
-          <MoreButton open={moreOpen} onPress={onMore} testID="row-edit" />
-          {moreOpen ? <MoreLines lines={more} testID="row-edit" /> : null}
-        </>
+      {/* Round 97 (board `.sv-extra`, `.sv-acts`): the details open above the row of the trash and View info; on the
+          item's page both sit at its foot (`.sv-page .sv-extra { margin-top: auto }`). */}
+      {hasInfo && moreOpen ? (
+        <MoreLines style={page ? styles.atFoot : null} testID="row-edit">
+          {info}
+        </MoreLines>
       ) : null}
-      <Pressable
-        onPress={onDelete}
-        disabled={deleting}
-        accessibilityRole="button"
-        accessibilityLabel="Delete"
-        style={({ pressed }) => [styles.delete, pressed || deleting ? styles.pressed : null]}
-        testID="row-delete"
-      >
-        <Text style={[styles.deleteWords, { color: lateInk }]}>Delete</Text>
-      </Pressable>
+      <View style={[styles.acts, page && !(hasInfo && moreOpen) ? styles.atFoot : null]} testID="row-edit-acts">
+        <PressableScale
+          onPress={onDelete}
+          disabled={deleting}
+          accessibilityRole="button"
+          accessibilityLabel="Delete"
+          accessibilityState={{ disabled: deleting }}
+          style={[styles.delete, themed.surface, deleting ? styles.pressed : null]}
+          testID="row-delete"
+        >
+          <TrashGlyph size={PREVIEW_CARD.close.glyph} color={lateInk} />
+        </PressableScale>
+        {hasInfo ? <MoreButton open={moreOpen} onPress={onMore} testID="row-edit" /> : null}
+      </View>
     </ScrollView>
   );
   return (
-    <View style={styles.sheet} testID="row-edit">
-      <PreviewTop app={app} templateSlug={templateSlug} heading={`${add.editTitle}, ${app}`} testID="row-edit" />
+    <View style={[styles.sheet, page ? styles.pageSheet : null]} testID="row-edit">
+      {page ? (
+        <PageHead title={app} onBack={onCancel} testID="row-page-head" />
+      ) : (
+        <PreviewTop app={app} templateSlug={templateSlug} heading={`${add.editTitle}, ${app}`} testID="row-edit" />
+      )}
       {card ? <GestureDetector gesture={card.scroll}>{body}</GestureDetector> : body}
       <PreviewFoot>
         <Button
@@ -492,9 +546,9 @@ export function InPlaceEdit({
   );
 }
 
-/** The fields a row's preview badges hold that its add form doesn't: the day a spend landed (`logged`). */
+/** The fields a row's preview holds that its add form doesn't: the day a spend landed (`logged`, under View info). */
 export function loggedKeys(view: TableView | undefined, addFields: readonly { field: string }[]): string[] {
-  return (view?.badges ?? []).flatMap((b) =>
+  return [...(view?.badges ?? []), ...(view?.more ?? [])].flatMap((b) =>
     "logged" in b && !addFields.some((f) => f.field === b.logged) ? [b.logged] : [],
   );
 }
@@ -503,18 +557,23 @@ const styles = StyleSheet.create({
   // As the preview's sheet and scroll (RowPreview.tsx): 16 in at the sides, the title 10 under the top row, the foot's
   // 10 inside the scroll.
   sheet: { flexShrink: 1, minHeight: 0, paddingHorizontal: 16 },
+  // The item's page (`.sv-page`): the whole height, the fields at the pages' 16 side margin.
+  pageSheet: { flex: 1 },
   scroll: { flexGrow: 0, flexShrink: 1 },
   body: { gap: 14, paddingTop: PREVIEW_CARD.underTop, paddingBottom: PREVIEW_CARD.overFoot.inScroll },
+  // `.sv-page`: the scroll fills the page, the title 20 under the top bar (its 6 and the page's 14), and the details
+  // and the trash's row sink to its foot.
+  pageBody: { flexGrow: 1, paddingTop: 20 },
+  pageScroll: { flexGrow: 1 },
+  atFoot: { marginTop: "auto" },
   head: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
-  // `.sv-ip .sv-w`: the soft grey behind the words, pulled 2 by 6 out so they stay where the preview has them (the
-  // board's inline wash adds nothing to the line's height).
-  wash: {
+  // `.sv-ip .sv-w` (round 97: no wash): pulled 2 by 6 out and padded back, so the words stay where the preview has them
+  // and a tap just beside them still lands in the field.
+  inPlace: {
     marginVertical: -IN_PLACE.wash.padY,
     marginHorizontal: -IN_PLACE.wash.padX,
     paddingHorizontal: IN_PLACE.wash.padX,
     paddingVertical: IN_PLACE.wash.padY,
-    borderRadius: IN_PLACE.wash.radius,
-    borderCurve: "continuous",
   },
   title: {
     flexShrink: 1,
@@ -529,8 +588,8 @@ const styles = StyleSheet.create({
   fits: { maxWidth: "100%", minWidth: 48 },
   amountWrap: { flexShrink: 0, flexDirection: "row", alignItems: "center", gap: 6 },
   amount: { minWidth: 56, textAlign: "right", flexShrink: 0 },
-  // The note (`.sv-ip .sv-note .sv-w`): SemiBold 16/22 in ink-2, as the board's editor draws it.
-  note: { fontFamily: FONTS.semibold, fontSize: 16, lineHeight: 22 },
+  // The note (`.sv-ip .sv-note .sv-w`, round 97): the preview's own Regular 16/22 in ink-2.
+  note: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22 },
   tick: {
     width: 24,
     height: 24,
@@ -553,16 +612,21 @@ const styles = StyleSheet.create({
   up: { transform: [{ rotate: "180deg" }] },
   pressed: { opacity: 0.7 },
   hint: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20 },
-  // `.sv81 .btn-del`: red words in the middle, 44 high, Medium 16/22; 8 from what is above it and from the foot.
+  // `.sv81 .sv-extra .sv-irow`: "List:" and its badge, 6 apart, on their middles, at least 24 high, 15/20 in ink-3.
+  infoRow: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 24 },
+  infoLabel: { fontFamily: FONTS.regular, fontSize: 15, lineHeight: 20 },
+  // `.sv81 .sv-acts`: the trash leading, View info trailing, on their middles, 44 high, pulled 6 in at top and bottom.
+  acts: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44, marginVertical: -6 },
+  // `.sv81 .sv-del` (round 97: "i prefer icon, simpler easier"): the preview's grey button (`.x-btn`, Close's 32 with
+  // 10 corners on the soft grey, 44 to the finger), Lucide trash-2 at Close's 16 in the destructive red.
   delete: {
-    alignSelf: "center",
-    height: 44,
-    marginTop: -6,
-    marginBottom: -10,
-    paddingHorizontal: 12,
+    width: PREVIEW_CARD.close.size,
+    height: PREVIEW_CARD.close.size,
+    borderRadius: PREVIEW_CARD.close.radius,
+    borderCurve: "continuous",
+    alignItems: "center",
     justifyContent: "center",
   },
-  deleteWords: { fontFamily: FONTS.medium, fontSize: 16, lineHeight: 22 },
 });
 
 /** The colours that follow the scheme (B4's recipe, ui/tokens.ts useThemedStyles). */

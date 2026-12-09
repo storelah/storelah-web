@@ -400,10 +400,10 @@ describe("Drawers", () => {
   it("a negative typed row edits in place with its minus before the currency, its absolute value, and keeps its sign", async () => {
     draw(<Page table="income" />);
     fireEvent.press(await screen.findByTestId("table-income-row-2"));
-    // Its preview first (`poc.html` v70 entry-view), its amount with its sign; Edit turns the card into itself, editable.
+    // Its preview first (`poc.html` v70 entry-view), its amount with its sign; Expand opens its page, editable.
     expect(await screen.findByTestId("row-preview-amount")).toHaveTextContent("−RM 200.00");
     fireEvent.press(screen.getByTestId("row-preview-expand"));
-    expect(await screen.findByLabelText(/^Edit additional income/)).toBeTruthy();
+    expect(await screen.findByTestId("row-sheet-page")).toBeTruthy();
     // Board v103 ipEntry: "−RM" then the digits, typed where they stand.
     expect(screen.getByText("−RM")).toBeTruthy();
     expect(screen.getByTestId("row-amount").props.value).toBe("200");
@@ -495,17 +495,17 @@ describe("Drawers", () => {
     expect(mockSettings).toHaveBeenCalledWith("plan");
   });
 
-  it("a preview's Expand away from the app opens Data on its table, with its form open (round 93)", async () => {
-    // Opened as if elsewhere (Notifications): Expand says where it goes, closes the card and opens the app there.
+  it("a preview's Expand away from the app opens the row's page over that screen, never Data (round 96)", async () => {
+    // Opened as if elsewhere (Notifications): Expand says where it goes and opens the row's page where she is.
     mockPath.current = "/notifications";
     try {
       draw(<Page />);
       fireEvent.press(await screen.findByTestId("table-expenses-row-1"));
       const expand = await screen.findByRole("button", { name: "Open in Expenses" });
       await act(async () => fireEvent.press(expand));
-      expect(mockPush).toHaveBeenCalledWith("/apps/expenses?view=data&table=expenses&from=notifications");
-      // Data, on that table, takes the row and opens its form at once.
-      expect(await screen.findByLabelText(/^Edit spend/)).toBeTruthy();
+      expect(mockPush).not.toHaveBeenCalled();
+      expect(await screen.findByTestId("row-sheet-page")).toBeTruthy();
+      expect(screen.getByTestId("row-page-head")).toHaveTextContent("Expenses");
     } finally {
       mockPath.current = "/apps/expenses";
     }
@@ -515,7 +515,7 @@ describe("Drawers", () => {
     draw(<Page />);
     fireEvent.press(await screen.findByTestId("table-expenses-row-1"));
     fireEvent.press(await screen.findByTestId("row-preview-expand"));
-    expect(await screen.findByLabelText(/^Edit spend/)).toBeTruthy();
+    expect(await screen.findByTestId("row-sheet-page")).toBeTruthy();
     await act(async () => fireEvent.press(screen.getByTestId("row-delete")));
     expect(post("/records/delete")).toEqual({ ids: ["s1"] });
     await waitFor(() => expect(useUndo.getState().offer?.what).toBe("Deleted"));

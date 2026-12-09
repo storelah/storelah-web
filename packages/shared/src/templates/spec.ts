@@ -56,12 +56,16 @@ const Value = Type.Union([Type.String({ maxLength: 200 }), Type.Number(), Type.B
  *
  * A field's line may take, from revision 9 (round 51, a to-do's priority; an older build shows the value alone):
  * `suffix`, words after the value ("High priority"); `or`, the choice a row without a value has ("normal"), which says
- * nothing (round 93: Normal priority has no label, nor has a to-do from before priority); and `strong`, the choice whose badge was drawn in the app's ink
- * (kept so stored specs stay valid; since board v110 every value badge is grey).
+ * nothing (round 93: Normal priority has no label, nor has a to-do from before priority) as a badge, and under "View
+ * info" reads as that choice ("Priority: Normal", round 97); and `strong`, the choice whose badge was drawn in the app's
+ * ink (kept so stored specs stay valid; since board v110 every value badge is grey).
+ *
+ * A `when` may take `none` (round 97, "always have one badge present at all times only"): the words its badge says, in
+ * the quiet ink, while there is no day ("No due date"); without it an undated row has no badge, as an older build has.
  */
 const ViewRow = Type.Union([
   closed({ field: Key, label: opt(Text(40)), suffix: opt(Text(20)), or: opt(Key), strong: opt(Key) }),
-  closed({ when: closed({ date: Key, time: opt(Key) }), label: Text(40) }),
+  closed({ when: closed({ date: Key, time: opt(Key) }), label: Text(40), none: opt(Text(40)) }),
   closed({ logged: Key, label: Text(40) }),
   closed({ meta: literals(["saved_in", "added", "edited", "added_by", "table"] as const), label: Text(40) }),
 ]);
@@ -70,9 +74,10 @@ const ViewRow = Type.Union([
  * A row's preview, read before its edit form (`poc.html` viewSheet, round 45, the same in every template; a white card
  * since round 81): the app's badge and Close on top; under them the values, never as label and value: the `title` with
  * a to-do's `tick` (its done field) or an entry's `amount` on its right, then `rows` as plain lines with no label (a
- * note), then `badges`, each only its words ("Food", "Today"; a `when` leads with its label, "Due today, 3 pm"). "View
- * info", on the right, folds `more`, each "Label: words" ("Last edited: 5 hr ago"). Edit at its foot turns it into the
- * form in place. A table with none opens straight to its form, as an older build does.
+ * note), then `badges`, each only its words ("Food"; a `when` leads with its label, "Due today, 3 pm"; round 97: one
+ * badge always). "View info", the foot's trailing end (round 97), folds `more`, each "Label: words" ("Last edited: 5 hr
+ * ago"); in the editor its badges and View info's lines change their values. A table with none opens straight to its
+ * form, as an older build does.
  */
 const RowView = closed({
   title: Key,

@@ -447,7 +447,7 @@ describe("Today", () => {
     expect(mockPush).toHaveBeenCalledWith(LINKS.record("todo", "work", "fix-login"));
   });
 
-  it("opens a coming commitment in the shared preview card: Expenses' badge and Close, its name and amount, its day, start and end, no foot", async () => {
+  it("opens a coming commitment in the shared preview card: Expenses' badge and Close, its name and amount, one badge, start and end under View info", async () => {
     show();
     await waitFor(() => expect(cards().length).toBeGreaterThan(0));
     await act(async () => fireEvent.press(tab("up")));
@@ -459,16 +459,16 @@ describe("Today", () => {
     expect(screen.getByRole("header", { name: "Expenses" })).toBeOnTheScreen();
     expect(screen.getByTestId("commitment-preview-title")).toHaveTextContent("Netflix");
     expect(screen.getByTestId("commitment-preview-amount")).toHaveTextContent("RM 55.00");
+    // Round 97: one badge, its day each month; when it started and ends are under View info, the foot's trailing end.
     const badges = within(screen.getByTestId("commitment-preview-badges"));
-    expect(badges.getAllByText(/./).map((t) => t.props.children)).toEqual([
-      "Day 20 each month",
-      "From Jan 2026",
-      "Ongoing",
-    ]);
-    // It changes through Settings: no Edit, no voice, no foot, and nothing under View info.
+    expect(badges.getAllByText(/./).map((t) => t.props.children)).toEqual(["Day 20 each month"]);
+    // It changes through Settings: no Edit, no voice.
     expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Edit by voice" })).toBeNull();
-    expect(screen.queryByText("View info")).toBeNull();
+    expect(within(screen.getByTestId("commitment-preview-foot")).getByText("View info")).toBeOnTheScreen();
+    fireEvent.press(screen.getByText("View info"));
+    expect(screen.getByText("From: Jan 2026")).toBeOnTheScreen();
+    expect(screen.getByText("Until: Ongoing")).toBeOnTheScreen();
     // Its Close closes it, as every preview's.
     fireEvent.press(screen.getByTestId("commitment-preview-close"));
     await waitFor(() => expect(screen.queryByTestId("commitment-preview")).toBeNull());
