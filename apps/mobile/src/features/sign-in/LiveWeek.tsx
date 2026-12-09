@@ -3,7 +3,9 @@
 // that the cards and the bell sticker follow. The still drawing stands until the 3D has drawn its first frame, then fades
 // out (.45 s) as the frame fades in; the loop runs on from that same composed moment. Reduce Motion: that one composed
 // frame, no loop. If the context fails, or its first frame read back shows nothing drawn, the still drawing stays for
-// good and the cards stand composed. expo-gl queues frames for its GL thread and never waits for them, so a frame that
+// good and the cards stand composed, and so it does where the renderer draws on the CPU (the iOS simulator's, an
+// emulator's): there the scene's set-up takes seconds, all of them on the JS thread, so Sign in's buttons would wait
+// that long to show one still frame. expo-gl queues frames for its GL thread and never waits for them, so a frame that
 // costs more than the display's beat would pile up behind the next ones and none would show (the simulator's software
 // renderer takes over a second a frame). So what a frame costs is measured, once, before the still gives way: over
 // SLOW_FRAME_MS the composed frame holds, as under Reduce Motion; else the loop draws no oftener than that cost allows
@@ -38,6 +40,15 @@ const BELL_STICKER = require("../../../assets/images/sign-in-bell-sticker.png");
 
 /** CSS `ease`, the board's `.r96-gl` transition. */
 const FADE = { duration: WEEK_FADE_MS, easing: Easing.bezier(0.25, 0.1, 0.25, 1) };
+
+/**
+ * A renderer that draws on the CPU, by the name the context gives (GL_RENDERER): Apple's on the iOS simulator ("Apple
+ * Software Renderer"), Google's SwiftShader on an emulator without the host's GPU, Mesa's llvmpipe.
+ */
+const SOFTWARE_GL = /software|swiftshader|llvmpipe/i;
+
+/** In a dev build, a set-up longer than this is logged: the JS thread, and Sign in's buttons, waited that long. */
+const SLOW_SET_UP_MS = 100;
 
 /** A frame that takes longer than two beats of a 60 Hz display cannot carry the loop: the composed frame holds instead. */
 export const SLOW_FRAME_MS = 33;
@@ -123,7 +134,15 @@ export function LiveWeek({ clock, onDrawn }: { clock: SharedValue<number>; onDra
   const onContextCreate = useCallback(
     (gl: ExpoWebGLRenderingContext) => {
       me.gl = gl;
+      const began = performance.now();
       try {
+        // the scene sets up on the JS thread (shaders, the read-backs, a measured frame): on a renderer that draws on
+        // the CPU that is seconds of Sign in not answering a tap, for one still frame, so the still drawing stays
+        const renderer = String(gl.getParameter(gl.RENDERER));
+        if (SOFTWARE_GL.test(renderer)) {
+          if (__DEV__) console.info(`Sign in's 3D week: ${renderer} draws on the CPU here, so the still drawing stays`);
+          throw new Error("a software renderer");
+        }
         // three.js is bundled, but runs only from here (a require on first use, not at the screen's import; Jest has
         // no dynamic import() without --experimental-vm-modules)
         // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -155,6 +174,10 @@ export function LiveWeek({ clock, onDrawn }: { clock: SharedValue<number>; onDra
         const held = reduced || cost > SLOW_FRAME_MS;
         if (__DEV__ && cost > SLOW_FRAME_MS) {
           console.info(`Sign in's 3D week: a frame takes ${Math.round(cost)} ms here, so it holds still`);
+        }
+        const setUp = performance.now() - began;
+        if (__DEV__ && setUp > SLOW_SET_UP_MS) {
+          console.info(`Sign in's 3D week: set up in ${Math.round(setUp)} ms, Sign in's buttons waiting meanwhile`);
         }
         me.held = held;
         me.pace = Math.max(cost, cost * PACE - TICK_SLACK_MS);

@@ -12,6 +12,8 @@ import { createWeekScene } from "@/features/sign-in/weekScene";
 jest.mock("@/features/sign-in/weekScene", () => ({ createWeekScene: jest.fn() }));
 
 const gl = {
+  RENDERER: 0x1f01,
+  getParameter: jest.fn(() => "Apple A19 Pro GPU"),
   drawingBufferWidth: 1179,
   drawingBufferHeight: 780,
   endFrameEXP: jest.fn(),
@@ -44,6 +46,8 @@ beforeEach(() => {
   create.mockReset();
   create.mockReturnValue(scene);
   gl.flushEXP.mockReset();
+  gl.getParameter.mockReset();
+  gl.getParameter.mockReturnValue("Apple A19 Pro GPU");
 });
 
 afterEach(() => jest.restoreAllMocks());
@@ -164,6 +168,23 @@ describe("the live week on Sign in", () => {
     expect(screen.queryByTestId("sign-in-week-gl")).toBeNull();
     expect(screen.queryByTestId("sign-in-bell-3d")).toBeNull();
     expect(mockGL.GLView.destroyContextAsync).toHaveBeenCalledWith(gl);
+  });
+
+  it("keeps the still drawing for good where the renderer draws on the CPU, and never sets the scene up", async () => {
+    for (const name of ["Apple Software Renderer", "Google SwiftShader", "llvmpipe (LLVM 17.0.6, 256 bits)"]) {
+      create.mockClear();
+      mockGL.GLView.destroyContextAsync.mockClear();
+      gl.getParameter.mockReturnValue(name);
+      const view = render(<LiveWelcomePicture />);
+      await contextArrives();
+      expect(gl.getParameter).toHaveBeenCalledWith(gl.RENDERER);
+      expect(create).not.toHaveBeenCalled();
+      expect(screen.getByTestId("week-still")).toBeOnTheScreen();
+      expect(screen.queryByTestId("sign-in-week-gl")).toBeNull();
+      expect(screen.queryByTestId("sign-in-bell-3d")).toBeNull();
+      expect(mockGL.GLView.destroyContextAsync).toHaveBeenCalledWith(gl);
+      view.unmount();
+    }
   });
 
   it("keeps the still drawing for good when the composed frame reads back with nothing drawn", async () => {
