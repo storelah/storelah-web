@@ -104,6 +104,14 @@ export const ExpandGlyph = ({ size = 16, color }: GlyphProps) => (
   </Glyph>
 );
 
+/** A row's delete (board round 96 `I.trash`, Lucide's trash-2, lucide-static 1.88.0, ISC). `size` 20 in a
+ * Commitments row; the round 97 preview and editor draw it at 16 in the over-limit red. */
+export const TrashGlyph = ({ size = 20, color, stroke = 1.7 }: GlyphProps) => (
+  <Glyph size={size} width={stroke} color={color}>
+    <Path d="M10 11v6M14 11v6M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+  </Glyph>
+);
+
 export const EyeGlyph = ({ size = 20, color, off }: GlyphProps & { off?: boolean }) => (
   <Glyph size={size} width={1.7} color={color}>
     <Path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
