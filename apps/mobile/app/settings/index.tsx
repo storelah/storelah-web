@@ -103,7 +103,7 @@ export default function SettingsScreen() {
           <ListRow
             icon="ai"
             title="Connected AIs"
-            subtitle="Let Claude, ChatGPT and others use your data"
+            subtitle="Ask Claude or ChatGPT about what you keep here"
             onPress={() => router.push(LINKS.connectedAis)}
             testID="settings-connected-ais"
           />

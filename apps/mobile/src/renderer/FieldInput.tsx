@@ -11,6 +11,7 @@ import { isUnnamedHere, placeInputText } from "@storelah/shared/location";
 import { optionsOf, type EntryField, type RawValue } from "@/lib/validate";
 import { Text } from "@/ui/Text";
 import {
+  caretOf,
   FONTS,
   RADII,
   accentShows,
@@ -131,6 +132,7 @@ function TypedInput({ field, onChange, today, error, editable = true, testID }: 
         placeholder={placeholderOf(field)}
         placeholderTextColor={page.placeholder}
         keyboardAppearance={page.keyboard}
+        {...caretOf(page)}
         {...typing}
         accessibilityLabel={fieldLabel(field)}
         accessibilityHint={error}
@@ -179,6 +181,7 @@ function PlaceInput({ field, onChange, error, editable = true, testID }: FieldIn
         placeholder={here ? "Current location (add a name)" : field.description || "Where, e.g. KLCC Park"}
         placeholderTextColor={page.placeholder}
         keyboardAppearance={page.keyboard}
+        {...caretOf(page)}
         {...typingProps(field.type)}
         accessibilityLabel={fieldLabel(field)}
         accessibilityHint={error}

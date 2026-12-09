@@ -62,7 +62,17 @@ import { Icon, iconStroke } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
-import { FONTS, LookProvider, lookOf, ROW_WASH, useLook, useShelfInk, useTheme, type ShelfInk } from "@/ui/tokens";
+import {
+  caretOf,
+  FONTS,
+  LookProvider,
+  lookOf,
+  ROW_WASH,
+  useLook,
+  useShelfInk,
+  useTheme,
+  type ShelfInk,
+} from "@/ui/tokens";
 
 import {
   NOTHING_YET,
@@ -374,6 +384,7 @@ function RecentSearch({
           placeholder="Search"
           placeholderTextColor={t.placeholder}
           keyboardAppearance={t.keyboard}
+          {...caretOf(t)}
           accessibilityLabel="Search recently added"
           autoComplete="off"
           autoCorrect={false}

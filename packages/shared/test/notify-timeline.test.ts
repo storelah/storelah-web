@@ -12,8 +12,10 @@ import {
   byApp,
   cardLabel,
   dayLabel,
+  heatStep,
   monthLabel,
   orderCards,
+  reminderCounts,
   reminderDays,
   TIMELINE_ALL,
   TIMELINE_EMPTY,
@@ -346,6 +348,45 @@ describe("month rows and words", () => {
     const u = upCards([{ appSlug: "todo", appName: "To-do", rows: ROWS }], [], TODAY);
     assert.deepEqual(reminderDays(t, u, TODAY), [TODAY, "2026-11-16", "2026-11-19", "2026-11-29"]);
     assert.deepEqual(reminderDays([], [], TODAY), []);
+  });
+
+  // Round 97 (founder: "heatmap or activities. light blue to darker light blue"): Pick a day tints each day by how many.
+  test("Pick a day's heatmap: how many reminders each day holds, today's cards all on today", () => {
+    const t = todayCards(items(), ROWS, TODAY, APPS);
+    const u = upCards([{ appSlug: "todo", appName: "To-do", rows: ROWS }], [], TODAY);
+    const counts = reminderCounts(t, u, TODAY);
+    // Every Today card, the overdue ones included, is counted on today; Coming up's on their own days.
+    assert.equal(counts[TODAY], t.length);
+    for (const day of new Set(u.map((c) => c.day)))
+      assert.equal(counts[day], u.filter((c) => c.day === day).length, day);
+    assert.equal(
+      Object.values(counts).reduce((a, b) => a + b, 0),
+      t.length + u.length,
+    );
+    // The same days the dots had, and nothing for a day with none.
+    assert.deepEqual(Object.keys(counts).sort(), reminderDays(t, u, TODAY));
+    assert.equal(counts["2026-11-17"], undefined);
+    assert.deepEqual(reminderCounts([], [], TODAY), {});
+  });
+
+  test("a day's count is one of four steps, four or more the deepest; none is no step", () => {
+    const card = (day: string) => ({ day }) as ReminderCard;
+    const counts = reminderCounts(
+      [card("2026-11-13"), card(TODAY)],
+      [
+        "2026-11-16",
+        "2026-11-16",
+        "2026-11-16",
+        "2026-11-20",
+        "2026-11-20",
+        "2026-11-20",
+        "2026-11-20",
+        "2026-11-20",
+      ].map(card),
+      TODAY,
+    );
+    assert.deepEqual(counts, { [TODAY]: 2, "2026-11-16": 3, "2026-11-20": 5 });
+    assert.deepEqual([undefined, 0, 1, 2, 3, 4, 5, 12].map(heatStep), [0, 0, 1, 2, 3, 4, 4, 4]);
   });
 });
 

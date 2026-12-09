@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, within } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 
 import { DATE_POPUP, DatePopup, dayCellLabel } from "@/ui/DatePopup";
-import { COLORS, DAY_FAINT } from "@/ui/tokens";
+import { setAppearance } from "@/ui/appearance";
+import { COLORS, DAY_FAINT, PICK_HEAT } from "@/ui/tokens";
 
 const style = (id: string) => StyleSheet.flatten(screen.getByTestId(id).props.style);
 
@@ -38,11 +39,22 @@ describe("DatePopup (board v120 round 93, one Pick a day)", () => {
     expect(style("date-popup-2026-12-06").width).toBeUndefined();
   });
 
-  it("underlines today's number in 600 and puts the day set on the soft grey disc, no blue", () => {
+  it("underlines today's number in 600 and puts the day set on the soft grey square, no blue", () => {
     render(<DatePopup value="2026-11-26" today="2026-11-24" onPick={() => {}} onClose={() => {}} />);
     expect(screen.getByTestId("date-popup-today")).toBeOnTheScreen();
     expect(screen.getByText("24")).toHaveStyle({ fontFamily: "Geist-SemiBold", color: COLORS.ink });
-    expect(style("date-popup-picked")).toMatchObject({ backgroundColor: COLORS.surface });
+    // Round 97: each day a 38 pt rounded square (radius 10) centred in a 44 pt row.
+    expect(style("date-popup-picked")).toMatchObject({
+      backgroundColor: COLORS.surface,
+      width: 38,
+      height: 38,
+      borderRadius: 10,
+    });
+    expect(style("date-popup-2026-11-26")).toMatchObject({
+      height: 44,
+      alignItems: "center",
+      justifyContent: "center",
+    });
     expect(screen.getByText("26")).toHaveStyle({ color: COLORS.ink });
     expect(screen.getByTestId("date-popup-2026-11-26")).toBeSelected();
     expect(screen.getByTestId("date-popup-2026-11-24")).not.toBeSelected();
@@ -96,21 +108,45 @@ describe("DatePopup (board v120 round 93, one Pick a day)", () => {
     expect(screen.getByText("January 2027")).toBeOnTheScreen();
   });
 
-  it("dots the days with something on them and says so", () => {
+  // Round 97 (founder: "heatmap or activities. light blue to darker light blue"): no dots; a day's square tinted by how
+  // many reminders it holds, one to four or more, its number in the heat's ink; the day set keeps its grey.
+  it.each(["light", "dark"] as const)("tints each day by how many reminders it holds, in %s", (scheme) => {
+    act(() => setAppearance(scheme));
+    const heat = PICK_HEAT[scheme];
     render(
       <DatePopup
-        value={null}
+        value="2026-11-28"
         today="2026-11-24"
-        dots={["2026-11-24", "2026-11-26"]}
-        dotSays="has notifications"
+        counts={{ "2026-11-24": 1, "2026-11-25": 2, "2026-11-26": 3, "2026-11-27": 7, "2026-11-28": 2 }}
         onPick={() => {}}
         onClose={() => {}}
       />,
     );
-    expect(screen.getByTestId("date-popup-dot-2026-11-26")).toBeOnTheScreen();
-    expect(screen.queryByTestId("date-popup-dot-2026-11-25")).toBeNull();
-    expect(screen.getByLabelText("Tuesday 24 November, today, has notifications")).toBeOnTheScreen();
-    expect(dayCellLabel("2026-11-26", { dot: "has notifications" })).toBe("Thursday 26 November, has notifications");
+    expect(heat.steps).toEqual(
+      scheme === "light" ? ["#e6f3ff", "#cce6ff", "#add8ff", "#8cc8ff"] : ["#2b3c4e", "#334d69", "#3a5f83", "#41709e"],
+    );
+    expect(heat.ink).toBe(scheme === "light" ? "#0a0a0a" : "#ffffff");
+    (["24", "25", "26", "27"] as const).forEach((d, k) => {
+      expect(style(`date-popup-heat-2026-11-${d}`)).toMatchObject({
+        backgroundColor: heat.steps[k],
+        width: 38,
+        height: 38,
+        borderRadius: 10,
+      });
+      expect(within(screen.getByTestId(`date-popup-2026-11-${d}`)).getByText(String(Number(d)))).toHaveStyle({
+        color: heat.ink,
+      });
+    });
+    expect(screen.queryByTestId("date-popup-heat-2026-11-23")).toBeNull();
+    // The day set: its grey in place of the tint.
+    expect(screen.queryByTestId("date-popup-heat-2026-11-28")).toBeNull();
+    expect(screen.getByTestId("date-popup-picked")).toBeOnTheScreen();
+    expect(screen.queryAllByTestId(/^date-popup-dot-/)).toHaveLength(0);
+    expect(screen.getByLabelText("Tuesday 24 November, today, 1 reminder")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Friday 27 November, 7 reminders")).toBeOnTheScreen();
+    expect(dayCellLabel("2026-11-26", { count: 3 })).toBe("Thursday 26 November, 3 reminders");
+    expect(dayCellLabel("2026-11-23")).toBe("Monday 23 November");
+    act(() => setAppearance("system"));
   });
 
   it("closes on Close and on the dimmed page, with nothing picked", () => {

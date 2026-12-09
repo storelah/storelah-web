@@ -4,15 +4,23 @@
 // A fill (the Heatmap's step, To-do's shading) takes the cell, its number in the step's ink (600 on the Heatmap's,
 // board round 83). A tap opens the day's sheet. Today is its number in 600 over a 2 pt underline 4 under its baseline,
 // in the number's own colour (`#cal-card .cd.today .n`); the day picked (the last one tapped, its sheet's) sits on a
-// 30 pt soft grey disc with its number in ink, on a fill too (board v120 round 93 `.cd.sel`, the founder's 1 Dec
-// marks: PICKED_DISC). No rings, borders, outlines or blue. Activity's dots sit at 39. The key goes one line under the
+// 30 pt soft grey rounded square (radius 10, round 97) with its number in ink, on a fill too (board v120 round 93
+// `.cd.sel`, the founder's 1 Dec marks: PICKED_DISC, PICKED_RADIUS). No rings, borders, outlines or blue. Activity's dots sit at 39. The key goes one line under the
 // grid.
 //
 // On iOS the board's keyboard focus rings have no touch counterpart, so none are drawn.
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { Text } from "@/ui/Text";
-import { FONTS, PICKED_DISC, useTheme, useThemedStyles, type CalendarStep, type ThemeLook } from "@/ui/tokens";
+import {
+  FONTS,
+  PICKED_DISC,
+  PICKED_RADIUS,
+  useTheme,
+  useThemedStyles,
+  type CalendarStep,
+  type ThemeLook,
+} from "@/ui/tokens";
 import { Underline } from "@/ui/Underline";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -205,7 +213,9 @@ const styles = StyleSheet.create({
     width: PICKED_DISC,
     height: PICKED_DISC,
     marginLeft: -PICKED_DISC / 2,
-    borderRadius: PICKED_DISC / 2,
+    // Round 97: a rounded square, not a disc (one fact, once: the picked day's mark everywhere).
+    borderRadius: PICKED_RADIUS,
+    borderCurve: "continuous",
   },
   date: { textAlign: "center", ...DATE_TYPE },
   dots: {

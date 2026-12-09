@@ -47,7 +47,7 @@ import { Icon } from "@/ui/Icon";
 import { useNoPageSwipe } from "@/ui/page-swipe";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, DATA_ADD_SHADOW, FONTS, useTheme, useThemedStyles, type ThemeLook } from "@/ui/tokens";
+import { caretOf, COLORS, DATA_ADD_SHADOW, FONTS, useTheme, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
 import { useDataBarHeight } from "./data-bar";
 import { dataEmpty, noMatchesFor } from "./data-empty";
@@ -176,6 +176,7 @@ function DataBar({
               placeholder={col.writePolicy === "locked" ? "Search" : `Search ${col.label}`}
               placeholderTextColor={theme.placeholder}
               keyboardAppearance={theme.keyboard}
+              {...caretOf(theme)}
               accessibilityLabel={`Search ${col.label}`}
               autoComplete="off"
               autoCorrect={false}
@@ -337,19 +338,19 @@ function Table({
       <Animated.ScrollView
         onScroll={onScroll}
         scrollEventThrottle={16}
+        // Starts at the band's foot (`topInset`), not padded under it, so the pull's spinner shows there (as Home's under
+        // the status bar's strip, a9ccdcc2: iOS didn't move it by progressViewOffset); it draws past its top so the
+        // band's glass still has the rows under it as they scroll.
+        style={topInset ? { marginTop: topInset, overflow: "visible" } : undefined}
         contentInsetAdjustmentBehavior={topInset ? "never" : "automatic"}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
-        scrollIndicatorInsets={{ top: topInset, bottom: barHeight }}
-        contentContainerStyle={[
-          { paddingTop: topInset, paddingBottom: alone ? barHeight : barHeight + 16 },
-          alone ? styles.grow : null,
-        ]}
+        scrollIndicatorInsets={{ bottom: barHeight }}
+        contentContainerStyle={[{ paddingBottom: alone ? barHeight : barHeight + 16 }, alone ? styles.grow : null]}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
-            progressViewOffset={topInset}
             // No tint (round 93): the system's spinner keeps its haptic (RN #43388), one look everywhere.
           />
         }
@@ -375,7 +376,6 @@ function Table({
             rows={shown}
             widths={widths}
             scrollY={scrollY}
-            topInset={topInset}
             swipe={swipe}
             loading={reader.isPending}
             more={reader.isFetchingNextPage}

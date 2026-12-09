@@ -480,9 +480,15 @@ export function AppPage({
                   keyboardShouldPersistTaps="handled"
                   // A form's multiline field has no return key to close the keyboard: dragging the page does.
                   keyboardDismissMode="interactive"
+                  // The pull's spinner shows under the band (board `.ptr`: its edge is `.abar`'s foot), as Home's shows
+                  // under the status bar's strip (a9ccdcc2): iOS draws it at the scroll view's top and didn't move it by
+                  // progressViewOffset, so from behind the band it never showed. A fixed app's scroll view starts at the
+                  // band's foot instead of being padded under it, and draws past its top (overflow visible) so the
+                  // band's glass still has the page under it as it scrolls.
+                  style={topInset ? { marginTop: topInset, overflow: "visible" } : undefined}
                   contentInsetAdjustmentBehavior={fixed ? "never" : "automatic"}
-                  contentContainerStyle={{ paddingTop: topInset, paddingBottom: tabBarInset }}
-                  scrollIndicatorInsets={{ top: topInset, bottom: tabBarInset }}
+                  contentContainerStyle={{ paddingBottom: tabBarInset }}
+                  scrollIndicatorInsets={{ bottom: tabBarInset }}
                   onScroll={fixed ? onPageScroll : undefined}
                   scrollEventThrottle={fixed ? 16 : undefined}
                   scrollEnabled={!dragging}
@@ -497,7 +503,6 @@ export function AppPage({
                       <RefreshControl
                         refreshing={refreshing}
                         onRefresh={onRefresh}
-                        progressViewOffset={topInset}
                         // No tint (round 93): the system's spinner keeps its haptic (RN #43388), one look everywhere.
                       />
                     ) : undefined

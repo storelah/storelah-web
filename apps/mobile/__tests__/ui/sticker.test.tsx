@@ -28,7 +28,7 @@ describe("Sticker", () => {
     expect(svg.props.height).toBe(24);
     expect(svg.props.xml).toBe(stickerXml(id, THEME.light.brandInk));
     // Phosphor Regular's 16 on its 256 grid is the board's 1.5 at 24.
-    expect(svg.props.xml).toMatch(/^<svg [^>]*viewBox="0 0 256 256" fill="#185aff">/);
+    expect(svg.props.xml).toMatch(/^<svg [^>]*viewBox="0 0 256 256" fill="#0084ff">/);
     expect(svg.props.xml).toContain('stroke-width="16"');
     expect(svg.props.xml).not.toContain("currentColor");
   });
@@ -39,11 +39,11 @@ describe("Sticker", () => {
       width: 44,
       height: 44,
       borderRadius: 22,
-      backgroundColor: "#e8efff",
+      backgroundColor: "#e6f3ff",
     });
     act(() => setAppearance("dark"));
-    expect(getByTestId("stk", HIDDEN)).toHaveStyle({ backgroundColor: "#16234a" });
-    expect(UNSAFE_getByType(SvgXml).props.xml).toBe(stickerXml("jar", "#6b97ff"));
+    expect(getByTestId("stk", HIDDEN)).toHaveStyle({ backgroundColor: "#0e2c4a" });
+    expect(UNSAFE_getByType(SvgXml).props.xml).toBe(stickerXml("jar", "#5cb0ff"));
   });
 
   it("is hidden from screen readers", () => {

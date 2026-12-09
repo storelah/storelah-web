@@ -22,8 +22,9 @@ export const COLORS = {
   track: "#f6f6f7",
   trackInk: "#52525b",
   trackInkHover: "#0a0a0a",
-  // Storelah's own blue (the sphere's lit band): its avatar and the verified badge on its official templates.
-  brand: "#185aff",
+  // Storelah's blue, Messenger blue since board round 96: its avatar, the verified badge on its official templates
+  // and the app's accents. The logo's sphere and the wordmark keep their own #185aff.
+  brand: "#0084ff",
   ok: "#16a34a",
   warn: "#d97706",
   bad: "#dc2626",
@@ -73,8 +74,8 @@ export const COLORS = {
   fcDark: "#3e3e45",
   over: "#dc2626",
   overDark: "#f87171",
-  brandTint: "#e8efff",
-  brandTintDark: "#16234a",
+  brandTint: "#e6f3ff",
+  brandTintDark: "#0e2c4a",
   // An app's first and second list (To-do's Work and Personal): each list's colour, which tints its badges, and its ink.
   list1: "#2196f3",
   list1Ink: "#0b5fb0",

@@ -60,7 +60,7 @@ describe("ThemeRoot", () => {
   it("gives the navigation theme the page, so a standard-title header is never a light card on the dark page", () => {
     expect(navigationTheme(THEME.dark)).toMatchObject({
       dark: true,
-      colors: { background: "#121214", card: "#121214", text: "#f4f4f5", border: "#2c2c31", primary: "#6b97ff" },
+      colors: { background: "#121214", card: "#121214", text: "#f4f4f5", border: "#2c2c31", primary: "#5cb0ff" },
     });
     expect(navigationTheme(THEME.light)).toMatchObject({
       dark: false,

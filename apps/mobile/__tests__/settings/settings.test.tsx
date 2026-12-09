@@ -211,8 +211,9 @@ describe("Settings", () => {
     expect(screen.getByTestId("quota-ingest-fill")).toHaveStyle({ width: "0%" });
   });
 
-  it("opens Connected AIs from its row", () => {
+  it("opens Connected AIs from its row, which says what it's for in the board's words (round 97)", () => {
     show(me());
+    expect(screen.getByText("Ask Claude or ChatGPT about what you keep here")).toBeOnTheScreen();
     fireEvent.press(screen.getByTestId("settings-connected-ais"));
     expect(mockPush).toHaveBeenCalledWith("/settings/connected-ais");
   });

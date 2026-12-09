@@ -19,7 +19,6 @@ import { moneyItems, upNextItems, type UpNextItem, type UpNextLine } from "@stor
 
 import NotificationsScreen from "../../app/(tabs)/notifications/index";
 import { heldLine, heldShift, HeldUnderBar } from "@/features/notifications/HeldUnderBar";
-import { gridPath, TitleGrid, TITLE_GRID } from "@/features/notifications/TitleGrid";
 import { DOCK_HEIGHT } from "@/features/shell/FloatingTabBar";
 import { useFlowToast } from "@/features/numbers/FlowToast";
 import { UndoRing, useUndo } from "@/features/shell/UndoRing";
@@ -662,17 +661,18 @@ describe("Pick a day and Home's line", () => {
     expect(screen.queryByRole("button", { name: "Settings" })).toBeNull();
   });
 
-  it("opens the month popup: reminders dotted, days before today spent, a pick goes to its day and closes", async () => {
+  it("opens the month popup: reminders as a heatmap, days before today spent, a pick goes to its day and closes", async () => {
     show();
     await waitFor(() => expect(cards().length).toBeGreaterThan(0));
     await act(async () => fireEvent.press(screen.getByRole("button", { name: "Pick a day" })));
     expect(screen.getByTestId("pick-day")).toBeOnTheScreen();
     expect(screen.getByText("November 2026")).toBeOnTheScreen();
-    // Today (Sun 15) and the days Coming up has something on.
+    // Today (Sun 15) and the days Coming up has something on are tinted by how many (round 97); there are no dots.
     for (const day of [TODAY, "2026-11-16", "2026-11-19", "2026-11-20"])
-      expect(screen.getByTestId(`pick-day-dot-${day}`)).toBeOnTheScreen();
-    expect(screen.queryByTestId("pick-day-dot-2026-11-17")).toBeNull();
-    expect(screen.getByLabelText("Sunday 15 November, today, has notifications")).toBeOnTheScreen();
+      expect(screen.getByTestId(`pick-day-heat-${day}`)).toBeOnTheScreen();
+    expect(screen.queryByTestId("pick-day-heat-2026-11-17")).toBeNull();
+    expect(screen.queryAllByTestId(/^pick-day-dot-/)).toHaveLength(0);
+    expect(screen.getByLabelText(/^Sunday 15 November, today, \d+ reminders?$/)).toBeOnTheScreen();
     expect(screen.getByTestId("pick-day-today")).toBeOnTheScreen();
     expect(screen.queryByTestId("pick-day-picked")).toBeNull();
     expect(screen.getByTestId("pick-day-2026-11-14")).toBeDisabled();
@@ -683,9 +683,10 @@ describe("Pick a day and Home's line", () => {
     expect(screen.queryByTestId("pick-day")).toBeNull();
     expect(useNotificationsDay.getState().picked).toBe("2026-11-19");
     expect(tab("up")).toBeSelected();
-    // Open again: the day picked on the grey disc; Close leaves the pick as it was.
+    // Open again: the day picked on the grey square in place of its tint; Close leaves the pick as it was.
     await act(async () => fireEvent.press(screen.getByRole("button", { name: "Pick a day" })));
     expect(within(screen.getByTestId("pick-day-2026-11-19")).getByTestId("pick-day-picked")).toBeOnTheScreen();
+    expect(screen.queryByTestId("pick-day-heat-2026-11-19")).toBeNull();
     await act(async () => fireEvent.press(screen.getByTestId("pick-day-close")));
     expect(screen.queryByTestId("pick-day")).toBeNull();
     expect(useNotificationsDay.getState().picked).toBe("2026-11-19");
@@ -766,7 +767,7 @@ describe("the app filter", () => {
     });
   });
 
-  it("narrows both tabs and Pick a day's dots to the app picked, a view only", async () => {
+  it("narrows both tabs and Pick a day's heatmap to the app picked, a view only", async () => {
     show();
     await waitFor(() => expect(cards().length).toBeGreaterThan(0));
     const before = cards().length;
@@ -777,11 +778,11 @@ describe("the app filter", () => {
     );
     expect(cards().every((c) => /^reminder-card-finance:/.test(c.props.testID))).toBe(true);
     expect(cards().length).toBeLessThan(before);
-    // Coming up: only Expenses' commitment; the popup's dots follow.
+    // Coming up: only Expenses' commitment; the popup's heatmap follows.
     await act(async () => fireEvent.press(tab("up")));
     expect(cards().every((c) => /^reminder-card-finance:/.test(c.props.testID))).toBe(true);
     const dots = () =>
-      screen.queryAllByTestId(/^pick-day-dot-/).map((d) => String(d.props.testID).slice("pick-day-dot-".length));
+      screen.queryAllByTestId(/^pick-day-heat-/).map((d) => String(d.props.testID).slice("pick-day-heat-".length));
     await act(async () => fireEvent.press(screen.getByRole("button", { name: "Pick a day" })));
     expect(dots()).toEqual([TODAY, "2026-11-20"]);
     await act(async () => fireEvent.press(screen.getByTestId("pick-day-close")));
@@ -791,18 +792,10 @@ describe("the app filter", () => {
   });
 });
 
-describe("the grid behind the title (board v103)", () => {
-  it("draws 40 pt hairlines on each cell's far edge, the ink at 7%, fading out over its last 36", () => {
-    expect(gridPath(100, 106)).toBe("M39.5 0V106M79.5 0V106M0 39.5H100M0 79.5H100");
-    expect(TITLE_GRID).toMatchObject({ cell: 40, line: 1, share: 0.07, fade: 36 });
-    render(<TitleGrid height={106} />);
-    const grid = screen.getByTestId("notifications-grid", { includeHiddenElements: true });
-    expect(StyleSheet.flatten(grid.props.style)).toMatchObject({ position: "absolute", bottom: 0, height: 106 });
-    expect(grid.props.pointerEvents).toBe("none");
-  });
-
-  it("draws nothing until it knows where the switch is", () => {
-    render(<TitleGrid height={0} />);
+describe("the page's background (round 97)", () => {
+  it("is plain: no grid of lines behind the title", async () => {
+    show();
+    await waitFor(() => expect(cards().length).toBeGreaterThan(0));
     expect(screen.queryByTestId("notifications-grid", { includeHiddenElements: true })).toBeNull();
   });
 });

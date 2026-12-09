@@ -9,11 +9,12 @@
 // picked takes a soft fill of the app's colour. Under the tiles (`dots`, revision 4 only), a dot for each week of the
 // week's month, its own a dash.
 // With `strip` (revision 9, board v93 `.wk-strip`, round 50 and later) the week is one row of seven days instead: each
-// its weekday (500 13/16, the quiet grey; today's in ink, SemiBold) over its date in a 38 pt circle (500 17, the quiet
-// grey); no counts, no ticks and no dots. Its list always shows under it. One mark per meaning (round 80, the founder,
-// 1 Dec: "Remove the blue colour. Indicate today as the underline date, and the current circular grey colour will be
-// the selected date indicator, simple as that"): the day picked on the second grey's disc (`surface2`), its number
-// SemiBold in ink; today's number SemiBold in ink over the 2 pt underline 4 under its baseline that the calendars give
+// its weekday (500 13/16, the quiet grey; today's in ink, SemiBold) over its date (500 17, the quiet grey); no counts,
+// no ticks and no dots. Its list always shows under it. One mark per meaning (round 80, the founder, 1 Dec: "Remove the
+// blue colour. Indicate today as the underline date, and the current circular grey colour will be the selected date
+// indicator, simple as that"; round 97: "make it well padded square grey box instead"): the day picked is one grey
+// rounded square (`surface`, radius 10, 46 wide, 10 above and below) round its weekday and number, its number SemiBold
+// in ink; today's number SemiBold in ink over the 2 pt underline 4 under its baseline that the calendars give
 // today (calendarGrid.tsx); today picked has both. No blue anywhere.
 // Nothing picked is today, on the week that holds it; a tap on another day picks it and opens its list (`show`), on the
 // picked one folds or opens it. While the summary shows a set in the fold (`set`), no day is picked, and a tap on a day
@@ -117,14 +118,16 @@ function WeekStrip({ node }: BlockProps) {
               testID={`tile-${date}`}
             >
               {({ pressed }) => (
-                <>
+                // Round 97: the day picked is one grey box round its weekday and number; a press shows the box it
+                // will become.
+                <View
+                  style={[styles.stripBox, mark.selected || pressed ? themed.surface : null]}
+                  testID={`tile-mark-${date}`}
+                >
                   <Text style={[styles.stripWd, themed.secondary, now ? [styles.stripWdNow, themed.ink] : null]}>
                     {SHORT(date)}
                   </Text>
-                  <View
-                    style={[styles.stripN, mark.selected || pressed ? themed.surface2 : null]}
-                    testID={`tile-mark-${date}`}
-                  >
+                  <View style={styles.stripN}>
                     {mark.today ? (
                       <Underline {...STRIP_DATE} {...TODAY_LINE} color={t.ink.ink} testID={`tile-today-${date}`}>
                         {number}
@@ -133,7 +136,7 @@ function WeekStrip({ node }: BlockProps) {
                       number
                     )}
                   </View>
-                </>
+                </View>
               )}
             </Pressable>
           );
@@ -301,12 +304,22 @@ function WeekDots({ monday, color, off }: { monday: string; color: string; off: 
 const GAP = 6;
 
 const styles = StyleSheet.create({
-  // `.wk-strip`: seven equal columns; `.ws`: 4 above, 2 under, 4 between the weekday and the date.
+  // `.wk-strip`: seven equal columns. Round 97 `.ws`: a box 46 wide in its column, 10 above and below, 4 between the
+  // weekday and the date, radius 10 (64 tall, as before); the picked day's is grey (`--surface`).
   strip: { flexDirection: "row", marginTop: 12, marginBottom: 2 },
-  stripDay: { flex: 1, alignItems: "center", gap: 4, paddingTop: 4, paddingBottom: 2 },
+  stripDay: { flex: 1, alignItems: "center" },
+  stripBox: {
+    width: 46,
+    alignItems: "center",
+    gap: 4,
+    paddingVertical: 10,
+    borderRadius: 10,
+    borderCurve: "continuous",
+  },
   stripWd: { fontFamily: FONTS.medium, fontSize: 13, lineHeight: 16 },
   stripWdNow: { fontFamily: FONTS.semibold },
-  stripN: { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center" },
+  // `.ws-n` (round 97): 24 tall, no disc of its own.
+  stripN: { height: 24, alignItems: "center", justifyContent: "center" },
   stripNum: { fontFamily: FONTS.medium, ...STRIP_DATE },
   stripNumMarked: { fontFamily: FONTS.semibold },
   // `.wk-page`: 12 under the header, 2 above what follows.
@@ -372,7 +385,6 @@ const makeThemed = (t: ThemeLook) =>
     secondary: { color: t.secondaryText },
     bg: { backgroundColor: t.ink.bg },
     surface: { backgroundColor: t.ink.surface },
-    surface2: { backgroundColor: t.ink.surface2 },
     badgeRing: { boxShadow: `0 0 0 2px ${t.ink.surface}` },
     onAccent: { color: t.dark ? TODO_POSTER.ink : COLORS.accentInk },
   });

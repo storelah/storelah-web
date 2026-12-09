@@ -338,6 +338,12 @@ describe("Data", () => {
       flexGrow: 1,
       paddingBottom: 64 + 34,
     });
+    // The pull's spinner shows under the band: the scroll view starts at the band's foot (118 here), not padded under
+    // it, as Home's starts under the status bar (a9ccdcc2), and draws past its top for the band's glass.
+    const scroll = screen.getByTestId("app-scroll");
+    expect(StyleSheet.flatten(scroll.props.style)).toMatchObject({ marginTop: 118, overflow: "visible" });
+    expect(StyleSheet.flatten(scroll.props.contentContainerStyle).paddingTop).toBeUndefined();
+    expect(scroll.props.refreshControl.props.progressViewOffset).toBeUndefined();
   });
 
   it("Money in's and Commitments' empty states say only that they're empty", async () => {

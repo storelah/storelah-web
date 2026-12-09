@@ -12,7 +12,7 @@ import { create } from "zustand";
 import { Text } from "@/ui/Text";
 import type { WindowRect } from "@/ui/Menu";
 import { measureInWindow } from "@/ui/measure";
-import { CAPTURE_CARD, CAPTURE_CARD_SHADOW, FONTS, useSchemed } from "@/ui/tokens";
+import { CAPTURE_CARD, captureCardShadow, FONTS, useSchemed } from "@/ui/tokens";
 
 import { ARC_MS, LIFT_MS, LIFT_SCALE, arcAt, arcOf } from "./fly";
 
@@ -93,7 +93,7 @@ function DropChip({ drop, origin }: { drop: Drop; origin: { x: number; y: number
           left: drop.from.x - origin.x - CHIP_PAD.x,
           top: drop.from.y - origin.y - CHIP_PAD.y,
           backgroundColor: look.bg,
-          boxShadow: `${CAPTURE_CARD_SHADOW}, 0 0 0 0.5px ${look.edge}`,
+          boxShadow: captureCardShadow(look.edge),
         },
         style,
       ]}

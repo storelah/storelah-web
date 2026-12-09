@@ -162,7 +162,6 @@ export function TemplateGrid({
   rows,
   widths,
   scrollY,
-  topInset,
   swipe: action,
   loading,
   more = false,
@@ -173,9 +172,8 @@ export function TemplateGrid({
   columns: readonly TableColumn[];
   rows: readonly TableRowModel[];
   widths: readonly number[];
-  /** The page's scroll, so the header strip stays under its bar. */
+  /** The page's scroll, so the header strip stays under its bar (the scroll view starts at the bar's foot). */
   scrollY: SharedValue<number>;
-  topInset: number;
   /** What a row's left swipe shows, or null for none. */
   swipe: GridSwipe | null;
   /** The first rows are being read: bones in their place. */
@@ -205,9 +203,9 @@ export function TemplateGrid({
   });
   const onLayout = useCallback(
     (e: LayoutChangeEvent) => {
-      stickAt.set(e.nativeEvent.layout.y - topInset);
+      stickAt.set(e.nativeEvent.layout.y);
     },
-    [stickAt, topInset],
+    [stickAt],
   );
   const stuck = useAnimatedStyle(() => ({ transform: [{ translateY: Math.max(0, scrollY.get() - stickAt.get()) }] }));
   const follows = useAnimatedStyle(() => ({ transform: [{ translateX: -scrollX.get() }] }));

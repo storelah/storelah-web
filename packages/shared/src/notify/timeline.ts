@@ -363,11 +363,27 @@ export function timelineGroups(
 }
 
 /**
- * The days Pick a day marks with a dot: every Today card's day counted as today (the overdue ones too, as the board
- * counts them), and every Coming up card's own day.
+ * How many reminders each day holds, for Pick a day's heatmap (board round 97, `SHEETS["n-date"]`'s `cnt`): every Today
+ * card counted on today (the overdue ones too), and every Coming up card on its own day. A day with none is left out.
  */
+export function reminderCounts(
+  today: readonly ReminderCard[],
+  up: readonly ReminderCard[],
+  todayDay: Ymd,
+): Record<Ymd, number> {
+  const counts: Record<Ymd, number> = {};
+  if (today.length) counts[todayDay] = today.length;
+  for (const c of up) counts[c.day] = (counts[c.day] ?? 0) + 1;
+  return counts;
+}
+
+/** The days that hold a reminder (reminderCounts' days), in order. */
 export function reminderDays(today: readonly ReminderCard[], up: readonly ReminderCard[], todayDay: Ymd): Ymd[] {
-  const days = new Set<Ymd>(up.map((c) => c.day));
-  if (today.length) days.add(todayDay);
-  return [...days].sort();
+  return Object.keys(reminderCounts(today, up, todayDay)).sort();
+}
+
+/** Pick a day's heat step for a day's count: 0 for none, then 1, 2, 3, and 4 for four or more (`nh1` to `nh4`). */
+export function heatStep(count: number | undefined): 0 | 1 | 2 | 3 | 4 {
+  if (!count || count < 1) return 0;
+  return Math.min(4, Math.floor(count)) as 1 | 2 | 3 | 4;
 }

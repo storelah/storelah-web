@@ -111,6 +111,12 @@ describe("Connected AIs", () => {
     await waitFor(() => expect(screen.getByTestId("connect-claude")).toBeOnTheScreen());
     expect(screen.getByText(CONNECT_COPY.claudePhone)).toBeOnTheScreen();
     expect(CONNECT_COPY.claudePhone).toMatch(/^Opens Claude on the web\./);
+    // Round 97: the page opens on the board's words.
+    expect(
+      screen.getByText(
+        "Ask Claude or ChatGPT about anything you keep here, like your spending or to-dos. You choose what each one can see and change.",
+      ),
+    ).toBeOnTheScreen();
     fireEvent.press(screen.getByTestId("connect-claude"));
     expect(open).toHaveBeenCalledWith(claudeConnectUrl(MCP_URL));
     expect(open.mock.calls[0]?.[0]).toContain("connectorUrl=http%3A%2F%2Flocalhost%3A3000%2Fmcp");

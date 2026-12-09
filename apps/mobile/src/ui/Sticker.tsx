@@ -77,5 +77,5 @@ const styles = StyleSheet.create({
   },
 });
 
-// Colour only, one set per scheme: the brand's tint (`--brand-tint`: #e8efff, dark #16234a).
+// Colour only, one set per scheme: the brand's tint (`--brand-tint`: #e6f3ff, dark #0e2c4a).
 const makeThemed = (t: ThemeLook) => StyleSheet.create({ disc: { backgroundColor: t.brandTint } });
