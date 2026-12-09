@@ -6,6 +6,11 @@ type KvSchema = {
   "storelah:onboarded": boolean;
   /** Who gave the AI processing consent on this device, and when (ISO). Consent is personal, so it is per user. */
   "storelah:consent": { userId: string; at: string };
+  /**
+   * When Continue with Google was pressed on Sign in (ISO): the agreement its footnote asks for, given before anyone is
+   * signed in. Kept only until GET /api/me names who signed in, who then takes it as their consent (lib/consent.ts).
+   */
+  "storelah:consentPending": string;
   /** ISO time of the last visit to Notifications (unread badge). */
   "storelah:logsVisit": string;
   "storelah:buildModel": string;

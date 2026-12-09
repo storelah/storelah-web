@@ -14,7 +14,7 @@ import { useMe } from "@/lib/api/queries/me";
 import { authClient } from "@/lib/auth/client";
 import { useSession, type SessionState } from "@/lib/auth/session";
 import { registerOutbox, signOut } from "@/lib/auth/sign-out";
-import { consentGivenAt, giveConsent } from "@/lib/consent";
+import { agreeBeforeSignIn, consentGivenAt, giveConsent, pendingConsentAt } from "@/lib/consent";
 import { kv } from "@/lib/kv";
 import { setAppearance } from "@/ui/appearance";
 import { COLORS, DARK_INK, PAGE_DARK_INK, THEME, ThemeInkProvider } from "@/ui/tokens";
@@ -464,7 +464,7 @@ describe("Sign out", () => {
     unregister();
   });
 
-  it("keeps consent until the sign-out request finishes, so the consent screen never shows mid sign-out", async () => {
+  it("keeps consent until the sign-out request finishes, so Sign in never asks for it mid sign-out", async () => {
     let finish: () => void = () => {};
     (authClient.signOut as jest.Mock).mockImplementationOnce(
       () => new Promise((resolve) => (finish = () => resolve({}))),
@@ -486,7 +486,6 @@ describe("Sign out", () => {
     expect(consentGivenAt("u1")).toBeNull();
     expect(kv.get("storelah:logsVisit")).toBeNull();
     expect(mockReplace).toHaveBeenCalledWith("/sign-in");
-    expect(mockReplace).not.toHaveBeenCalledWith("/consent");
   });
 
   it("wipes the outbox, cache and this user's keys when confirmed", async () => {
@@ -498,6 +497,7 @@ describe("Sign out", () => {
     const client = newClient();
     client.setQueryData(["apps"], { apps: [] });
     giveConsent("u1");
+    agreeBeforeSignIn();
     kv.set("storelah:logsVisit", "2026-10-01T00:00:00.000Z");
     kv.set("storelah:onboarded", true);
     useLogsVisit.setState({ lastVisit: "2026-10-01T00:00:00.000Z" });
@@ -511,6 +511,7 @@ describe("Sign out", () => {
     expect(authClient.signOut).toHaveBeenCalled();
     expect(client.getQueryData(["apps"])).toBeUndefined();
     expect(consentGivenAt("u1")).toBeNull();
+    expect(pendingConsentAt()).toBeNull();
     expect(kv.get("storelah:logsVisit")).toBeNull();
     expect(useLogsVisit.getState().lastVisit).toBeNull();
     expect(kv.get("storelah:buildModel")).toBeNull();
