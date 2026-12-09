@@ -580,7 +580,12 @@ export const EXPENSES_V2: TemplateSpec = {
   // 13: board v120 (round 93): the pay month named by the month it ends in ("This Nov pay month", "So far this Nov pay
   // month", from the page's `short`), and a calendar day's empty words ("No spending", `emptyDay`; "No commitments"). An
   // older build says "Nothing spent" for `emptyDay`.
-  revision: 13,
+  // 14: board v127 (rounds 94 to 97): a row's preview has one badge (a spend's category, money in's "Money in"), its
+  // day in View info (`data.view`); commitments are "Due" on a day with its ordinal; Groceries and Personal care join
+  // the categories (the field's options and description); Daily spending is a line up to today with the commitments
+  // paid so far under it (`paid`; `last` and `commits` no longer drawn, still accepted); Your numbers has no "÷ days"
+  // line (`month.calc` optional). An older build draws the badges it knows and the bars without last month's.
+  revision: 14,
   layout: {
     fixed: true,
     home: { entries: { table: "expenses", title: "item", value: [{ field: "amount" }], day: "date" }, card: EXPENSES_CARD },

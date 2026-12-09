@@ -399,7 +399,10 @@ export const TO_DO_SPEC: TemplateSpec = {
   // 11: round 93's time, a clock field (`options.clock`): only "HH:MM", the hour 00 to 23 and the minutes 00 to 59, is
   // saved. `templates:upgrade` gives both lists' time the option; a row saved before with another time keeps it, shows
   // no time, and saves its other edits (RecordSchemaOptions `kept`). An older build reads the option as nothing.
-  revision: 11,
+  // 12: board v127 (round 97): a to-do's preview has one badge, its due ("Overdue, 13 Nov, 8 pm") or "No due date" (a
+  // `when` view line's `none`), its list and priority in View info (`data.view`). An older build ignores `none`, so an
+  // undated to-do there shows no badge.
+  revision: 12,
   layout: {
     fixed: true,
     lists: ["work", "personal"],
