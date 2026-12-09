@@ -24,6 +24,18 @@ export const SHEET_FADE_MS = 350;
 export const EASE_GROW = Easing.bezier(...MOTION.grow.easing);
 export const GROW_MS = MOTION.grow.durationMs;
 
+/**
+ * No colour flash (`poc.html` round 94, R94_EASE; the founder: "i do not like the blue temporarily bg colour when adding
+ * into its place"): what changes or comes in moves into place on M3's emphasized curve. A changed value slides only the
+ * characters that changed, 50 ms apart from the right, each 420 ms over .55 of its size (ui/RollText.tsx, r94RollHTML);
+ * a new row opens into place over 500 ms, its content rising 8 (ui/RowIn.tsx, r94RowIn); something found rises 8 and
+ * fades in from .4 over 420 ms (r94Find). Under Reduce Motion none of them moves: it is just there.
+ */
+export const EASE_EMPHASIZED = Easing.bezier(0.2, 0, 0, 1);
+export const ROLL = { ms: 420, stagger: 50, rise: 0.55, settle: 80 } as const;
+export const ROW_IN = { ms: 500, rise: 8 } as const;
+export const FIND = { ms: 420, rise: 8, from: 0.4 } as const;
+
 /** Default settle, no overshoot. */
 export const SPRING_SETTLE = { duration: 400, dampingRatio: 1 } as const;
 /** Snap back after a drag; pass the gesture's velocity alongside. */

@@ -6,7 +6,7 @@ import { create } from "zustand";
 import { localToday } from "@storelah/shared/format";
 
 import { useDockTargetStore } from "@/store/dock-target";
-import { washRows } from "@/store/recent-wash";
+import { openRows } from "@/store/row-in";
 
 import {
   addedAt,
@@ -49,13 +49,13 @@ function stopTyping() {
   typing = null;
 }
 
-/** Adds TOUR_SAY's line `i` as an example row, washed as a new row is when it shows. */
+/** Adds TOUR_SAY's line `i` as an example row, opening into place as a new row does when it shows. */
 function say(i: number) {
   const s = useTour.getState();
   const made = s.made + 1;
   const row = exampleRow(made, TOUR_SAY[i], localToday(), addedAt(made, s.startedAt, Date.now()), i);
   useTour.setState({ rows: [...s.rows, row], made });
-  washRows([row.row.id]);
+  openRows([row.row.id]);
 }
 
 /** Starts the tour over the real Home at its first beat, its mic saying `lines` (tourLines of Home's apps). */
@@ -72,12 +72,12 @@ export function nextBeat(): void {
     for (let i = nextLine(s.rows, s.lines); i != null; i = nextLine(useTour.getState().rows, s.lines)) say(i);
   const step = s.step + 1;
   if (step === STEP.fix) {
-    // Beat 3's row came out wrong (6 am): it leads Recently added, washed in as a new row is.
+    // Beat 3's row came out wrong (6 am): it leads Recently added, opening into place as a new row does.
     const now = useTour.getState();
     const made = now.made + 1;
     const row = exampleRow(made, TOUR_FIX, localToday(), addedAt(made, now.startedAt, Date.now()));
     useTour.setState({ rows: [...now.rows, row], made });
-    washRows([row.row.id]);
+    openRows([row.row.id]);
   }
   useTour.setState({ step });
 }
@@ -135,7 +135,7 @@ export function heard(send: boolean, recordId: string | null): void {
         r.row.id === recordId ? { ...r, row: { ...r.row, data: { ...r.row.data, ...TOUR_FIX.fixed } } } : r,
       ),
     });
-    washRows([recordId]);
+    // Round 94: no colour on its row; its preview rolls what changed (Tour.tsx markChange).
     return;
   }
   const line = s.step === STEP.mic ? nextLine(s.rows, s.lines) : null;

@@ -610,7 +610,12 @@ test("a spoken change of its priority opens View info, so the change shows (roun
   draw("work", { kind: "row", id: "w3" }, (c) => c.setQueryData(qk.collectionRows("col-work"), rows(deck)));
   await screen.findByTestId("row-preview");
   expect(screen.getByTestId("row-preview-extra")).toBeTruthy();
-  expect(screen.getByText("Priority: High")).toBeTruthy();
+  // Round 94: its words roll from Normal, with no colour, read as the new ones; then they're plain words again.
+  expect(screen.getByTestId("preview-Priority").props.accessibilityLabel).toBe("Priority: High");
+  expect(
+    within(screen.getByTestId("preview-Priority")).getByText("Normal", { includeHiddenElements: true }),
+  ).toBeTruthy();
+  expect(await screen.findByText("Priority: High")).toBeTruthy();
   expect(screen.getByText("Hide info")).toBeTruthy();
   // Once: closing it again keeps it closed.
   fireEvent.press(screen.getByText("Hide info"));

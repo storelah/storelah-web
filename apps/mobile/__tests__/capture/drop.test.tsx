@@ -1,6 +1,6 @@
 // A capture lands in its poster on Home's Shelf (board v92, round 69): the toss's arc (fly.ts arcOf, arcAt), the chip
-// tossed from the card into the poster's figure while the card fades, the poster's bounce and the row's wash as it
-// lands, Reduce Motion's fade and wash with no toss, and the old flight anywhere but the Shelf.
+// tossed from the card into the poster's figure while the card fades, the poster's bounce and the row marked to open into
+// place as it lands (round 94, no colour), Reduce Motion's fade with no toss, and the old flight anywhere but the Shelf.
 import { act, render } from "@testing-library/react-native";
 import * as Reanimated from "react-native-reanimated";
 
@@ -13,7 +13,7 @@ import { FINISH_MS } from "@/features/capture/progress";
 import { nextBinTargetId, useBinTargets } from "@/store/bin-targets";
 import { FILED_REST_MS } from "@/store/dock";
 import { useHomeStore } from "@/store/home";
-import { useRecentWash, washAt, WASH_WINDOW_MS } from "@/store/recent-wash";
+import { ROW_IN_WINDOW_MS, rowInOf, useRowIn } from "@/store/row-in";
 
 const CARD = { x: 20, y: 600, width: 350, height: 90 };
 jest.mock("@/ui/measure", () => ({
@@ -51,7 +51,7 @@ const poster = () => ({
 beforeEach(() => {
   useHomeStore.setState({ focused: true, appsPage: true, glide: null });
   useDrops.setState({ drops: [] });
-  useRecentWash.setState({ marked: {} });
+  useRowIn.setState({ marked: {} });
 });
 afterEach(() => {
   useBinTargets.setState({ targets: {} });
@@ -114,7 +114,7 @@ describe("landing in the poster", () => {
     expect(chipTitle(card({ result: undefined }))).toBe("call the dentist today at 4pm");
   });
 
-  it("tosses the entry's chip from the card's words into the poster's figure, the card fading; it lands with a bounce and a wash", async () => {
+  it("tosses the entry's chip from the card's words into the poster's figure, the card fading; it lands with a bounce and its row opens", async () => {
     jest.useFakeTimers();
     const target = poster();
     useBinTargets.setState({ targets: { todo: target } });
@@ -129,17 +129,17 @@ describe("landing in the poster", () => {
     // The card fades where it is, sinking 8 and shrinking to .96 in 200 ms.
     expect(timing).toHaveBeenCalledWith(8, expect.objectContaining({ duration: 200 }));
     expect(timing).toHaveBeenCalledWith(0.96, expect.objectContaining({ duration: 200 }));
-    expect(useRecentWash.getState().marked).toEqual({});
+    expect(useRowIn.getState().marked).toEqual({});
 
     act(() => drop.onLand());
     // The poster bounces: 1.04 at 40% of 420 ms, then back.
     expect(target.pulse.set).toHaveBeenCalledTimes(1);
     expect(timing).toHaveBeenCalledWith(BOUNCE_SCALE, expect.objectContaining({ duration: BOUNCE_MS * 0.4 }));
-    // The new row is washed as it leads Recently added.
-    expect(Object.keys(useRecentWash.getState().marked)).toEqual(["rec-1"]);
+    // The new row opens into place as it leads Recently added.
+    expect(useRowIn.getState().marked).toEqual({ "rec-1": { at: expect.any(Number), how: "open", spent: [] } });
   });
 
-  it("under Reduce Motion: no toss and no bounce, the card fades and the row is washed", async () => {
+  it("under Reduce Motion: no toss and no bounce, the card fades and the row is marked (RowIn just shows it)", async () => {
     jest.useFakeTimers();
     jest.spyOn(Reanimated, "useReducedMotion").mockReturnValue(true);
     const target = poster();
@@ -151,7 +151,7 @@ describe("landing in the poster", () => {
     });
     expect(useDrops.getState().drops).toEqual([]);
     expect(target.pulse.set).not.toHaveBeenCalled();
-    expect(Object.keys(useRecentWash.getState().marked)).toEqual(["rec-1"]);
+    expect(Object.keys(useRowIn.getState().marked)).toEqual(["rec-1"]);
   });
 
   it("flies as before when Home isn't on the Shelf", async () => {
@@ -164,11 +164,14 @@ describe("landing in the poster", () => {
   });
 });
 
-describe("the row's wash", () => {
-  it("is offered while its landing is recent", () => {
-    expect(washAt({ a: 1_000 }, "a", 1_000 + WASH_WINDOW_MS)).toBe(1_000);
-    expect(washAt({ a: 1_000 }, "a", 1_001 + WASH_WINDOW_MS)).toBeNull();
-    expect(washAt({}, "a", 0)).toBeNull();
+describe("the row coming in", () => {
+  it("is offered while its landing is recent, once in each place", () => {
+    const mark = { at: 1_000, how: "open", spent: [] } as const;
+    expect(rowInOf({ a: mark }, "a", "recent", 1_000 + ROW_IN_WINDOW_MS)).toBe(mark);
+    expect(rowInOf({ a: mark }, "a", "recent", 1_001 + ROW_IN_WINDOW_MS)).toBeNull();
+    expect(rowInOf({}, "a", "recent", 0)).toBeNull();
+    expect(rowInOf({ a: { ...mark, spent: ["data"] } }, "a", "recent", 1_000)).toMatchObject({ how: "open" });
+    expect(rowInOf({ a: { ...mark, spent: ["data"] } }, "a", "data", 1_000)).toBeNull();
   });
 });
 

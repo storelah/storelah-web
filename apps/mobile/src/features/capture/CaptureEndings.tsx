@@ -3,7 +3,7 @@
 //
 //  - `no_place` (words that fit none of the apps): the card goes after Understanding and "Where should this go?" opens
 //    (WhereSheet.tsx);
-//  - `changed` (a spoken change made): its values are marked for the wash (change-wash.tsx) and the undo ring offers to
+//  - `changed` (a spoken change made): its values are marked to roll (change-wash.tsx) and the undo ring offers to
 //    take "Changed" back (features/shell/UndoRing.tsx, 4 s), sending the values from before back (PATCH
 //    /api/records/:id). A change from a preview's mic lands on that preview, which redraws in place; one the dock mic
 //    heard opens that entry's preview over the page;

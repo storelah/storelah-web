@@ -5,7 +5,7 @@
 // Five beats, each a card above the dock and a cut-out in the page's scrim round the one thing to try; outside the
 // cut-out the dimmed page takes no touch, inside it the real thing works:
 //   1 Just say it: the mic. The dock's own listening UI plays the tour's script (./recorder.ts); its example rows land
-//     in Recently added, washed in: "Lunch 12" and the dentist, or the dentist alone on a Home without Expenses (Set up
+//     in Recently added, opening into place: "Lunch 12" and the dentist, or the dentist alone on a Home without Expenses (Set up
 //     now, then the setup left unfinished). All said, it moves on.
 //   2 To-do and Expenses are here (or "To-do is here" alone): the posters.
 //   3 Not right? Say the fix: a row that came out wrong (6 am). It opens its real preview, whose Edit says the fix and
@@ -208,7 +208,7 @@ function TourLayer({ userId }: { userId: string }) {
   const focused = useHomeStore((s) => s.focused);
   const apps = useApps().data?.apps;
 
-  // Beat 3's fix is a change as a voice edit's is (CaptureEndings): its values washed in the preview, and "Changed" on
+  // Beat 3's fix is a change as a voice edit's is (CaptureEndings): its values rolled in the preview, and "Changed" on
   // the undo ring, whose Undo puts 6 am back. The ring goes with the tour.
   useEffect(() => {
     const off = useTour.subscribe((now, was) => {

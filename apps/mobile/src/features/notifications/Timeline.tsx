@@ -41,7 +41,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { RefreshControl, ScrollView, StyleSheet, View, type LayoutChangeEvent } from "react-native";
-import { useReducedMotion } from "react-native-reanimated";
+import Animated, { useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import type { ResponseOf } from "@storelah/shared/api/contracts";
@@ -81,6 +81,7 @@ import { haptic } from "@/ui/haptics";
 import { Icon } from "@/ui/Icon";
 import { PortalScope } from "@/ui/Portal";
 import { PressableScale } from "@/ui/Pressable";
+import { useFindRise } from "@/ui/RowIn";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
 import {
@@ -416,6 +417,7 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
             joined={items[i + 1]?.kind === "date"}
             onLayout={onGroupLayout}
             onClear={tab === "up" && item.focus ? clearPick : undefined}
+            found={picked && item.focus ? pickSeq : null}
           >
             {item.cards.map(renderCard)}
           </DateGroup>
@@ -566,6 +568,7 @@ function DateGroup({
   joined,
   onLayout,
   onClear,
+  found = null,
   children,
 }: {
   group: TimelineDate;
@@ -578,8 +581,11 @@ function DateGroup({
   onLayout: (day: string, e: LayoutChangeEvent) => void;
   /** The picked day's: its × clears the pick. */
   onClear?: () => void;
+  /** The pick that brought it into view: it rises in once for each (round 94, `poc.html` nSpotDay's r94Find). */
+  found?: number | null;
   children: ReactElement[];
 }) {
+  const rise = useFindRise(found);
   const shelf = useShelfInk();
   const rail = useSchemed(TIMELINE_RAIL);
   const { ink } = useTheme();
@@ -588,8 +594,8 @@ function DateGroup({
   // Today in focus keeps its white tile (round 87); a picked later day takes the soft grey (round 93).
   const lifted = focus && now;
   return (
-    <View
-      style={[styles.group, { marginTop: first ? TIMELINE.firstDate : afterMonth ? 0 : TIMELINE.groupGap }]}
+    <Animated.View
+      style={[styles.group, { marginTop: first ? TIMELINE.firstDate : afterMonth ? 0 : TIMELINE.groupGap }, rise]}
       accessibilityRole="none"
       accessibilityLabel={empty ? `${group.label}, no reminders` : group.label}
       onLayout={(e) => onLayout(group.day, e)}
@@ -657,7 +663,7 @@ function DateGroup({
           children
         )}
       </View>
-    </View>
+    </Animated.View>
   );
 }
 

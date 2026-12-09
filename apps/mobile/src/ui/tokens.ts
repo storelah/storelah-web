@@ -1578,13 +1578,6 @@ export const PREVIEW_CARD = {
 /** Data's "+" and pencil (board v103 `.addfab`): lifted on a soft shadow in the brand's blue. */
 export const DATA_ADD_SHADOW = "0 2px 8px rgba(0, 132, 255, 0.22)";
 
-/**
- * The wash a row gets as it lands or changes (board `.spot`): the look's colour at 18%, held for 40% of 2.1 s, then
- * faded; 1.6 s still under Reduce Motion. Recently added's new row (features/home/RecentlyAdded.tsx) and a spoken
- * change's values (features/capture/change-wash.tsx) both wash this way.
- */
-export const ROW_WASH = { share: 0.18, ms: 2_100, hold: 0.4, reducedMs: 1_600 } as const;
-
 // v102 port: b4
 // Dark mode (board v103's dark `:root`, picked in Settings › Appearance, ui/appearance.ts). The page's neutrals in dark,
 // one theme look per scheme for the light-only constants above, the hook every screen reads them through, and the root
@@ -1647,8 +1640,6 @@ export type ThemeLook = {
   barGlass: string;
   /** The template page's little phone (`--frame`): PREVIEW_FRAME in light. */
   frame: string;
-  /** The wash on something new (`--new`). */
-  newWash: string;
   /** A skeleton's block and its moving light (`--sk`, `--sk-hi`). */
   skeleton: { fill: string; hi: string };
   /** An empty tick's ring (`--tick-ring`): TICK_RING in light. */
@@ -1682,7 +1673,6 @@ export const THEME: Schemed<ThemeLook> = {
     scrim: SCRIM,
     barGlass: BAR_GLASS,
     frame: PREVIEW_FRAME,
-    newWash: COLORS.new,
     skeleton: { fill: "#ececef", hi: "#f7f7f9" },
     tickRing: TICK_RING,
     glassFill: "rgba(118, 118, 128, 0.12)",
@@ -1706,7 +1696,6 @@ export const THEME: Schemed<ThemeLook> = {
     scrim: "rgba(0, 0, 0, 0.55)",
     barGlass: "rgba(18, 18, 20, 0.86)",
     frame: "#2a2a2f",
-    newWash: "#3a3114",
     skeleton: { fill: "#34343a", hi: "#414148" },
     tickRing: "#5a5a63",
     glassFill: "rgba(118, 118, 128, 0.24)",

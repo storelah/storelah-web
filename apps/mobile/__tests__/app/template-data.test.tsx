@@ -1,6 +1,7 @@
 // Data on a template's tables, and the drawers its rows open (`poc.html` myData, SHEETS), on Aina's facts: the tabs and bar
 // follow each table's `data`, a locked table is matched here and the others searched on the server, an app row is read
-// only, a negative typed row says "Taken off" and keeps its sign, and what's saved stays tinted.
+// only, a negative typed row says "Taken off" and keeps its sign, and what's saved comes in with no colour (round 94: a
+// new row opens into place, a row a change touched rises in, an edit rolls on its preview).
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -12,12 +13,13 @@ import { TO_DO_SPEC } from "@storelah/shared/templates/todo";
 
 import { dataEmpty, noMatchesFor } from "@/features/app/data-empty";
 import { DATA_SEARCH, hasTemplateData, TemplateData } from "@/features/app/TemplateData";
+import { useChangeWash } from "@/features/capture/change-wash";
 import { FlowToast, useFlowToast } from "@/features/numbers/FlowToast";
 import { UndoRing, useUndo } from "@/features/shell/UndoRing";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { TemplateGrid, type GridSwipe } from "@/renderer/blocks/TemplateGrid";
 import { TickGlyph } from "@/renderer/tree/icons";
-import { useRowTinted } from "@/store/tinted";
+import { useRowIn, useRowInMark } from "@/store/row-in";
 import { setAppearance } from "@/ui/appearance";
 import { COLORS, LookProvider, lookOf, THEME, ThemeInkProvider } from "@/ui/tokens";
 import { ActivityIndicator, RefreshControl, StyleSheet, Text } from "react-native";
@@ -167,8 +169,8 @@ const post = (end: string) => {
   return call ? JSON.parse(call[1].body) : null;
 };
 
-function TintProbe({ id }: { id: string }) {
-  return <Text>{useRowTinted(id) ? `${id} tinted` : `${id} plain`}</Text>;
+function RowInProbe({ id }: { id: string }) {
+  return <Text>{`${id} ${useRowInMark(id, "data")?.how ?? "plain"}`}</Text>;
 }
 
 beforeEach(() => {
@@ -177,6 +179,8 @@ beforeEach(() => {
   money = async () => ({ facts });
   useFlowToast.getState().clear();
   useUndo.setState({ offer: null, told: false });
+  useChangeWash.getState().set(null);
+  useRowIn.setState({ marked: {} });
 });
 
 describe("Data", () => {
@@ -384,8 +388,9 @@ describe("Drawers", () => {
       data: { item: "Nasi lemak", amount: 8.5, category: "food", date: "2026-11-15" },
     });
     expect(useFlowToast.getState().message).toBe("Saved to Spending");
-    draw(<TintProbe id="new-row" />);
-    expect(screen.getByText("new-row tinted")).toBeTruthy();
+    // Round 94: it opens into place on its table, no colour.
+    draw(<RowInProbe id="new-row" />);
+    expect(screen.getByText("new-row open")).toBeTruthy();
   });
 
   it("Additional income can't be for tomorrow, and an earlier pay month says which it counts in", async () => {
@@ -413,8 +418,10 @@ describe("Drawers", () => {
     fireEvent.changeText(screen.getByTestId("row-amount"), "250");
     await act(async () => fireEvent.press(screen.getByTestId("row-save")));
     expect(post("/api/records/i2").data.amount).toBe(-250);
-    draw(<TintProbe id="i2" />);
-    expect(screen.getByText("i2 tinted")).toBeTruthy();
+    // Round 94: no colour on its row; the preview it goes back to rolls what changed, as a voice change's does.
+    expect(useChangeWash.getState().mark).toMatchObject({ recordId: "i2", before: { amount: -200 } });
+    draw(<RowInProbe id="i2" />);
+    expect(screen.getByText("i2 plain")).toBeTruthy();
   });
 
   it("a row the app added is read only, and a different amount goes in beside it", async () => {
@@ -439,8 +446,9 @@ describe("Drawers", () => {
       what: "Unpaid leave",
     });
     expect(useFlowToast.getState().message).toBe("Saved");
-    draw(<TintProbe id="t1" />);
-    expect(screen.getByText("t1 tinted")).toBeTruthy();
+    // Round 94: the row the command touched rises in on its table (r94Find), no colour.
+    draw(<RowInProbe id="t1" />);
+    expect(screen.getByText("t1 rise")).toBeTruthy();
   });
 
   it("a commitment opens read only, says what deleting recounts, and Undo brings it back", async () => {

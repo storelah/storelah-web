@@ -1,7 +1,7 @@
-// "Edit by voice" on a row's preview (round 76; features/capture/ChangeByVoice.tsx) and the wash a change gives the
-// values it moved (features/capture/change-wash.tsx): the foot's first button, beside Edit (round 81), runs the dock's
-// own recording aimed at the entry, turning blue and reading "Send"; a second tap sends it with the entry, closing the
-// preview throws it away, and only what changed is washed. One owner at a time over the preview's Modal: recording, one
+// "Edit by voice" on a row's preview (round 76; features/capture/ChangeByVoice.tsx) and the roll a change gives the
+// values it moved (features/capture/change-wash.tsx, ui/RollText.tsx; round 94, no colour flash): the foot's first
+// button, beside Edit (round 81), runs the dock's own recording aimed at the entry, turning blue and reading "Send"; a
+// second tap sends it with the entry, closing the preview throws it away, and only what changed rolls. One owner at a time over the preview's Modal: recording, one
 // voice above the dock (never in the card, never again under the Modal) and the dock's mic sending too; sent, the
 // change's one card; refused, its words on that card.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -16,7 +16,7 @@ import { mixHex } from "@storelah/shared/theme/chart";
 
 import { useAimedPreviews } from "@/features/capture/aimed-previews";
 import { ChangeByVoiceLayer, useRecordingChange } from "@/features/capture/ChangeByVoice";
-import { changedSlots } from "@/features/capture/change-wash";
+import { changedSlots, previewRoll } from "@/features/capture/change-wash";
 import type { Usage } from "@/features/capture/quota";
 import { useUpgradeSheet } from "@/features/capture/UpgradeSheet";
 import { DockOrb, DockOverlay, DockProvider, type DockRecorder } from "@/features/capture/Dock";
@@ -255,8 +255,8 @@ describe("the preview's change layer", () => {
   });
 });
 
-describe("the wash of a change", () => {
-  it("washes only the values a change moved, once", () => {
+describe("the roll of a change (round 94: no colour flash)", () => {
+  it("rolls only the values a change moved, from what they read before, with no wash", () => {
     const before: RowViewModel = {
       ...model,
       amount: "RM 12.00",
@@ -271,17 +271,26 @@ describe("the wash of a change", () => {
         model={model}
         app="Expenses"
         templateSlug="expenses"
-        more={false}
+        more
         onMore={() => {}}
         onClose={() => {}}
-        wash={{ slots, at: 1 }}
+        roll={previewRoll({ recordId: "rec-1", before: {}, at: 1 }, model, () => before)}
       />,
       {
         wrapper: Wrapper,
       },
     );
-    expect(screen.getByTestId("preview-wash-amount")).toBeOnTheScreen();
-    expect(screen.queryByTestId("preview-wash-badge:Category")).toBeNull();
+    // The amount rolls (one box read as its new words, the digits that changed sliding: 12 to 15, only the 2 to 5).
+    const amount = screen.getByTestId("row-preview-amount");
+    expect(amount.props.accessibilityLabel).toBe("RM 15.00");
+    expect(within(amount).getByText("RM 1")).toBeTruthy();
+    expect(within(amount).getByText("5")).toBeTruthy();
+    expect(within(amount).getByText("2", { includeHiddenElements: true })).toBeTruthy();
+    // View info's day rolls its words, never its label.
+    expect(screen.getByTestId("preview-Day").props.accessibilityLabel).toBe("Day: Today");
+    // The badge that didn't change is plain words; nothing is washed.
+    expect(within(screen.getByTestId("preview-badge-Category")).getByText("Food")).toBeTruthy();
+    expect(screen.queryByTestId(/^preview-wash/)).toBeNull();
   });
 });
 

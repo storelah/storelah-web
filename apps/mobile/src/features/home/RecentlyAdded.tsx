@@ -22,7 +22,8 @@
 // Clear search, which empties the field and keeps the keyboard in it. Tapped again, the field folds up and is cleared;
 // a capture landing on Home folds it too. With no rows at all the list says "Nothing added yet".
 //
-// A capture tossed into its poster (board v92, round 69) washes its new row as it leads the list (store/recent-wash.ts).
+// A capture tossed into its poster (board v92, round 69) leads the list with its new row, which opens into place (round
+// 94, no colour: ui/RowIn.tsx, store/row-in.ts).
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
@@ -32,13 +33,10 @@ import Animated, {
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
-  withDelay,
   withTiming,
 } from "react-native-reanimated";
 import Svg, { Circle, Path } from "react-native-svg";
 import { scheduleOnRN } from "react-native-worklets";
-
-import { mixHex } from "@storelah/shared/theme/chart";
 
 import type { ResponseOf } from "@storelah/shared/api/contracts";
 import { APP_TZ, zonedInstant } from "@storelah/shared/clock";
@@ -54,25 +52,15 @@ import { flattenRows, useCollectionRows } from "@/lib/api/queries/rows";
 import { LINKS } from "@/lib/links";
 import { useNow } from "@/lib/now";
 import { useHomeStore } from "@/store/home";
-import { useRecentWash, washAt } from "@/store/recent-wash";
 import { AppBadge, APP_BADGE } from "@/ui/AppBadge";
 import { Banner } from "@/ui/Banner";
 import { EmptyState } from "@/ui/EmptyState";
 import { Icon, iconStroke } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
+import { RowIn } from "@/ui/RowIn";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
-import {
-  caretOf,
-  FONTS,
-  LookProvider,
-  lookOf,
-  ROW_WASH,
-  useLook,
-  useShelfInk,
-  useTheme,
-  type ShelfInk,
-} from "@/ui/tokens";
+import { caretOf, FONTS, LookProvider, lookOf, useShelfInk, useTheme, type ShelfInk } from "@/ui/tokens";
 
 import {
   NOTHING_YET,
@@ -201,92 +189,48 @@ export const RecentLine = memo(function RecentLine({
   testID: string;
 }) {
   return (
-    <PressableScale
-      onPress={() => onOpen(row)}
-      feedback="opacity"
-      accessibilityRole="button"
-      accessibilityLabel={recentLabel(row)}
-      accessibilityHint="Opens it"
-      style={[styles.row, first ? styles.firstRow : { borderTopColor: ink.line }]}
-      testID={testID}
-    >
-      <RowWash id={row.id} testID={`${testID}-wash`} />
-      <View style={styles.first}>
-        <Text variant="body" style={[styles.title, { color: ink.ink }]} numberOfLines={1}>
-          {row.title}
-        </Text>
-        {row.right ? (
-          <Text
-            variant="meta"
-            style={[styles.right, row.late ? [styles.late, { color: ink.lateInk }] : { color: ink.ink2 }]}
-            numberOfLines={1}
-            tabular
-            testID={`${testID}-value`}
-          >
-            {row.right}
+    <RowIn id={row.id} place="recent" testID={`${testID}-in`}>
+      <PressableScale
+        onPress={() => onOpen(row)}
+        feedback="opacity"
+        accessibilityRole="button"
+        accessibilityLabel={recentLabel(row)}
+        accessibilityHint="Opens it"
+        style={[styles.row, first ? styles.firstRow : { borderTopColor: ink.line }]}
+        testID={testID}
+      >
+        <View style={styles.first}>
+          <Text variant="body" style={[styles.title, { color: ink.ink }]} numberOfLines={1}>
+            {row.title}
           </Text>
-        ) : null}
-      </View>
-      <View style={styles.meta} testID={`${testID}-meta`}>
-        {/* The badge gives way, never the time: a long app name at a large text size ends in an ellipsis. */}
-        <AppBadge name={row.appName} templateSlug={row.templateSlug} shrink testID={`${testID}-badge`} />
-        {row.ago ? (
-          <View style={styles.when} testID={`${testID}-when`}>
-            <TimerGlyph color={ink.ink3} />
-            <Text variant="meta" style={{ color: ink.ink3 }} numberOfLines={1}>
-              {row.ago}
+          {row.right ? (
+            <Text
+              variant="meta"
+              style={[styles.right, row.late ? [styles.late, { color: ink.lateInk }] : { color: ink.ink2 }]}
+              numberOfLines={1}
+              tabular
+              testID={`${testID}-value`}
+            >
+              {row.right}
             </Text>
-          </View>
-        ) : null}
-      </View>
-    </PressableScale>
+          ) : null}
+        </View>
+        <View style={styles.meta} testID={`${testID}-meta`}>
+          {/* The badge gives way, never the time: a long app name at a large text size ends in an ellipsis. */}
+          <AppBadge name={row.appName} templateSlug={row.templateSlug} shrink testID={`${testID}-badge`} />
+          {row.ago ? (
+            <View style={styles.when} testID={`${testID}-when`}>
+              <TimerGlyph color={ink.ink3} />
+              <Text variant="meta" style={{ color: ink.ink3 }} numberOfLines={1}>
+                {row.ago}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+      </PressableScale>
+    </RowIn>
   );
 });
-
-/**
- * The wash of a row that just landed (board `.spot`): the look's colour at 18% behind it, held, then faded; under Reduce
- * Motion it stays still a moment and goes. Played once, when the row shows within the wash's window.
- */
-function RowWash({ id, testID }: { id: string; testID: string }) {
-  const at = useRecentWash((s) => washAt(s.marked, id, Date.now()));
-  const reduced = useReducedMotion();
-  const look = useLook();
-  const { ink } = useTheme();
-  const shown = useSharedValue(1);
-  // The landing whose wash has run: a later landing of the same row washes it again.
-  const [played, setPlayed] = useState<number | null>(null);
-  const on = at != null && at !== played;
-  useEffect(() => {
-    if (at == null) return;
-    const done = () => {
-      setPlayed(at);
-      useRecentWash.getState().done(id);
-    };
-    shown.set(1);
-    if (reduced) {
-      const timer = setTimeout(done, ROW_WASH.reducedMs);
-      return () => clearTimeout(timer);
-    }
-    shown.set(
-      withDelay(
-        ROW_WASH.ms * ROW_WASH.hold,
-        withTiming(0, { duration: ROW_WASH.ms * (1 - ROW_WASH.hold), easing: Easing.out(Easing.quad) }, (finished) => {
-          "worklet";
-          if (finished) scheduleOnRN(done);
-        }),
-      ),
-    );
-  }, [at, id, reduced, shown]);
-  const style = useAnimatedStyle(() => ({ opacity: shown.get() }));
-  if (!on) return null;
-  return (
-    <Animated.View
-      pointerEvents="none"
-      style={[styles.wash, { backgroundColor: mixHex(look.accent, ink.bg, ROW_WASH.share) }, style]}
-      testID={testID}
-    />
-  );
-}
 
 /** Lucide's timer (ISC), 14 pt at stroke 2 on its 24 grid, before when a row was added (board v103 `I.timer`). */
 function TimerGlyph({ color }: { color: string }) {
@@ -687,8 +631,6 @@ const styles = StyleSheet.create({
   row: { paddingVertical: RECENT_ROW.pad, borderTopWidth: 1 },
   // `#recent-home > .rr:first-child` (board v103): no line over the list's first row.
   firstRow: { borderTopWidth: 0 },
-  // `.spot::after`: behind the row's words, the row's own box.
-  wash: { ...StyleSheet.absoluteFill },
   // `.rr-1`: the title, then the value at the right, 8 apart.
   first: { flexDirection: "row", alignItems: "center", gap: RECENT_ROW.gap, minWidth: 0 },
   title: { flex: 1, minWidth: 0 },

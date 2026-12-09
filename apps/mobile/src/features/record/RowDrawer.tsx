@@ -38,7 +38,7 @@ import {
 
 import { ChangeByVoiceLayer, useRecordingChange } from "@/features/capture/ChangeByVoice";
 import { usePreviewAside } from "@/features/capture/UpgradeSheet";
-import { CHANGED, previewWash, useChangeMark } from "@/features/capture/change-wash";
+import { CHANGED, markChange, previewRoll, useChangeMark } from "@/features/capture/change-wash";
 import { FlowToast, useFlowToast } from "@/features/numbers/FlowToast";
 import {
   AmountField,
@@ -65,7 +65,7 @@ import { useSession } from "@/lib/auth/session";
 import { LINKS } from "@/lib/links";
 import { useNow } from "@/lib/now";
 import type { Collection } from "@/renderer/views";
-import { tintRows } from "@/store/tinted";
+import { openRows } from "@/store/row-in";
 import { Banner } from "@/ui/Banner";
 import { haptic } from "@/ui/haptics";
 import { EASE_OUT, KEEP_UNDER_REDUCE_MOTION } from "@/ui/motion";
@@ -381,7 +381,7 @@ function RowSheet({
   const [more, setMore] = useState(false);
   // Its page (round 96): Expand's, over the screen the preview was opened on.
   const [page, setPage] = useState(false);
-  // What a spoken change of this entry just moved, washed once on its preview (B3).
+  // What a change of this entry just moved (spoken, or by hand), rolled once on its preview (round 94).
   const changeMark = useChangeMark(id);
   // A spoken change of something View info holds (a to-do's priority, round 97) opens it, so the change shows; once
   // for each change.
@@ -475,8 +475,8 @@ function RowSheet({
     edit(false);
   };
   const model = rowView(view, row, { fields: col.fields as TableField[], app, table: col.label, today, now });
-  const wash = changeMark
-    ? previewWash(changeMark, model, (before) =>
+  const roll = changeMark
+    ? previewRoll(changeMark, model, (before) =>
         rowView(
           view,
           { ...row, data: { ...row.data, ...before } },
@@ -484,8 +484,8 @@ function RowSheet({
         ),
       )
     : undefined;
-  if (wash && wash.at !== shownFor && [...wash.slots].some((slot) => slot.startsWith("more:"))) {
-    setShownFor(wash.at);
+  if (roll && roll.at !== shownFor && [...roll.from.keys()].some((slot) => slot.startsWith("more:"))) {
+    setShownFor(roll.at);
     setMore(true);
   }
   // The preview floats, a card grown out of the row that was tapped; Edit turns that card into its form in place, fading
@@ -564,7 +564,7 @@ function RowSheet({
             expand={canEdit ? { label: `Open in ${app}`, onPress: () => setPage(true) } : undefined}
             onTick={canEdit && view.tick ? () => tick(row) : undefined}
             voice={canEdit && col.key !== config?.engine?.tables.moneyIn ? row.id : undefined}
-            wash={wash}
+            roll={roll}
           />
         </Animated.View>
       )}
@@ -830,12 +830,13 @@ export function useEntryForm({
       if (row) {
         const to = target.id === col.id ? undefined : target.id;
         await update.mutateAsync({ id: row.id, collectionId: col.id, data: body, to });
-        tintRows([row.id]);
         // Round 93: a hand edit is undone as a voice change is: "Changed" with Undo, sending what it held back (the
         // whole row to the list it came from, when it moved).
         const before = to
           ? { ...row.data }
           : Object.fromEntries(Object.keys(body).map((k) => [k, row.data[k] ?? null]));
+        // Round 94: the preview it goes back to rolls what changed (`poc.html` r94Seen), as a voice change's does.
+        markChange(row.id, before);
         offerUndo(CHANGED, () => {
           update
             .mutateAsync({ id: row.id, collectionId: target.id, data: before, ...(to ? { to: col.id } : null) })
@@ -846,7 +847,8 @@ export function useEntryForm({
         });
       } else {
         const made = await create.mutateAsync({ collectionId: target.id, data: body });
-        tintRows([made.id]);
+        // Round 94: where it shows first (Data's table), it opens into place; no colour.
+        openRows([made.id]);
       }
       haptic.success();
       if (onBack) onBack(row && target.id !== col.id ? { to: target, data: body } : undefined);
