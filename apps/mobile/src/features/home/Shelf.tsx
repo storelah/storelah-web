@@ -36,6 +36,7 @@ import { useHomeStore } from "@/store/home";
 import { iconStroke } from "@/ui/Icon";
 import { PaletteRings } from "@/ui/PaletteRings";
 import { PressableScale } from "@/ui/Pressable";
+import { RollText } from "@/ui/RollText";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
 import { FONTS, lookOf, ON_POSTER, POSTER_RINGS_AT, RINGS, useShelfInk, type Poster, type ShelfInk } from "@/ui/tokens";
@@ -138,15 +139,16 @@ export function PosterFace({
       </View>
       <View ref={figureRef} collapsable={false} style={styles.figureBox}>
         {app.figure ? (
-          <Text
+          // Round 94: a new figure slides only the digits that changed (`poc.html` r94Roll on `.po-big`).
+          <RollText
+            value={app.figure}
+            follow
             variant={long ? "heroLong" : "hero"}
             style={{ color: poster.ink }}
             numberOfLines={1}
             tabular
             testID={`home-poster-figure-${app.slug}`}
-          >
-            {app.figure}
-          </Text>
+          />
         ) : waiting ? (
           <View style={styles.figureWait} testID={`home-poster-figure-wait-${app.slug}`} />
         ) : null}

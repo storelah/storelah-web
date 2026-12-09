@@ -81,7 +81,6 @@ import { FlowToast } from "@/features/numbers/FlowToast";
 import { RowDrawer } from "@/features/record/RowDrawer";
 import { useSession } from "@/lib/auth/session";
 import { useFreshRow } from "@/store/fresh";
-import { useRowTinted } from "@/store/tinted";
 import { label as platformLabel } from "@/ui/copy";
 import { haptic } from "@/ui/haptics";
 import { Icon } from "@/ui/Icon";
@@ -872,7 +871,6 @@ const ItemRow = memo(function ItemRow({
   onOpen,
 }: ItemRowProps) {
   const fresh = useFreshRow(item.id);
-  const tinted = useRowTinted(item.id);
   const reduced = useReducedMotion();
   // Checked (its ring closed and the change made): the filled check rests a moment, then the row fades (and slides, unless Reduce Motion is on) out.
   const shown = useSharedValue(1);
@@ -907,7 +905,7 @@ const ItemRow = memo(function ItemRow({
     <Animated.View
       entering={FADE_IN}
       exiting={fresh ? FADE_OUT : undefined}
-      style={[leave, (fresh || tinted) && styles.fresh]}
+      style={leave}
       testID={`home-today-row-${item.id}`}
     >
       {todo ? (
@@ -1092,5 +1090,4 @@ const styles = StyleSheet.create({
   dismiss: { width: 28, height: 28, alignItems: "center", justifyContent: "center" },
   bar: { flex: 1 },
   foot: { minHeight: ROW_HEIGHT, alignItems: "center", justifyContent: "center" },
-  fresh: { backgroundColor: COLORS.paperNew },
 });

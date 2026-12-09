@@ -579,8 +579,9 @@ default. A card from before (revision 10's fixture) still starts hidden, as its 
 **Fixed behaviour the config doesn't carry.**
 
 - A negative typed row opens with "Taken off", shows its absolute value and keeps its sign on save.
-- Just-saved rows are tinted on Data and Home. Commands and writes return the row ids they touched, and the phone keeps them
-  until the next launch.
+- Just-saved rows come in with no colour (board round 94): a new row opens into place on Data and Home, a row a command
+  touched rises in on Data. Commands and writes return the row ids they touched; the phone keeps them for 10 seconds,
+  each place playing them once (`apps/mobile/src/store/row-in.ts`).
 - The Story's `**` draws bold on the template page, because its figures are bold in the prototype.
 - Connect Claude opens `claudeConnectUrl`. Its connected state comes from `useConnections`, and Disconnect uses the existing
   route. The connection is the account's, not this app's.
@@ -822,7 +823,7 @@ natural date, `net = step` on each, daily ticks equal one catch-up, app-row amou
 | "Added by" on Claude's rows | You. The prototype has only App and You. |
 | Claude's, table-full and held Notification words | "Claude changed Rent"; "Money in is full. Salary wasn't added."; "Salary wasn't added. We'll try again." |
 | Notifications beside captures | App rows by their live date, as the prototype lists them, so a top-up sits at its payday. Claude's lines and captures by when they happened. |
-| How long a row's tint lasts | Until the next launch |
+| How long a row's tint lasts | No tint (board round 94): it opens into place or rises in once, within 10 seconds of the save |
 | Settings rows the prototype doesn't show | Keep delete and rename, hide column tools |
 | What Keep can be set to | Any whole percent from 0 to 100. The prototype's screen offers 10 to 40, and Claude isn't held to those. |
 | Fixing a Plan row that has started, with a new date | Refused: "That row has started, so only its share can change." The prototype only offers the wheel on a row that hasn't. |

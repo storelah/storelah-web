@@ -28,13 +28,14 @@ import Animated, {
 import { mixHex } from "@storelah/shared/theme/chart";
 
 import { ChangeByVoice } from "@/features/capture/ChangeByVoice";
-import { WashFill, Washed, type PreviewWash } from "@/features/capture/change-wash";
+import type { PreviewRoll } from "@/features/capture/change-wash";
 import { TourSpot } from "@/features/onboarding/spots";
 import { CloseGlyph, ChevronDownGlyph, ExpandGlyph, TickGlyph } from "@/renderer/tree/icons";
 import { AppBadge } from "@/ui/AppBadge";
 import { useFloatCard } from "@/ui/FloatCard";
 import { EASE_OUT } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
+import { RollText } from "@/ui/RollText";
 import { ShimmerBar, useShimmer } from "@/ui/SkeletonCard";
 import { NoteText } from "@/ui/NoteText";
 import { Text } from "@/ui/Text";
@@ -184,7 +185,7 @@ function Tick({ done, onTick, testID }: { done: boolean; onTick?: () => void; te
  * a late to-do's in red, one saying there's nothing ("No due date", round 97 `.tbadge.empty`) in ink-3, every other in
  * ink-2; VoiceOver hears its label first ("Category, Food") unless they say it.
  */
-export function PreviewBadge({ line, wash }: { line: ViewLine; wash?: PreviewWash }) {
+export function PreviewBadge({ line, roll }: { line: ViewLine; roll?: PreviewRoll }) {
   const themed = useThemedStyles(makeThemed);
   const said = line.text.toLowerCase().includes(line.label.toLowerCase());
   return (
@@ -194,14 +195,14 @@ export function PreviewBadge({ line, wash }: { line: ViewLine; wash?: PreviewWas
       accessibilityLabel={said ? line.text : `${line.label}, ${line.text}`}
       testID={`preview-badge-${line.label}`}
     >
-      <WashFill wash={wash} slot={`badge:${line.label}`} radius={PREVIEW_BADGE.pill.borderRadius} />
-      <Text
+      <RollText
+        value={line.text}
+        from={roll?.from.get(`badge:${line.label}`)}
+        rollKey={roll?.at}
         style={[styles.badgeWords, themed.ink2, line.empty ? themed.ink3 : null, line.late ? themed.late : null]}
         numberOfLines={1}
         tabular
-      >
-        {line.text}
-      </Text>
+      />
     </View>
   );
 }
@@ -235,13 +236,19 @@ export function MoreButton({ open, onPress, testID }: { open: boolean; onPress: 
   );
 }
 
-/** One of View info's lines, "Label: words" (`.sv-extra p`). */
-export function MoreLine({ line }: { line: ViewLine }) {
+/** One of View info's lines, "Label: words" (`.sv-extra p`); a change rolls its words (`.sv-iv`), never its label. */
+export function MoreLine({ line, roll }: { line: ViewLine; roll?: PreviewRoll }) {
   const themed = useThemedStyles(makeThemed);
   return (
-    <Text style={[styles.extraWords, themed.secondary]} tabular testID={`preview-${line.label}`}>
-      {`${line.label}: ${line.text}`}
-    </Text>
+    <RollText
+      lead={`${line.label}: `}
+      value={line.text}
+      from={roll?.from.get(`more:${line.label}`)}
+      rollKey={roll?.at}
+      style={[styles.extraWords, themed.secondary]}
+      tabular
+      testID={`preview-${line.label}`}
+    />
   );
 }
 
@@ -251,18 +258,21 @@ export function MoreLine({ line }: { line: ViewLine }) {
  */
 export function MoreLines({
   lines = [],
+  roll,
   children,
   style,
   testID,
 }: {
   lines?: readonly ViewLine[];
+  /** What a change just moved, rolled once. */
+  roll?: PreviewRoll;
   children?: ReactNode;
   style?: StyleProp<ViewStyle>;
   testID: string;
 }) {
   return (
     <Animated.View entering={MORE_IN} style={[styles.extra, style]} testID={`${testID}-extra`}>
-      {children ?? lines.map((line) => <MoreLine key={line.label} line={line} />)}
+      {children ?? lines.map((line) => <MoreLine key={line.label} line={line} roll={roll} />)}
     </Animated.View>
   );
 }
@@ -277,7 +287,7 @@ export function RowPreview({
   expand,
   onTick,
   voice,
-  wash,
+  roll,
   testID = "row-preview",
 }: {
   model: RowViewModel;
@@ -294,8 +304,11 @@ export function RowPreview({
   onTick?: () => void;
   /** The entry "Edit by voice" changes (a to-do, a spend), or none: no mic (B3, features/capture/ChangeByVoice.tsx). */
   voice?: string;
-  /** What a spoken change just moved, washed once (B3, features/capture/change-wash.tsx). */
-  wash?: PreviewWash;
+  /**
+   * What a change (spoken or by hand) just moved, its characters that changed rolled once (round 94, no colour flash;
+   * features/capture/change-wash.tsx, ui/RollText.tsx).
+   */
+  roll?: PreviewRoll;
   testID?: string;
 }) {
   const card = useFloatCard();
@@ -312,18 +325,22 @@ export function RowPreview({
     >
       <View style={styles.titleRow}>
         {model.done !== null ? <Tick done={model.done} onTick={onTick} testID={testID} /> : null}
-        <Text
+        <RollText
+          value={model.title}
+          from={roll?.from.get("title")}
+          rollKey={roll?.at}
           style={[styles.title, themed.ink, model.done ? [styles.titleDone, themed.secondary] : null]}
           testID={`${testID}-title`}
-        >
-          {model.title}
-        </Text>
+        />
         {model.amount ? (
-          <Washed wash={wash} slot="amount" style={styles.amountBox}>
-            <Text style={[styles.amount, themed.ink]} tabular testID={`${testID}-amount`}>
-              {model.amount}
-            </Text>
-          </Washed>
+          <RollText
+            value={model.amount}
+            from={roll?.from.get("amount")}
+            rollKey={roll?.at}
+            style={[styles.amount, themed.ink]}
+            tabular
+            testID={`${testID}-amount`}
+          />
         ) : null}
       </View>
       {/* Round 97: a note drawn in full, its marks, bullets and numbers formatted (board noteHtml). */}
@@ -339,11 +356,11 @@ export function RowPreview({
       {model.badges.length ? (
         <View style={styles.badges} testID={`${testID}-badges`}>
           {model.badges.map((line) => (
-            <PreviewBadge key={line.label} line={line} wash={wash} />
+            <PreviewBadge key={line.label} line={line} roll={roll} />
           ))}
         </View>
       ) : null}
-      {more && model.more.length ? <MoreLines lines={model.more} testID={testID} /> : null}
+      {more && model.more.length ? <MoreLines lines={model.more} roll={roll} testID={testID} /> : null}
     </ScrollView>
   );
   return (
@@ -454,7 +471,6 @@ const styles = StyleSheet.create({
     letterSpacing: -0.3,
   },
   titleDone: { textDecorationLine: "line-through" },
-  amountBox: { flexShrink: 0 },
   amount: {
     flexShrink: 0,
     fontFamily: FONTS.semibold,

@@ -10,7 +10,7 @@ import { create } from "zustand";
 import { localToday } from "@storelah/shared/format";
 
 import { useDockTargetStore } from "@/store/dock-target";
-import { washRows } from "@/store/recent-wash";
+import { openRows } from "@/store/row-in";
 
 import {
   exampleRow,
@@ -177,14 +177,14 @@ export function heard(send: boolean, recordId: string | null): void {
         r.row.id === id ? { ...r, row: { ...r.row, data: { ...r.row.data, amount: TOUR_FIX.amount } } } : r,
       ),
     });
-    washRows([id]);
+    // Round 94: no colour on its row; its preview rolls what changed (Tour.tsx markChange).
     return;
   }
   if (id || s.next !== "talk") return;
   // A second after it started at the earliest, so it leads Recently added whatever the clock says.
   const row = exampleRow(1, localToday(), Math.max(clock(), s.startedAt + 1000));
   useTour.setState({ rows: [row] });
-  washRows([row.row.id]);
+  openRows([row.row.id]);
 }
 
 /** The ring's Undo of Lunch's change: it says RM 12 again. */

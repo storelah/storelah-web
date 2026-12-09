@@ -6,7 +6,7 @@ import { routes } from "@storelah/shared/api/routes";
 import type { CommandFacts } from "@storelah/shared/money/commands";
 import type { MoneyFacts } from "@storelah/shared/money/values";
 
-import { tintRows } from "@/store/tinted";
+import { findRows } from "@/store/row-in";
 
 import { apiFetch, apiPost } from "../client";
 import { qk } from "./keys";
@@ -43,7 +43,7 @@ export type MoneyCommand = RequestOf<"numbers">["command"];
 
 /**
  * POST /api/apps/:slug/numbers: the engine's refusal comes back in words. Everything cached under the app recounts, its
- * tables and its lines in Notifications too, and the rows it touched are tinted.
+ * tables and its lines in Notifications too, and the rows it touched rise in on Data (round 94, `poc.html` r94Find).
  */
 export function useNumbers(slug: string) {
   const qc = useQueryClient();
@@ -51,7 +51,7 @@ export function useNumbers(slug: string) {
     mutationFn: (command: MoneyCommand) => apiPost<ResponseOf<"numbers">>(routes.numbers(slug), { command }),
     // Not waited for: she's on her way back while it recounts.
     onSuccess: (res) => {
-      tintRows(res.rows ?? []);
+      findRows(res.rows ?? []);
       void qc.invalidateQueries({ queryKey: qk.captureLogs });
       void invalidateRecords(qc);
     },

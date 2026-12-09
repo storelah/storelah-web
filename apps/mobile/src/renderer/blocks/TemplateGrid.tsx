@@ -1,6 +1,7 @@
 // A table on an app whose template gives it a `data` config (`poc.html` gridHtml), built beside DataGrid and fed by
 // templates/data-view.ts: a grey header strip that stays under the bar and follows the table sideways, 48 pt rows parted by
-// hairlines, the first column pinned with a soft shadow only once scrolled sideways, and a just-saved row tinted. A row
+// hairlines, the first column pinned with a soft shadow only once scrolled sideways, and a just-saved row coming in with no
+// colour (round 94: a new one opens into place, one a Settings change touched rises in; ui/RowIn.tsx). A row
 // a person typed swipes left to show its one action (round 93, one meaning per gesture: Done where the row can be done,
 // a to-do; else Delete). A table that can still scroll sideways takes the drag first; at its right end, the row does. A
 // tap opens the row. Rows aren't virtualised: fine at a few pages, as DataGrid.
@@ -25,10 +26,10 @@ import type { TableColumn, TableRowModel } from "@storelah/shared/templates/data
 import { readableOn } from "@storelah/shared/theme/palettes";
 
 import { TickGlyph } from "@/renderer/tree/icons";
-import { useRowTinted } from "@/store/tinted";
 import { EASE_PAGER } from "@/ui/motion";
 import { usePageSwipe } from "@/ui/page-swipe";
 import { PressableScale } from "@/ui/Pressable";
+import { RowIn } from "@/ui/RowIn";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
 import { FONTS, PIN_SHADOW, useLookInk, useSchemed, useThemedStyles, type ThemeLook } from "@/ui/tokens";
@@ -130,30 +131,31 @@ const RowHalf = memo(function RowHalf({
   onPress: (row: TableRowModel) => void;
   testID?: string;
 }) {
-  const tinted = useRowTinted(row.id);
   const themed = useThemedStyles(makeThemed);
   const pinned = from === 0;
   return (
-    <Animated.View
-      style={slide}
-      accessibilityElementsHidden={!pinned}
-      importantForAccessibility={pinned ? "auto" : "no-hide-descendants"}
-    >
-      <PressableScale
-        onPress={() => onPress(row)}
-        feedback="opacity"
-        haptic="selection"
-        accessibilityRole="button"
-        accessibilityLabel={row.said}
-        style={[styles.row, { width }, tinted ? themed.tint : themed.row]}
-        testID={testID}
+    <RowIn id={row.id} place="data" height={ROW}>
+      <Animated.View
+        style={slide}
+        accessibilityElementsHidden={!pinned}
+        importantForAccessibility={pinned ? "auto" : "no-hide-descendants"}
       >
-        {row.cells.slice(from, to).map((words, j) => (
-          <Cell key={j} words={words} width={widths[from + j]} column={columns[from + j]} pinned={pinned} />
-        ))}
-        {pinned ? null : <View style={[styles.grow, themed.line]} />}
-      </PressableScale>
-    </Animated.View>
+        <PressableScale
+          onPress={() => onPress(row)}
+          feedback="opacity"
+          haptic="selection"
+          accessibilityRole="button"
+          accessibilityLabel={row.said}
+          style={[styles.row, { width }, themed.row]}
+          testID={testID}
+        >
+          {row.cells.slice(from, to).map((words, j) => (
+            <Cell key={j} words={words} width={widths[from + j]} column={columns[from + j]} pinned={pinned} />
+          ))}
+          {pinned ? null : <View style={[styles.grow, themed.line]} />}
+        </PressableScale>
+      </Animated.View>
+    </RowIn>
   );
 });
 
@@ -511,7 +513,7 @@ const styles = StyleSheet.create({
 });
 
 // Colour only, one set per scheme (useThemedStyles), the board's `.ltable` in each: the head's grey (`--surface`) and its
-// words (`--ink-3`), the rows on the page (`--bg`), a just-saved row's wash (`--new`), the hairlines (`--line`), the
+// words (`--ink-3`), the rows on the page (`--bg`), the hairlines (`--line`), the
 // cells in ink-2 and the pinned one in ink, Delete in the late red with its words readable on it, and Done in the ink
 // with the page's colour for its words (Notifications' `.n-done`, round 93).
 const makeThemed = (t: ThemeLook) =>
@@ -519,7 +521,6 @@ const makeThemed = (t: ThemeLook) =>
     head: { backgroundColor: t.ink.surface },
     secondary: { color: t.secondaryText },
     row: { backgroundColor: t.ink.bg },
-    tint: { backgroundColor: t.newWash },
     line: { borderBottomColor: t.ink.line },
     ink: { color: t.ink.ink },
     ink2: { color: t.ink.ink2 },

@@ -63,8 +63,6 @@ export const COLORS = {
   exp3: "#48cae4",
   exp4: "#90e0ef",
   exp5: "#caf0f8",
-  new: "#fff3cc",
-  newDark: "#3a3114",
   // The calendar's marks, Salary breakdown's bar and their keys: money in, commitments and spending.
   calIn: "#22a55a",
   calCommit: "#e8590c",

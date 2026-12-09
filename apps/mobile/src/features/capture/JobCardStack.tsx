@@ -10,8 +10,8 @@
 //
 // On Home's Shelf (board v92, round 69: Home glides to the app's poster once it is decided) the card doesn't move: a
 // chip with the entry's title lifts off it and is tossed into the poster (DropChip.tsx) while the card fades where it
-// is; the poster bounces as it lands and the new row leads Recently added, washed (store/recent-wash.ts). Under Reduce
-// Motion there is no toss and no bounce: the card fades and the row is washed.
+// is; the poster bounces as it lands and the new row leads Recently added, opening into place (store/row-in.ts, round
+// 94). Under Reduce Motion there is no toss and no bounce: the card fades and the row is just there.
 //
 // A card waiting to be sent says why (no connection, signed out), and a card that ended without a save reads as its
 // Notifications row does (unsavedOf), in place of the bar: amber when it waits on the person ("Choose where to save",
@@ -53,7 +53,7 @@ import { heldSaveLine, useHeldSaves } from "@/features/capture/held/saves";
 import { binTarget, remeasureBinTarget, type BinTarget } from "@/store/bin-targets";
 import { FAILED_STAY_MS, FILED_REST_MS } from "@/store/dock";
 import { homeListsApp, useHomeStore } from "@/store/home";
-import { washRows } from "@/store/recent-wash";
+import { openRows } from "@/store/row-in";
 import { landingRow, useLanding } from "@/store/landing";
 import type { WindowRect } from "@/ui/Menu";
 import { measureInWindow } from "@/ui/measure";
@@ -462,7 +462,7 @@ const JobCard = memo(function JobCard({ card, onDismiss, reduced, stay = false }
       const ids = saved.result?.capture.recordIds ?? [];
       const leave = () => dismiss(card.key, latest.current);
       if (reduced) {
-        washRows(ids);
+        openRows(ids);
         return launch({ kind: "fade" }, null, leave);
       }
       const at = await measureInWindow(self.current);
@@ -479,7 +479,7 @@ const JobCard = memo(function JobCard({ card, onDismiss, reduced, stay = false }
         to: aim,
         onLand: () => {
           bounce(poster.pulse);
-          washRows(ids);
+          openRows(ids);
         },
       });
       launch({ kind: "drop" }, null, leave);

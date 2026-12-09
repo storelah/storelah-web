@@ -1,7 +1,7 @@
 // A capture's chip tossed into its app's poster (board v92, round 69 micSetDown, `.mic-drop`): once the entry is saved
 // on Home's Shelf, a chip with its title lifts off the capture card where its words sit and flies on an arc into the
-// poster (fly.ts arcOf, arcAt), shrinking as it goes in; as it lands, the poster bounces and the new row is washed
-// (`onLand`). The chip is the card's own white with its edge and shadow, the words at the card's size on one line. It
+// poster (fly.ts arcOf, arcAt), shrinking as it goes in; as it lands, the poster bounces and the new row opens into
+// place (`onLand`; round 94, no colour). The chip is the card's own white with its edge and shadow, the words at the card's size on one line. It
 // rides over the page and takes no touches. The layer (DropLayer, in the dock's overlay) draws every chip on its way.
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View, type LayoutChangeEvent } from "react-native";

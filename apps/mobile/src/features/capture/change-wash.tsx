@@ -1,26 +1,13 @@
-// The values a spoken change just moved (round 76): the entry's preview, redrawn in place or opened on it, washes only
-// those, once, with the wash a new row gets (board `.spot`: the look's colour at 18%, held, then faded; RecentlyAdded's
-// RowWash). Which ones: the preview's words now against its words with the values from before the change, slot by slot
-// (the title, the amount, each line and badge by its label), so a value shown nowhere washes nothing.
-import { useEffect, useState, type ReactNode } from "react";
-import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withDelay,
-  withTiming,
-} from "react-native-reanimated";
-import { scheduleOnRN } from "react-native-worklets";
+// The values a change just moved (round 76; a hand edit's too since round 93): the entry's preview, redrawn in place or
+// opened on it, rolls only those, once (round 94, the founder: "i do not like the blue temporarily bg colour"; no colour
+// flash: ui/RollText.tsx slides only the characters that changed). Which ones: the preview's words now against its words
+// with the values from before the change, slot by slot (the title, the amount, each line and badge by its label, View
+// info's lines), so a value shown nowhere rolls nothing. A change of something View info holds opens it (RowDrawer).
 import { create } from "zustand";
 
-import { mixHex } from "@storelah/shared/theme/chart";
-
 import type { RowViewModel } from "@/features/record/preview";
-import { ROW_WASH, useInk, useLook } from "@/ui/tokens";
 
-/** How long after a change its preview still washes what it moved when it first shows (as recent-wash.ts). */
+/** How long after a change its preview still rolls what it moved when it first shows (as store/row-in.ts). */
 export const CHANGE_WASH_WINDOW_MS = 10_000;
 
 /** What a change says as it lands, with Undo: a voice change's (board svApply) and, since round 93, a hand edit's. */
@@ -38,7 +25,7 @@ export const useChangeWash = create<{ mark: ChangeMark | null; set: (mark: Chang
 export const markChange = (recordId: string, before: Readonly<Record<string, unknown>>, at = Date.now()) =>
   useChangeWash.getState().set({ recordId, before, at });
 
-/** The change mark of `recordId` while it is still to be washed; else null. */
+/** The change mark of `recordId` while it is still to be rolled; else null. */
 export function useChangeMark(recordId: string): ChangeMark | null {
   return useChangeWash((s) =>
     s.mark?.recordId === recordId && Date.now() - s.mark.at <= CHANGE_WASH_WINDOW_MS ? s.mark : null,
@@ -69,120 +56,21 @@ export function changedSlots(now: RowViewModel, then: RowViewModel): ReadonlySet
   return out;
 }
 
-/** What a preview washes: its changed slots and the mark's time (a later change of the same entry washes again). */
-export type PreviewWash = { slots: ReadonlySet<string>; at: number };
+/**
+ * What a preview rolls (round 94: no colour flash): each changed slot's words before the change, and the mark's time (a
+ * later change of the same entry rolls again).
+ */
+export type PreviewRoll = { from: ReadonlyMap<string, string>; at: number };
 
-/** The preview's wash for `mark`: its words now against `then`, the preview drawn with the values from before. */
-export function previewWash(
+/** The preview's roll for `mark`: its words now against `then`, the preview drawn with the values from before. */
+export function previewRoll(
   mark: ChangeMark,
   now: RowViewModel,
   then: (before: Readonly<Record<string, unknown>>) => RowViewModel,
-): PreviewWash {
-  return { slots: changedSlots(now, then(mark.before)), at: mark.at };
+): PreviewRoll {
+  const before = then(mark.before);
+  const was = slotsOf(before);
+  const from = new Map<string, string>();
+  for (const slot of changedSlots(now, before)) from.set(slot, was.get(slot) ?? "");
+  return { from, at: mark.at };
 }
-
-/**
- * The wash behind one slot's words while a change that moved them lands, played once per mark (board `.spot`: under
- * the words, over their own background): the look's colour at 18%, held for 40% of 2.1 s, then faded; 1.6 s still under
- * Reduce Motion. Drawn first inside the slot's own box (a badge), filling it; `bleed` reaches past a box with no
- * background of its own (the amount).
- */
-export function WashFill({
-  wash,
-  slot,
-  radius = 8,
-  bleed = false,
-}: {
-  wash?: PreviewWash;
-  slot: string;
-  radius?: number;
-  bleed?: boolean;
-}) {
-  const [played, setPlayed] = useState<number | null>(null);
-  if (!wash?.slots.has(slot) || wash.at === played) return null;
-  const at = wash.at;
-  return (
-    <WashLayer
-      key={at}
-      at={at}
-      radius={radius}
-      bleed={bleed}
-      onDone={() => setPlayed(at)}
-      testID={`preview-wash-${slot}`}
-    />
-  );
-}
-
-/** A slot with no box of its own (the amount): its words in one, the wash reaching a little past them. */
-export function Washed({
-  wash,
-  slot,
-  style,
-  children,
-}: {
-  wash?: PreviewWash;
-  slot: string;
-  style?: StyleProp<ViewStyle>;
-  children: ReactNode;
-}) {
-  return (
-    <View style={style}>
-      <WashFill wash={wash} slot={slot} bleed />
-      {children}
-    </View>
-  );
-}
-
-function WashLayer({
-  at,
-  radius,
-  bleed,
-  onDone,
-  testID,
-}: {
-  at: number;
-  radius: number;
-  bleed: boolean;
-  onDone: () => void;
-  testID: string;
-}) {
-  const reduced = useReducedMotion();
-  const look = useLook();
-  const ink = useInk();
-  const shown = useSharedValue(1);
-  useEffect(() => {
-    shown.set(1);
-    if (reduced) {
-      const timer = setTimeout(onDone, ROW_WASH.reducedMs);
-      return () => clearTimeout(timer);
-    }
-    shown.set(
-      withDelay(
-        ROW_WASH.ms * ROW_WASH.hold,
-        withTiming(0, { duration: ROW_WASH.ms * (1 - ROW_WASH.hold), easing: Easing.out(Easing.quad) }, (finished) => {
-          "worklet";
-          if (finished) scheduleOnRN(onDone);
-        }),
-      ),
-    );
-    // Once per mark.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [at, reduced]);
-  const style = useAnimatedStyle(() => ({ opacity: shown.get() }));
-  return (
-    <Animated.View
-      pointerEvents="none"
-      style={[
-        bleed ? styles.bleed : StyleSheet.absoluteFill,
-        { borderRadius: radius, backgroundColor: mixHex(look.accent, ink.bg, ROW_WASH.share) },
-        style,
-      ]}
-      testID={testID}
-    />
-  );
-}
-
-const styles = StyleSheet.create({
-  // `.spot` on words with no box of their own: a little past them (`margin: -2px -6px; padding: 2px 6px`).
-  bleed: { position: "absolute", top: -2, bottom: -2, left: -6, right: -6 },
-});
