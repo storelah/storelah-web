@@ -1,8 +1,11 @@
 // `ring`: what was spent on in a pay month: a ring with "Spent on" in its centre and the categories beside it (`poc.html`
-// spentBreakdown). Each category keeps its shade whichever month is on show. A slice says its category and figure on tap.
-// Revision 10 (board rounds 76 and 77, spendCard): its own card, Spending breakdown, under the card's title with no
-// rule; the categories in Salary breakdown's category rows (14/20 in the secondary ink, 28 pt, an 8 pt swatch); with
-// nothing spent, the empty state (`empty`). In dark its shades are Expenses' mid-tones (round 80, useCategoryScale).
+// spentBreakdown). Each category keeps its own shade whichever month is on show, by its value (board v127 CAT_SHADE,
+// round 97: Food the lightest, each next a step deeper; ui/tokens.ts CATEGORY_SHADES). A slice says its category and
+// figure on tap. Revision 10 (board rounds 76 and 77, spendCard): its own card, Spending breakdown, under the card's
+// title with no rule; the categories in Salary breakdown's category rows (14/20 in the secondary ink, 28 pt, an 8 pt
+// swatch). Round 95 (spentEmpty, the founder: "this view should stay regardless of no data or not"): with nothing spent
+// the same ring and key, the ring one grey circle (`--fc`, CHART_EMPTY) read as `empty`, every category of the field at
+// RM 0 with a grey swatch and its figure in the quiet ink.
 import { useRef } from "react";
 import { StyleSheet, View } from "react-native";
 import Svg, { Circle, G } from "react-native-svg";
@@ -10,13 +13,12 @@ import Svg, { Circle, G } from "react-native-svg";
 import { formatValue, resolve } from "@storelah/shared/blocks/bind";
 import { NONE_BUCKET } from "@storelah/shared/records/shape";
 
-import { EmptyState } from "@/ui/EmptyState";
 import { Text } from "@/ui/Text";
-import { FONTS, useCategoryScale, useTheme } from "@/ui/tokens";
+import { CHART_EMPTY, FONTS, useCategoryShades, useSchemed, useTheme } from "@/ui/tokens";
 
 import { useBound, useTree, type BlockProps } from "./bind";
 import { CategoryRow } from "./breakdown";
-import { choiceLabels, shadeFor } from "./shades";
+import { categoryChoices, shadeFor, type Choice } from "./shades";
 import { useTip } from "./Tip";
 
 const SIZE = 124;
@@ -50,9 +52,44 @@ export function slices(points: readonly Point[]): { label: string; amount: numbe
   });
 }
 
+/** Nothing spent: one grey circle, "Spent on" in it, and every category at nothing with a grey swatch (`spentEmpty`). */
+function EmptyRing({
+  id,
+  label,
+  center,
+  choices,
+  figure,
+}: {
+  id: string;
+  label?: string;
+  center: string;
+  choices: Choice[];
+  figure: string;
+}) {
+  const t = useTheme();
+  const grey = useSchemed(CHART_EMPTY);
+  return (
+    <View style={styles.row} testID={`${id}-empty`}>
+      <View style={styles.ring} accessible accessibilityRole="image" accessibilityLabel={label}>
+        <Svg width={SIZE} height={SIZE} viewBox="0 0 120 120">
+          <Circle cx={60} cy={60} r={RADIUS} fill="none" stroke={grey} strokeWidth={18} testID={`${id}-empty-ring`} />
+        </Svg>
+        <View pointerEvents="none" style={styles.centre}>
+          <Text style={[styles.centreWords, { color: t.secondaryText }]}>{center}</Text>
+        </View>
+      </View>
+      <View style={styles.key}>
+        {choices.map(({ label: name }) => (
+          <CategoryRow key={name} swatch={grey} label={name} figure={figure} quiet />
+        ))}
+      </View>
+    </View>
+  );
+}
+
 export function RingBlock({ node }: BlockProps) {
   const scope = useBound(node);
-  const scale = useCategoryScale();
+  const shades = useCategoryShades();
   const t = useTheme();
   const { col, config } = useTree();
   const showTip = useTip();
@@ -60,9 +97,17 @@ export function RingBlock({ node }: BlockProps) {
   const series = String(node.series);
   const points = resolve(series, scope);
   const parts = slices(Array.isArray(points) ? (points as Point[]) : []);
+  const choices = categoryChoices(col, config, series);
   if (parts.length === 0)
-    return typeof node.empty === "string" ? <EmptyState title={node.empty} testID={`${node.id}-empty`} /> : null;
-  const labels = choiceLabels(col, config, series);
+    return (
+      <EmptyRing
+        id={node.id}
+        label={typeof node.empty === "string" ? node.empty : undefined}
+        center={String(node.center ?? "")}
+        choices={choices}
+        figure={formatValue(0, "rmShort", scope.currency)}
+      />
+    );
   const words = parts.map((p) => `${p.label} ${formatValue(p.amount, "rmShort", scope.currency)}`).join(", ");
   return (
     <View style={styles.row} testID={node.id}>
@@ -82,7 +127,7 @@ export function RingBlock({ node }: BlockProps) {
                 cy={60}
                 r={RADIUS}
                 fill="none"
-                stroke={shadeFor(p.label, labels, scale, t.ink.ink3)}
+                stroke={shadeFor(p.label, choices, shades, t.ink.ink3)}
                 strokeWidth={18}
                 strokeDasharray={`${p.dash} ${CIRCUMFERENCE}`}
                 strokeDashoffset={-p.at}
@@ -99,7 +144,7 @@ export function RingBlock({ node }: BlockProps) {
         {parts.map(({ label, amount }) => (
           <CategoryRow
             key={label}
-            swatch={shadeFor(label, labels, scale, t.ink.ink3)}
+            swatch={shadeFor(label, choices, shades, t.ink.ink3)}
             label={label}
             figure={formatValue(amount, "rmShort", scope.currency)}
           />

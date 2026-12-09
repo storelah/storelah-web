@@ -312,15 +312,21 @@ export const BLOCKS: readonly BlockEntry[] = [
       legend: opt(closed({ actual: Text(40), forecast: Text(40) })),
       /**
        * Revision 10 (board rounds 76 and 77, `fcA2`), no `since`: what was planned a day as a dotted line across the
-       * chart with no label (`plan`); on each day still to come, the pay month before's spending on its same day (the
-       * day's `last`) as a hatched bar (`last`); each commitment leaving as a dot under the bars (`commits`, the days'
-       * `out` items); and their `key`: `spent` where a day has come, `last` where a hatched bar shows, then `plan` and
-       * `commit`. An older build draws the spent bars alone.
+       * chart with no label (`plan`), and the `key` under it: `spent` where a day has come, then `plan`. Revision 10's
+       * `last` (the pay month before's day as a hatched bar on each day to come) and `commits` (each commitment as a dot
+       * under the bars), with the key's `last` and `commit`, are no longer drawn since board v127 (round 97: "remove
+       * forecasted spending"); an app not yet upgraded may still hold them.
        */
       plan: opt(Value),
       last: opt(Type.Boolean()),
       commits: opt(Type.Boolean()),
-      key: opt(closed({ spent: Text(40), last: Text(40), plan: Text(40), commit: Text(40) })),
+      key: opt(closed({ spent: Text(40), last: opt(Text(40)), plan: Text(40), commit: opt(Text(40)) })),
+      /**
+       * Board v127 (round 97, cmChart), no `since`: the commitments paid so far, from the days' `out` items, as a small
+       * step line under the chart, its words above it by the pay month on show: under way ("Commitments paid so far",
+       * paid of all), passed ("Commitments paid") or to come ("Commitments to pay", all). An older build leaves it out.
+       */
+      paid: opt(closed({ caption: Text(40), pastCaption: Text(40), futureCaption: Text(40) })),
       tips: opt(
         closed({
           today: opt(Text(40)),
@@ -331,6 +337,8 @@ export const BLOCKS: readonly BlockEntry[] = [
           forecast: opt(Text(40)),
           /** A hatched bar's: "Last month (25 Oct) RM 12". */
           last: opt(Text(40)),
+          /** Board v127: a day before setup, counted on plan, which has no point on the line. */
+          before: opt(Text(40)),
         }),
       ),
     }),

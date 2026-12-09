@@ -20,8 +20,12 @@ const byCategory = (from: string, to: string) => {
   return sums;
 };
 
-test("November's ring is Food 412, Transport 182, Shopping 150, Fun 62: RM 806", () => {
-  assert.deepEqual(byCategory("2026-10-25", "2026-11-24"), { food: 412, transport: 182, shopping: 150, fun: 62 });
+// Board v127 (round 97): the three Groceries spends are Groceries (RM 70, out of Food) and Watsons is Personal care (RM 30,
+// out of Shopping); still RM 806 in all.
+test("November's ring is Food 342, Transport 182, Shopping 120, Groceries 70, Fun 62, Personal care 30: RM 806", () => {
+  const nov = byCategory("2026-10-25", "2026-11-24");
+  assert.deepEqual(nov, { food: 342, transport: 182, shopping: 120, groceries: 70, fun: 62, personal_care: 30 });
+  assert.equal(Object.values(nov).reduce((a, b) => a + b, 0), 806);
 });
 
 test("each row was added when the board's seed says: today's Chicken rice at 9:16, Teh tarik at 8:10, a past month's at midday", () => {
@@ -33,9 +37,9 @@ test("each row was added when the board's seed says: today's Chicken rice at 9:1
   assert.equal(entries[0].created, Date.parse(`${spending[0].date}T12:00:00+08:00`));
 });
 
-test("a past month's rows keep its categories", () => {
-  assert.deepEqual(byCategory("2026-06-25", "2026-07-24"), { food: 520, transport: 220, shopping: 230, fun: 110, health: 40 });
-  assert.deepEqual(byCategory("2026-09-25", "2026-10-24"), { food: 560, transport: 240, shopping: 210, fun: 90, health: 50 });
+test("a past month's rows keep its categories (board v127 PAST)", () => {
+  assert.deepEqual(byCategory("2026-06-25", "2026-07-24"), { food: 430, transport: 220, shopping: 195, fun: 110, groceries: 90, personal_care: 35, health: 40 });
+  assert.deepEqual(byCategory("2026-09-25", "2026-10-24"), { food: 470, transport: 240, shopping: 180, fun: 90, groceries: 90, personal_care: 30, health: 50 });
 });
 
 test("the Entries are Aina's rows, as many as the engine's, day by day the same", () => {

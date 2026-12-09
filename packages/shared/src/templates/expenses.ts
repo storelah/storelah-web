@@ -189,8 +189,8 @@ const WHY_LINES = [
 
 /**
  * Daily spending: today's limit beside what was planned a day, its reasoning in a sheet (`poc.html` SHEETS.why, inline
- * on older builds), and each day of the pay month on show, spent so far and forecast ahead (`poc.html` dailyCard,
- * dayChart). Third on Home.
+ * on older builds), and each day of the pay month on show up to today, as a line (`poc.html` dailyCard, dayChart, fcA2),
+ * with the commitments paid so far as a small step line under it (cmChart). Third on Home.
  */
 export const DAILY_SPENDING = {
   type: "blocks" as const,
@@ -227,20 +227,20 @@ export const DAILY_SPENDING = {
           b: "pager",
           id: "months",
           kids: [
-            // Revision 10 (board rounds 76 and 77, fcA2): spent bars, then last pay month's on the days still to come,
-            // hatched; the plan a day dotted across; commitments as dots under the bars; no sentence under it.
+            // Board v127 (rounds 95 and 97, fcA2 and cmChart): what was spent each day up to today as a line with a
+            // light shade under it, no forecast; the plan a day dotted across; the commitments paid so far as a small
+            // step line under it; a pay month still to come draws nothing and says so.
             {
               b: "dayColumns",
               id: "chart",
               days: "$page.days",
               plan: "$page.perDay",
-              last: true,
-              commits: true,
               caption: "Spent each day since payday",
               pastCaption: "Spent each day in {page.name}",
-              futureCaption: "Compared with last month",
-              key: { spent: "Spent", last: "Last month", plan: "Plan a day", commit: "Commitment" },
-              tips: { today: "today", last: "Last month" },
+              futureCaption: "Nothing spent yet",
+              key: { spent: "Spent", plan: "Plan a day" },
+              paid: { caption: "Commitments paid so far", pastCaption: "Commitments paid", futureCaption: "Commitments to pay" },
+              tips: { today: "today", before: "Before setup, counted on plan" },
             },
           ],
         },
@@ -599,8 +599,10 @@ export const EXPENSES_V2: TemplateSpec = {
           key: "category",
           label: "Category",
           type: "select",
-          description: "What kind of spending it was: food and drink is Food, Grab or petrol Transport, things bought Shopping, going out Fun, the doctor or a pharmacy Health, anything else Other",
-          options: { choices: [{ value: "food", label: "Food" }, { value: "transport", label: "Transport" }, { value: "shopping", label: "Shopping" }, { value: "fun", label: "Fun" }, { value: "health", label: "Health" }, { value: "other", label: "Other" }] },
+          // Board v127 round 97 (founder: "add 2 more fields that are usually how people spend"): Groceries and Personal
+          // care, in the board's CATS order. Each takes its own shade by its value (the phone's CATEGORY_SHADES).
+          description: "Kind of spend: food and drink is Food, Grab or petrol Transport, things bought Shopping, going out Fun, the supermarket Groceries, toiletries Personal care, a doctor or pharmacy Health, else Other",
+          options: { choices: [{ value: "food", label: "Food" }, { value: "transport", label: "Transport" }, { value: "shopping", label: "Shopping" }, { value: "fun", label: "Fun" }, { value: "groceries", label: "Groceries" }, { value: "personal_care", label: "Personal care" }, { value: "health", label: "Health" }, { value: "other", label: "Other" }] },
         },
         { key: "date", label: "Date", type: "date", description: "The day it was spent", options: now },
         NOTE,

@@ -216,7 +216,7 @@ function textsIn(node: Record<string, unknown>, where: string, out: { where: str
     ...["eyebrow", "sub", "head", "today", "later", "line", "actual", "forecast", "free", "allDone", "left", "more"],
     ...["word", "lead", "and", "item", "items", "none", "clear", "hint", "tomorrow", "one", "many", "caughtUp", "stop", "total"],
     ...["commitTotal", "other", "moneyTotal", "salaryTotal", "nothing", "add", "past", "words"],
-    ...["title", "spent", "last", "plan", "commit", "gone"],
+    ...["title", "spent", "last", "plan", "commit", "gone", "before"],
   ]);
   for (const [k, v] of Object.entries(node)) {
     if (k === "kids" || k === "fallback") continue;

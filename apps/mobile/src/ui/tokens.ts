@@ -1864,27 +1864,53 @@ const STATUS_DARK: Record<StatusTone, BadgeLook> = {
   neutral: { bg: PAGE_DARK_INK.surface, text: PAGE_DARK_INK.ink2 },
 };
 
-// v102 port: r80
+// v127 port: d
 
 /**
- * Expenses' category shades in dark (renderer/tree/ring.tsx, breakdown.tsx and keyRows.tsx through shades.ts; round 80,
- * the founder's screenshot of a lone category drawn as a huge near-white #caf0f8 ring on the dark page): mid-tones that
- * sit calmly on #121214, none lighter than the template's #90e0ef and none darker than its #0077b6, in light mode's
- * order, the strongest first (Food, Transport, Shopping, Fun, Health; light's own scale starts at its deepest, #03045e).
- * Four are the template's cyans (board `[data-look="cyan"]`: #0077b6, #00b4d8, #48cae4, #90e0ef); the fifth, #0096c7,
- * is the midpoint of #0077b6 and #00b4d8. On #121214 they read 3.84, 5.51, 7.59, 9.66 and 12.56 to 1.
+ * Each spending category's own shade, keyed by the category's value (renderer/tree/ring.tsx, breakdown.tsx and
+ * keyRows.tsx through shades.ts; board v127 CAT_SHADE, `--cat1` to `--cat7`, round 97, the founder: "food should always
+ * be lightest blue, transport, shopping, etc..."; round 96: "this dark blue colour has to go"): Food the lightest, then
+ * Transport, Shopping, Groceries, Fun, Personal care and Health, each a step deeper, and no navy. The template's cyan
+ * ramp read at even lightness: on white 1.43 to 5.96:1; in dark (Expenses' look) none lighter than #90e0ef, on #121214
+ * 12.56 to 3.57:1. Other, and any category not here, takes the icons' grey (`--ink-3i`, the theme's ink3).
  */
-export const EXPENSES_CATEGORIES_DARK = ["#0077b6", "#0096c7", "#00b4d8", "#48cae4", "#90e0ef"] as const;
+export type CategoryShades = Readonly<Record<string, string>>;
+export const CATEGORY_SHADES: Schemed<CategoryShades> = {
+  light: {
+    food: "#9de3f1",
+    transport: "#6ad3e9",
+    shopping: "#34c1df",
+    groceries: "#00abd3",
+    fun: "#0094c6",
+    personal_care: "#007db9",
+    health: "#0067aa",
+  },
+  dark: {
+    food: "#90e0ef",
+    transport: "#63d1e8",
+    shopping: "#34c1df",
+    groceries: "#00aed5",
+    fun: "#0099c9",
+    personal_care: "#0085be",
+    health: "#0071b2",
+  },
+};
 
-/** A look's category shades in `scheme`: its chart scale, but Expenses' mid-tones in dark (EXPENSES_CATEGORIES_DARK). */
-export function categoryScale(look: AppLook, scheme: Scheme): readonly string[] {
-  return scheme === "dark" && look === EXPENSES_LOOK ? EXPENSES_CATEGORIES_DARK : lookInk(look, scheme).scale;
+/** The category shades in `scheme`: dark's only on Expenses' look, as the board's `[data-look="cyan"]` has them. */
+export function categoryShades(look: AppLook, scheme: Scheme): CategoryShades {
+  return scheme === "dark" && look === EXPENSES_LOOK ? CATEGORY_SHADES.dark : CATEGORY_SHADES.light;
 }
 
 /** The category shades of the app being drawn, in the app's scheme. */
-export function useCategoryScale(): readonly string[] {
-  return categoryScale(useLook(), useScheme());
+export function useCategoryShades(): CategoryShades {
+  return categoryShades(useLook(), useScheme());
 }
+
+/**
+ * A chart with nothing in it yet (board `--fc`, round 95): Spending breakdown's ring and its key's swatches with nothing
+ * spent. The hairline grey in light; #34343a in dark, 1.5:1 on the page.
+ */
+export const CHART_EMPTY: Schemed<string> = { light: COLORS.line, dark: "#34343a" };
 
 // v127 port: b
 
