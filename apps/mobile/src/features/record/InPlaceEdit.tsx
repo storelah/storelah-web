@@ -16,6 +16,7 @@ import { GestureDetector } from "react-native-gesture-handler";
 import Svg, { Path } from "react-native-svg";
 
 import { isYes } from "@storelah/shared/records/filters";
+import { NOTE_MAX } from "@storelah/shared/templates/spec";
 import type { TableField } from "@storelah/shared/templates/data-view";
 import type { TableView, TableViewRow } from "@storelah/shared/templates/spec";
 
@@ -33,7 +34,9 @@ import { useFloatCard } from "@/ui/FloatCard";
 import { PickMenu, type PickOption, type WindowRect } from "@/ui/Menu";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
+import { NoteEditor, putKeyboardAway } from "@/ui/NoteEditor";
 import {
+  caretOf,
   FONTS,
   PREVIEW_BADGE,
   PREVIEW_CARD,
@@ -168,7 +171,7 @@ function PickBadge({
           };
           const hidden = Keyboard.addListener("keyboardDidHide", once);
           const late = setTimeout(once, KEYBOARD_GONE_MS);
-          Keyboard.dismiss();
+          putKeyboardAway();
         }}
         testID={testID}
       />
@@ -262,7 +265,7 @@ export function InPlaceEdit({
   const notes = (view.rows ?? []).flatMap((r) => ("field" in r && addOf(r.field)?.lines ? [addOf(r.field)!] : []));
   // Round 97 (board `.sv-ip .sv-w`): the title, note and amount are typed where they sit, in the preview's own type, with
   // no wash, box or ring; the caret and the selection in the brand's ink show where the typing goes.
-  const caret = { selectionColor: theme.brandInk, cursorColor: theme.brandInk };
+  const caret = caretOf(theme);
 
   /**
    * What changes one line of the view here: the Due date badge, a list's or a choice's menu (List, Priority, Category),
@@ -284,7 +287,7 @@ export function InPlaceEdit({
           late={!!date && date < today && !done}
           empty={!date && !time}
           onPress={() => {
-            Keyboard.dismiss();
+            putKeyboardAway();
             setPanel(open ? null : { kind: "when" });
           }}
           testID="row-when"
@@ -338,7 +341,7 @@ export function InPlaceEdit({
           open={open}
           empty={!values[key]}
           onPress={() => {
-            Keyboard.dismiss();
+            putKeyboardAway();
             setPanel(open ? null : { kind: "day", field: key });
           }}
           testID={`row-${key}`}
@@ -436,21 +439,19 @@ export function InPlaceEdit({
           </View>
         ) : null}
       </View>
+      {/* Round 97: the note is rich text (ui/NoteEditor.tsx), seamless as the title, in the preview's own Regular. */}
       {notes.map((f) => (
-        <View key={f.field} style={styles.hugNote}>
-          <TextInput
-            value={values[f.field] ?? ""}
-            onChangeText={(next) => change(f.field, next)}
-            multiline
-            maxLength={typeof f.max === "number" ? f.max : 400}
-            placeholder="Add a note"
-            placeholderTextColor={theme.placeholder}
-            accessibilityLabel={f.label ?? fieldOf(f.field)?.label ?? "Note"}
-            {...caret}
-            style={[styles.inPlace, styles.note, themed.ink2, styles.fits]}
-            testID={`row-${f.field}`}
-          />
-        </View>
+        <NoteEditor
+          key={f.field}
+          value={values[f.field] ?? ""}
+          onChange={(next) => change(f.field, next)}
+          max={typeof f.max === "number" ? f.max : NOTE_MAX}
+          placeholder="Add a note"
+          accessibilityLabel={f.label ?? fieldOf(f.field)?.label ?? "Note"}
+          style={{ ...IN_PLACE_INPUT, ...NOTE_TYPE, color: theme.ink.ink2 }}
+          containerStyle={styles.hugNote}
+          testID={`row-${f.field}`}
+        />
       ))}
       <View style={styles.badges} testID="row-edit-badges">
         {badges}
@@ -553,6 +554,16 @@ export function loggedKeys(view: TableView | undefined, addFields: readonly { fi
   );
 }
 
+/** `.sv-ip .sv-w` (round 97: no wash): pulled 2 by 6 out and padded back, so the words stay where the preview has them. */
+const IN_PLACE_INPUT = {
+  marginVertical: -IN_PLACE.wash.padY,
+  marginHorizontal: -IN_PLACE.wash.padX,
+  paddingHorizontal: IN_PLACE.wash.padX,
+  paddingVertical: IN_PLACE.wash.padY,
+};
+/** The note (`.sv-ip .sv-note .sv-w`, round 97): the preview's own Regular 16/22 in ink-2. */
+const NOTE_TYPE = { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22 };
+
 const styles = StyleSheet.create({
   // As the preview's sheet and scroll (RowPreview.tsx): 16 in at the sides, the title 10 under the top row, the foot's
   // 10 inside the scroll.
@@ -567,14 +578,8 @@ const styles = StyleSheet.create({
   pageScroll: { flexGrow: 1 },
   atFoot: { marginTop: "auto" },
   head: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
-  // `.sv-ip .sv-w` (round 97: no wash): pulled 2 by 6 out and padded back, so the words stay where the preview has them
-  // and a tap just beside them still lands in the field.
-  inPlace: {
-    marginVertical: -IN_PLACE.wash.padY,
-    marginHorizontal: -IN_PLACE.wash.padX,
-    paddingHorizontal: IN_PLACE.wash.padX,
-    paddingVertical: IN_PLACE.wash.padY,
-  },
+  // A tap just beside the words still lands in the field.
+  inPlace: IN_PLACE_INPUT,
   title: {
     flexShrink: 1,
     fontFamily: FONTS.semibold,
@@ -583,13 +588,12 @@ const styles = StyleSheet.create({
     letterSpacing: -0.3,
   },
   hug: { flex: 1, minWidth: 0, alignItems: "flex-start" },
-  hugNote: { marginTop: -4, alignItems: "flex-start" },
+  // The note takes the line (`.sv-rt` is a block): its bullets and the format bar under it need the width.
+  hugNote: { marginTop: -4 },
   // Never past the line, pulled 6 out each side: as wide as its words.
   fits: { maxWidth: "100%", minWidth: 48 },
   amountWrap: { flexShrink: 0, flexDirection: "row", alignItems: "center", gap: 6 },
   amount: { minWidth: 56, textAlign: "right", flexShrink: 0 },
-  // The note (`.sv-ip .sv-note .sv-w`, round 97): the preview's own Regular 16/22 in ink-2.
-  note: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22 },
   tick: {
     width: 24,
     height: 24,

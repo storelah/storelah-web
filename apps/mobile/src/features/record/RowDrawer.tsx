@@ -975,7 +975,6 @@ function EntrySheet(props: EntryFormProps) {
             lines={f.lines}
             maxLength={typeof f.max === "number" ? f.max : NOTE_MAX}
             placeholder={f.placeholder}
-            autoComplete="off"
             accessibilityLabel={label}
             testID={`row-${f.field}`}
           />

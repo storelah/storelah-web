@@ -8,6 +8,7 @@ import { commitmentUntil, fullDay, planUntil, rm2 } from "../money/draft";
 import { shownOf } from "../money/calendar";
 import { currencyOf } from "../money/currency";
 import type { CommandFacts } from "../money/commands";
+import { notePlain } from "../notes/rich";
 import { isYes } from "../records/filters";
 import { dayWord, monthName } from "../money/ymd";
 import type { TableData } from "./spec";
@@ -139,6 +140,7 @@ export function tableModel(
   facts: CommandFacts | null,
 ): TableModel {
   const fieldOf = (column: DataColumn) => ("field" in column ? fields.find((f) => f.key === column.field) : undefined);
+  const notes = new Set((data.add?.fields ?? []).flatMap((f) => (f.lines ? [f.field] : [])));
   const columns = data.columns.map((column) => ({
     label: columnLabel(column, fields),
     right: isNumeric(fieldOf(column)),
@@ -167,7 +169,9 @@ export function tableModel(
         // ("Normal priority has no label"): that choice is an empty cell, as no value is.
         const value = row.data[column.field];
         if (column.or && value === column.or) return "";
-        return field ? shownCell(field, value) : "";
+        const cell = field ? shownCell(field, value) : "";
+        // A note (its form's field of several lines) in one cell is its plain words (round 97, notes/rich.ts).
+        return notes.has(column.field) ? notePlain(cell) : cell;
       });
       const said = cells
         .map((cell, j) => (j === 0 ? cell : cell ? `${columns[j].label} ${cell}` : ""))

@@ -18,6 +18,7 @@ import { colonClock } from "../day-first";
 import { MONTHS, WEEKDAYS } from "../format";
 import { commitmentEvents, type CommitmentRow } from "../money/values";
 import { addDays, type Ymd } from "../money/ymd";
+import { notePlain } from "../notes/rich";
 import { notifyOf } from "./rules";
 import type { UpNextItem, UpNextTick } from "./up-next";
 
@@ -193,7 +194,8 @@ export function todayCards(
       right: todoRight({ late: x.late, time }),
       late: x.late,
       status: false,
-      note: row?.note || null,
+      // Line 3 is one line: a note's plain words (round 97).
+      note: notePlain(row?.note) || null,
       tick: x.tick,
       commitment: null,
       kind: "todo",
@@ -241,7 +243,7 @@ export function upCards(
         right: todoRight({ late: false, time: r.time }),
         late: false,
         status: false,
-        note: r.note || null,
+        note: notePlain(r.note) || null,
         tick: r.tick,
         commitment: null,
         kind: "todo",

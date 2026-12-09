@@ -8,13 +8,24 @@
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Location01Icon } from "@hugeicons/core-free-icons";
 import { asLocation, mapsUrl } from "@storelah/shared/location";
+import { notePlain } from "@storelah/shared/notes/rich";
+import { isNoteField } from "@storelah/shared/registry/fields";
 import { cx } from "@/components/ui";
 import type { Field } from "@/lib/db/schema";
 import { formatValue } from "@/lib/format";
 
-export function FieldValue({ field, value, empty = null }: { field: Pick<Field, "type" | "options">; value: unknown; empty?: React.ReactNode }) {
+export function FieldValue({
+  field,
+  value,
+  empty = null,
+}: {
+  field: Pick<Field, "type" | "options"> & Partial<Pick<Field, "key" | "label">>;
+  value: unknown;
+  empty?: React.ReactNode;
+}) {
   if (field.type === "location") return <LocationLink value={value} empty={empty} />;
-  const text = formatValue(value, field);
+  // A note's plain words (round 97): its marks are the phone's formatting, never shown as ** on the web.
+  const text = isNoteField(field) ? notePlain(typeof value === "string" ? value : "") : formatValue(value, field);
   return text ? <>{text}</> : <>{empty}</>;
 }
 

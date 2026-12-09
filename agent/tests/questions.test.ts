@@ -94,3 +94,14 @@ test("a place with no name never puts its coordinates in the router state or a s
   assert.doesNotMatch(speakValue(field, "3.17890, 101.70360"), /\d+\.\d{3,}/);
   assert.equal(speakValue(field, { label: "KLCC Park", lat: 3.15, lng: 101.71 }), "KLCC Park");
 });
+
+test("round 97: a note's row line reads its plain words, never its marks or bullets", async () => {
+  process.env.DATABASE_URL ??= "postgres://unused@127.0.0.1:1/unused";
+  const { speakValue } = await import("../llm/tools");
+  const notes = { key: "notes", label: "Notes", type: "text", options: {} } as never;
+  assert.equal(speakValue(notes, "- Book the venue\n- Lunch for **12 people**\n- Share the *Offsite plan* by **Thursday**"), "Book the venue · Lunch for 12 people · Share the Offsite plan by Thursday".slice(0, 80));
+  assert.equal(speakValue(notes, "<u>Bring</u> the receipt"), "Bring the receipt");
+  // A name keeps its words as stored.
+  const what = { key: "what", label: "What", type: "text", options: {} } as never;
+  assert.equal(speakValue(what, "Call **Ali**"), "Call **Ali**");
+});

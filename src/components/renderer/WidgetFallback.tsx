@@ -8,6 +8,8 @@
 import type { Field } from "@/lib/db/schema";
 import { Card, CardTitle, Stat } from "@/components/ui";
 import { Short } from "@/components/ui/Short";
+import { notePlain } from "@storelah/shared/notes/rich";
+import { isNoteField } from "@storelah/shared/registry/fields";
 import { formatValue, shortNumber, shortValue } from "@/lib/format";
 import type { WidgetConfig } from "@storelah/shared/registry/types/widget";
 import type { WidgetData } from "@storelah/shared/widgets/data";
@@ -72,7 +74,12 @@ export function WidgetFallback({
  * figure.
  */
 function listLines(cfg: WidgetConfig, data: WidgetData, field: (key: string | undefined) => Field | undefined, today: string): Line[] | null {
-  const fmt = (key: string | undefined, v: unknown) => (v == null || v === "" ? "" : formatValue(v, field(key)));
+  // A note's plain words (round 97): never its ** marks.
+  const fmt = (key: string | undefined, v: unknown) => {
+    const f = field(key);
+    if (v == null || v === "") return "";
+    return f && isNoteField(f) ? notePlain(String(v)) : formatValue(v, f);
+  };
   switch (data.kind) {
     case "group_share":
       // Ranked by how often: each group with its count and its total ("9 times · RM 25.20"); by value it is a figure.

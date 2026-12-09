@@ -7,6 +7,7 @@ import { useQuery, type QueryClient } from "@tanstack/react-query";
 
 import type { HomeNowResponse, ResponseOf } from "@storelah/shared/api/contracts";
 import { routes } from "@storelah/shared/api/routes";
+import { notePlain } from "@storelah/shared/notes/rich";
 import { fillWords, itemOf, notifyTable } from "@storelah/shared/notify/evaluate";
 import type { DueRule } from "@storelah/shared/notify/rules";
 import type { UpNextTick } from "@storelah/shared/notify/up-next";
@@ -92,7 +93,8 @@ export async function farRows(c: List, rule: ListRule, done: string, today: stri
         time: time ? text(r.data[time]) : null,
         done: r.data[done] === true,
         title: fillWords(rule.subject, { item: itemOf(r, table) }),
-        note: notes ? text(r.data[notes]) || null : null,
+        // One line wherever it shows (Notifications, Home): a note's plain words (round 97).
+        note: notes ? notePlain(text(r.data[notes])) || null : null,
         tick: { recordId: r.id, collectionId: c.id, field: done },
       });
     }

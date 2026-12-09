@@ -21,6 +21,7 @@
 import type { Field } from "@/lib/db/schema";
 import { currencyName } from "@/lib/registry/fields";
 import { monthFirst } from "@storelah/shared/capture/locale";
+import { noteBlocks } from "@storelah/shared/notes/rich";
 import { tableDataOf } from "@storelah/shared/templates/data-view";
 import { changeSystemPrompt } from "@/prompts/PROMPTS-INGEST-DATA/CHANGE/system";
 import { changeUserPrompt } from "@/prompts/PROMPTS-INGEST-DATA/CHANGE/user";
@@ -158,12 +159,31 @@ function plainText(s: string): string {
   return out.join("");
 }
 
-/** Whether a change leaves a value as it is: a number within rounding, text however it is worded (plainText). */
+/**
+ * A text's layout as a note's marks give it (round 97, notes/rich.ts): each line with words, a paragraph, bullet or
+ * number, and the marks along its words ("ul:b,-" a bullet whose bold words come before plain ones; punctuation on its
+ * own is no word). Words aside, so text with the same words laid out another way ("- Book the venue" for "book the
+ * venue") reads differently here.
+ */
+function layoutOf(s: string): string {
+  return noteBlocks(s)
+    .map((b) => {
+      const marks = b.runs.filter((r) => /[\p{L}\p{N}]/u.test(r.text)).map((r) => `${r.bold ? "b" : ""}${r.italic ? "i" : ""}${r.underline ? "u" : ""}` || "-");
+      return marks.length ? `${b.kind}:${marks.filter((m, i) => m !== marks[i - 1]).join(",")}` : "";
+    })
+    .filter(Boolean)
+    .join("|");
+}
+
+/**
+ * Whether a change leaves a value as it is: a number within rounding, text however it is worded (plainText) when it is
+ * laid out the same: a note given its marks (a list, a bold fact) with the same words is a change (round 97).
+ */
 const same = (a: unknown, b: unknown, type: string) =>
   typeof a === "number" && typeof b === "number"
     ? Math.abs(a - b) < 1e-9
     : type === "text" && typeof a === "string" && typeof b === "string"
-      ? plainText(a) === plainText(b)
+      ? plainText(a) === plainText(b) && layoutOf(a) === layoutOf(b)
       : String(a ?? "") === String(b ?? "");
 
 /**

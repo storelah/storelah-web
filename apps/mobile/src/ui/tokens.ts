@@ -46,6 +46,9 @@ export const FONTS = {
   semibold: "Geist-SemiBold",
   /** Page titles and an app band's name only (board round 60 S7: "700 only on the two title roles"). */
   bold: "Geist-Bold",
+  /** A note's italic (round 97), and its bold italic (a note's bold is SemiBold, `.sv-note strong`). */
+  italic: "Geist-Italic",
+  semiboldItalic: "Geist-SemiBoldItalic",
   mono: "GeistMono-Regular",
   monoMedium: "GeistMono-Medium",
 } as const;

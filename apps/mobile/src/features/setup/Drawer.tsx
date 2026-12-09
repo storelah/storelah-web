@@ -52,6 +52,8 @@ import { useCurrency } from "@/lib/currency";
 import { DatePopup } from "@/ui/DatePopup";
 import { DRAWER_SWIPE, FloatCard, useFloatCard, useSwipeDown } from "@/ui/FloatCard";
 import { Icon } from "@/ui/Icon";
+import { NoteEditor, putKeyboardAway } from "@/ui/NoteEditor";
+import type { EnrichedInputStyle } from "react-native-enriched-html";
 import { PickMenu, type PickOption, type WindowRect } from "@/ui/Menu";
 import { EASE_OUT, EASE_PAGER } from "@/ui/motion";
 import { PortalScope } from "@/ui/Portal";
@@ -380,16 +382,47 @@ const NOTE_PAD = 18;
 
 /**
  * A note (R44 §4, `board-v60` `.note-field`): a filled field of several lines that grows from one to `lines` as it's
- * typed in, then scrolls. It may be left empty.
+ * typed in, then scrolls. It may be left empty. Round 97 (`.sheet-up .rt-field`): rich text, as the in-place editor's
+ * note (ui/NoteEditor.tsx), keeping the field's look; it darkens while typed in, with no ring, the caret showing it.
  */
-export function NoteField({ lines, style, ...rest }: TextInputProps & { lines: number }) {
+export function NoteField({
+  value,
+  onChangeText,
+  lines,
+  maxLength,
+  placeholder,
+  accessibilityLabel,
+  testID,
+}: {
+  value: string;
+  onChangeText: (note: string) => void;
+  lines: number;
+  /** The most words it takes, its marks not counted. */
+  maxLength: number;
+  placeholder?: string;
+  accessibilityLabel: string;
+  testID: string;
+}) {
+  const [focused, setFocused] = useState(false);
+  const t = useTheme();
   return (
-    <FilledInput
-      {...rest}
-      multiline
-      scrollEnabled
-      textAlignVertical="top"
-      style={[{ maxHeight: lines * NOTE_LINE + NOTE_PAD }, style]}
+    <NoteEditor
+      value={value}
+      onChange={onChangeText}
+      max={maxLength}
+      placeholder={placeholder}
+      accessibilityLabel={accessibilityLabel}
+      grows={false}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      style={{
+        // A filled input's own look (`styles.input`).
+        ...(StyleSheet.flatten(styles.input) as EnrichedInputStyle),
+        color: t.ink.ink,
+        backgroundColor: focused ? t.ink.surface2 : t.ink.surface,
+        maxHeight: lines * NOTE_LINE + NOTE_PAD,
+      }}
+      testID={testID}
     />
   );
 }
@@ -476,7 +509,7 @@ export function SelectField(props: SelectProps) {
           };
           const hidden = Keyboard.addListener("keyboardDidHide", once);
           const late = setTimeout(once, KEYBOARD_GONE_MS);
-          Keyboard.dismiss();
+          putKeyboardAway();
         }}
         accessibilityRole="button"
         accessibilityLabel={`${label}, ${shown}`}
