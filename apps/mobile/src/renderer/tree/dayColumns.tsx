@@ -13,7 +13,7 @@
 // today, each step tipped with its name, amount and date. Then the axis and the key: Spent where a day has come, and
 // Plan a day. Revision 10's hatched last-month bars and commitment dots are no longer drawn.
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
+import { Pressable, StyleSheet, View, type GestureResponderEvent, type ViewStyle } from "react-native";
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -131,7 +131,7 @@ function Dot({
   color: string;
   ring: string;
   size: number;
-  pop?: ReturnType<typeof useAnimatedStyle>;
+  pop?: ReturnType<typeof useAnimatedStyle<ViewStyle>>;
   testID: string;
 }) {
   const outer = size + DOT.ring * 2;
