@@ -122,6 +122,8 @@ describe("Settings", () => {
     const page = screen.getByTestId("settings-screen");
     expect(page.props.contentInsetAdjustmentBehavior).toBe("never");
     expect(StyleSheet.flatten(page.props.style)).toMatchObject({ marginTop: METRICS.insets.top });
+    // Its head 4 under the bar, PageHead's own 4 (board v127 `.tpl-hd`): none of Screen's 16 on top.
+    expect(StyleSheet.flatten(page.props.contentContainerStyle).paddingTop).toBe(0);
     // The home indicator's room, which the automatic inset gave before, is the content's own.
     expect(StyleSheet.flatten(page.props.contentContainerStyle).paddingBottom).toBeGreaterThanOrEqual(
       METRICS.insets.bottom,

@@ -150,7 +150,7 @@ export default function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  // Its head 4 under the status bar (PageHead's own 4: board v127 `.tpl` starts at the bar's foot and
-  // `.topbar.tpl-hd` adds 4 down); its cards 16 apart (board v127 `.acp` gap 16).
-  content: { gap: SPACE.md },
+  // Its head 4 under the status bar, PageHead's own 4 (board v127: `.tpl` starts at the bar's foot and `.topbar.tpl-hd`
+  // adds 4 down), so no top padding (Screen's content has 16 on every side); its cards 16 apart (`.acp` gap 16).
+  content: { gap: SPACE.md, paddingTop: 0 },
 });

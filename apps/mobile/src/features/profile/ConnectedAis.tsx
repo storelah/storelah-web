@@ -328,8 +328,9 @@ function Activity({
 }
 
 const styles = StyleSheet.create({
-  // Its head 4 under the status bar, as Settings' (PageHead's own 4); its blocks 16 apart (board v127 `.acp` gap 16).
-  content: { gap: SPACE.md },
+  // Its head 4 under the status bar, as Settings' (PageHead's own 4, none of Screen's 16 on top); its blocks 16 apart
+  // (board v127 `.acp` gap 16).
+  content: { gap: SPACE.md, paddingTop: 0 },
   section: { gap: SPACE.sm },
   block: { gap: SPACE.sm },
   connect: { minHeight: 48, marginTop: SPACE.xs },

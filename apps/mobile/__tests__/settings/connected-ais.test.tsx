@@ -113,6 +113,7 @@ describe("Connected AIs' look", () => {
     const page = screen.getByTestId("connected-ais-screen");
     expect(page.props.contentInsetAdjustmentBehavior).toBe("never");
     expect(StyleSheet.flatten(page.props.style)).toMatchObject({ marginTop: METRICS.insets.top });
+    expect(StyleSheet.flatten(page.props.contentContainerStyle).paddingTop).toBe(0); // the head 4 under the bar, as Settings'
     fireEvent.press(screen.getByTestId("connected-ais-head-back"));
     expect(mockBack).toHaveBeenCalled();
     await waitFor(() => expect(screen.getByTestId("connect-claude")).toBeOnTheScreen());
