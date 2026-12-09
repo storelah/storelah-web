@@ -82,7 +82,7 @@ test("Money in says who added a row, and its minus", () => {
 test("a commitment's On and Until come from the engine, and Ongoing is a word to find", () => {
   const rows = facts.commitments.map((c, i) => ({ id: c.id, seq: i + 1, source: "app", data: { what: c.what, amount: (c.amount ?? 0) / 100, day: String(c.day), from: c.from, until: c.until } }));
   const model = tableModel(columns("commitments"), data.commitments, rows, facts);
-  assert.deepEqual(model.columns.map((c) => c.label), ["What", "Amount (RM)", "On", "From", "Until"]);
+  assert.deepEqual(model.columns.map((c) => c.label), ["What", "Amount (RM)", "Due", "From", "Until"]);
   // Newest entry first.
   assert.equal(model.rows[0].seq, rows.length);
   const rent = model.rows.find((r) => r.cells[0] === "Rent")!;
@@ -135,7 +135,7 @@ test("a commitment's sheet says what deleting it recounts", () => {
   const rent = facts.commitments.find((c) => c.what === "Rent")!;
   const sheet = lockedRowSheet(facts, "commitments", rent.id)!;
   assert.equal(sheet.title, "Rent");
-  assert.deepEqual(sheet.rows.map(([k]) => k), ["Amount", "On", "From", "Until"]);
+  assert.deepEqual(sheet.rows.map(([k]) => k), ["Amount", "Due", "From", "Until"]);
   assert.equal(sheet.rows[0][1], "RM 750.00");
   assert.equal(sheet.rows[3][1], "Ongoing");
   assert.equal(sheet.canDelete, true);

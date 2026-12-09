@@ -32,7 +32,7 @@ import { Skeleton } from "@/ui/Skeleton";
 import { useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
 import { useSetupDraft } from "./draft";
-import { onlyDigits, paydayLine } from "./flow";
+import { onlyDigits, paydayLine, pipeWords } from "./flow";
 import { GlassBack, NotHere } from "./parts";
 import {
   DayScreen,
@@ -102,7 +102,7 @@ function SetupSteps({ slug, stepId }: { slug: string; stepId: string }) {
   const at = steps.findIndex((s) => s.id === stepId);
   const step = steps[at];
   if (!step) return <NotHere onBack={leave} />;
-  const asked = steps.filter((s) => s.kind !== "summary").length;
+  const asked = steps.filter((s) => s.kind !== "summary").map((s) => s.id);
   const { answers, answer } = draft;
   const values = setupValues(setup, answers);
   const { currency } = draft;
@@ -114,7 +114,7 @@ function SetupSteps({ slug, stepId }: { slug: string; stepId: string }) {
   const chrome = {
     onBack: () => router.back(),
     step: step.kind === "summary" ? 0 : at + 1,
-    total: asked,
+    steps: pipeWords(asked),
   };
   const next = () => router.push(LINKS.setup(slug, steps[at + 1].id));
 
@@ -174,7 +174,7 @@ function SetupSteps({ slug, stepId }: { slug: string; stepId: string }) {
           tally={{
             from: Number(setupValue(step.tally?.from, scope) ?? 0),
             firstLabel: step.tally?.firstLabel ?? "",
-            label: step.tally?.label ?? "Left",
+            label: step.tally?.label ?? "Balance",
             shortLabel: step.tally?.shortLabel ?? "Short by",
           }}
           allowShort={false}
@@ -265,7 +265,7 @@ function SetupSteps({ slug, stepId }: { slug: string; stepId: string }) {
             )}
             say={setupText(step.month.say, moneyScope)}
             sub={setupText(step.month.sub, moneyScope)}
-            calc={setupText(step.month.calc, moneyScope)}
+            calc={step.month.calc ? setupText(step.month.calc, moneyScope) : ""}
             lead={step.lead}
             figure={formatValue(setupValue(step.figure, moneyScope), "rm", currency)}
             unit={step.unit}

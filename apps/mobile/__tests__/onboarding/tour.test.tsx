@@ -3,7 +3,7 @@
 // server but the seen flag at its end. Before it, once per account, the "Set up Expenses" popup for an account without
 // Expenses: Set up now opens the setup, Later makes Expenses with EXPENSES_LATER, and the tour comes after.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, renderHook, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, renderHook, screen, within } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 import { AppState, BackHandler, StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -696,8 +696,13 @@ describe("the Set up Expenses popup", () => {
     const popup = screen.getByTestId("expenses-offer");
     expect(popup.props.accessibilityViewIsModal).toBe(true);
     expect(popup.props.accessibilityLabel).toBe("Set up Expenses");
-    expect(screen.getByText("See what you can spend each day.")).toBeOnTheScreen();
+    // Board v127 round 94: a tall sheet, Expenses' poster on it as an example, the title, Set up now and Later; no line.
+    expect(screen.queryByText("See what you can spend each day.")).toBeNull();
+    expect(screen.getByTestId("expenses-offer-poster")).toHaveStyle({ height: 208 });
+    expect(within(screen.getByTestId("expenses-offer-poster")).getByText("Example")).toBeOnTheScreen();
+    expect(screen.getByText("Set up Expenses")).toHaveStyle({ fontSize: 28, lineHeight: 34 });
     expect(screen.getByTestId("expenses-offer-now")).toHaveTextContent("Set up now");
+    expect(screen.getByTestId("expenses-offer-now")).toHaveStyle({ height: 52, borderRadius: 12 });
     expect(screen.getByTestId("expenses-offer-later")).toHaveTextContent("Later");
     expect(screen.queryByTestId("tour")).toBeNull();
     expect(useTour.getState().on).toBe(false);

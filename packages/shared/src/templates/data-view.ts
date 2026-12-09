@@ -91,7 +91,7 @@ export function shownValue(field: TableField, value: unknown, currency?: string 
   return shown.replace(/^(−?)/, `$1${prefix}`);
 }
 
-const COMPUTED_LABEL = { on: "On", until: "Until", shown_from: "From" } as const;
+const COMPUTED_LABEL = { on: "Due", until: "Until", shown_from: "From" } as const;
 const WHEN_LABEL = "When";
 
 type DataColumn = TableData["columns"][number];

@@ -154,9 +154,9 @@ test("a day's commitments are one card, a row each over their total; money in ke
   expect(screen.getByLabelText("Total commitments, RM 880")).toBeTruthy();
   expect(card.queryByTestId("day-item-Salary")).toBeNull();
   expect(screen.getByTestId("day-item-Salary")).toBeTruthy();
-  // A tap opens its On, From and Until under it, one at a time across the day.
+  // A tap opens its Due, From and Until under it, one at a time across the day.
   fireEvent.press(screen.getByTestId("day-item-Myvi loan"));
-  expect(screen.getByTestId("day-item-Myvi loan-more")).toHaveTextContent(/OnEvery 5th/);
+  expect(screen.getByTestId("day-item-Myvi loan-more")).toHaveTextContent(/DueEvery 5th/);
   expect(screen.getByTestId("day-item-Myvi loan-more")).toHaveTextContent(/UntilOngoing/);
   fireEvent.press(screen.getByTestId("day-item-To Mum"));
   expect(screen.queryByTestId("day-item-Myvi loan-more")).toBeNull();

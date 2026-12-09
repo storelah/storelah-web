@@ -1,4 +1,4 @@
-// What the setup and change screens are made of (`poc.html` `.setup`, `.steps`, `.foot`, `.btn`, `.money-field`, `.keypad`,
+// What the setup and change screens are made of (`poc.html` `.setup`, `.pipe`, `.foot`, `.btn`, `.money-field`, `.keypad`,
 // `.tally`). Each screen is one question, with its way on at the foot.
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
@@ -13,21 +13,40 @@ import {
   type StyleProp,
   type TextStyle,
 } from "react-native";
-import { useReducedMotion } from "react-native-reanimated";
+import Animated, {
+  Easing,
+  interpolateColor,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withDelay,
+  withTiming,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
-
-import { readableOn } from "@storelah/shared/theme/palettes";
 
 import { useCurrency } from "@/lib/currency";
 import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { COLORS, FONTS, TIP_SHADOW, useLook, useTheme, useThemedStyles, type ThemeLook } from "@/ui/tokens";
+import { EASE_PAGER } from "@/ui/motion";
+import {
+  COLORS,
+  FONTS,
+  ON_BRAND,
+  PIPELINE,
+  TIP_SHADOW,
+  useLook,
+  useSchemed,
+  useTheme,
+  useThemedStyles,
+  type ThemeLook,
+} from "@/ui/tokens";
 
 import { boldRuns } from "./flow";
 
-export const ON_BRAND = readableOn(COLORS.brand).ink;
+// White on the brand fill in both themes (board `--on-brand`), whatever the brand's blue.
+export { ON_BRAND };
 const TIP_WIDTH = 240;
 const TIP_MARGIN = 8;
 /**
@@ -75,33 +94,143 @@ export function GlassBack({ onPress, testID = "flow-back" }: { onPress: () => vo
   );
 }
 
-/** `step` of `total`: bars, as many as the flow has screens. None when it's 0. */
-function Steps({ step, total }: { step: number; total: number }) {
-  const themed = useThemedStyles(makeThemed);
+/** `.pipe` (round 94): a 40 circle per step, an 8 bar between them, the labels 6 under the circles. */
+export const PIPE = { circle: 40, bar: 8, barTop: 16, labelGap: 6, lead: 28, pull: 20, peek: 64, tail: 24 } as const;
+/**
+ * Round 95's one motion on Next (r94PipeHook): the new screen settles, the bar into this step fills, its circle turns as
+ * the fill arrives, then the row brings this step to the front. No half state, no pause between.
+ */
+export const PIPE_MOTION = { settle: 160, fill: 420, slide: 380, turnFrom: 0.7, turnPast: 60 } as const;
+const EASE_FILL = Easing.bezier(0.2, 0, 0, 1);
+
+/** The step the last pipeline drawn stood at: arriving from the step before it, the row moves on. */
+let pipeAt = 0;
+
+/**
+ * `step` of the steps named in `labels`, as a pipeline (board v127 r94Pipe): done and current circles in the pipeline's
+ * green, the bars up to this step filled, the one after it empty. The current step is the row's first node; the row
+ * scrolls sideways. Arriving from the step before, it moves on in one motion; Back, a jump and Reduce Motion show the
+ * state at once.
+ */
+function Pipeline({ step, labels }: { step: number; labels: readonly string[] }) {
+  const t = useTheme();
+  const { ok, okInk } = useSchemed(PIPELINE);
+  const reduced = useReducedMotion();
+  const [width, setWidth] = useState(0);
+  const row = useRef<ScrollView>(null);
+  const [moves] = useState(() => !reduced && step >= 2 && pipeAt === step - 1);
+  // Each step's width: the row less its lead and the next step's peek, so the next circle shows at the right.
+  const seg = Math.max(PIPE.circle, width - PIPE.lead - PIPE.peek);
+  const fill = useSharedValue(moves ? 0 : 1);
+  const turn = useSharedValue(moves ? 0 : 1);
+  const shift = useSharedValue(moves ? 1 : 0);
+  useEffect(() => {
+    pipeAt = step;
+    return () => {
+      if (pipeAt === step) pipeAt = step - 1;
+    };
+  }, [step]);
+  useEffect(() => {
+    if (!width) return;
+    row.current?.scrollTo({ x: (step - 1) * seg, animated: false });
+    if (!moves) return;
+    const { settle, fill: f, slide, turnFrom, turnPast } = PIPE_MOTION;
+    fill.set(withDelay(settle, withTiming(1, { duration: f, easing: EASE_FILL })));
+    turn.set(
+      withDelay(
+        settle + f * turnFrom,
+        withTiming(1, { duration: f * (1 - turnFrom) + turnPast, easing: Easing.linear }),
+      ),
+    );
+    shift.set(withDelay(settle + f, withTiming(0, { duration: slide, easing: EASE_PAGER })));
+    // Once, when the row is first measured.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [width > 0]);
+  const slid = useAnimatedStyle(() => ({ transform: [{ translateX: shift.get() * seg }] }));
+  const filling = useAnimatedStyle(() => ({ width: fill.get() * seg }));
+  const grey = t.ink.surface2;
+  const turning = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(turn.get(), [0, 1], [grey, ok]) }));
+  const digitTurning = useAnimatedStyle(() => ({
+    color: interpolateColor(turn.get(), [0, 1], [t.secondaryText, okInk]),
+  }));
+  const wordTurning = useAnimatedStyle(() => ({
+    color: interpolateColor(turn.get(), [0, 1], [t.secondaryText, t.ink.ink]),
+  }));
   return (
-    <View
-      style={styles.steps}
-      accessibilityRole="progressbar"
-      accessibilityLabel={`Step ${step} of ${total}`}
+    <ScrollView
+      ref={row}
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      snapToInterval={seg}
+      decelerationRate="fast"
+      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+      style={styles.pipe}
+      contentContainerStyle={styles.pipeRow}
+      accessible
+      accessibilityLabel={`Step ${step} of ${labels.length}: ${labels[step - 1] ?? ""}`}
       testID="flow-steps"
     >
-      {Array.from({ length: total }, (_, i) => (
-        <View key={i} style={[styles.bar, i < step ? styles.barOn : themed.bar]} />
-      ))}
-    </View>
+      {labels.map((label, k) => {
+        const now = k === step - 1;
+        const done = k < step - 1;
+        const last = k === labels.length - 1;
+        return (
+          <Animated.View
+            key={k}
+            style={[styles.node, { width: last ? PIPE.circle : seg }, slid]}
+            testID={`flow-step-${k + 1}`}
+          >
+            {last ? null : (
+              <View style={[styles.track, { width: seg, backgroundColor: grey }]}>
+                {done ? (
+                  <Animated.View
+                    style={[styles.barFill, { backgroundColor: ok }, k === step - 2 ? filling : { width: seg }]}
+                    testID={`flow-step-${k + 1}-fill`}
+                  />
+                ) : null}
+              </View>
+            )}
+            <Animated.View
+              style={[styles.circle, { backgroundColor: now || done ? ok : grey }, now ? turning : null]}
+              testID={`flow-step-${k + 1}-circle`}
+            >
+              <Animated.Text
+                style={[styles.digit, { color: now || done ? okInk : t.secondaryText }, now ? digitTurning : null]}
+              >
+                {k + 1}
+              </Animated.Text>
+            </Animated.View>
+            <View style={styles.labelBox}>
+              <Animated.Text
+                numberOfLines={1}
+                style={[
+                  styles.label,
+                  now ? styles.labelNow : null,
+                  { color: now ? t.ink.ink : t.secondaryText },
+                  now ? wordTurning : null,
+                ]}
+              >
+                {label}
+              </Animated.Text>
+            </View>
+          </Animated.View>
+        );
+      })}
+      <View style={{ width: seg + PIPE.tail }} />
+    </ScrollView>
   );
 }
 
 /**
- * A screen of a flow: the back button and its steps, then its question, with `foot` held at the bottom. With the
- * keyboard up the foot rides on it and the question scrolls; `endInSight` then takes the scroll to its end, where a
- * screen whose fields sit last keeps its totals (the commitments' tally, the savings' share), so they stay in sight
- * above the foot rather than under it (DeleteApp's pattern).
+ * A screen of a flow: the back button and its steps as a pipeline, then its question, with `foot` held at the bottom.
+ * With the keyboard up the foot rides on it and the question scrolls; `endInSight` then takes the scroll to its end,
+ * where a screen whose fields sit last keeps its totals (the commitments' tally), so they stay in sight above the foot
+ * rather than under it (DeleteApp's pattern).
  */
 export function FlowScreen({
   onBack,
   step = 0,
-  total = 0,
+  steps = [],
   foot,
   children,
   testID,
@@ -109,8 +238,10 @@ export function FlowScreen({
   endInSight = false,
 }: {
   onBack: () => void;
+  /** This screen's place in the flow, from 1; 0 for a screen with no pipeline. */
   step?: number;
-  total?: number;
+  /** The flow's steps by name ("Salary", "Payday" ...), as the pipeline labels them. */
+  steps?: readonly string[];
   foot?: ReactNode;
   children: ReactNode;
   testID: string;
@@ -129,10 +260,18 @@ export function FlowScreen({
   }, [scroll, endInSight, reduced]);
   return (
     <KeyboardAvoidingView behavior="padding" style={[styles.screen, themed.page, { paddingTop: top }]} testID={testID}>
-      <View style={styles.topbar}>
-        <GlassBack onPress={onBack} />
-        {step > 0 ? <Steps step={step} total={total} /> : null}
-      </View>
+      {step > 0 && steps.length ? (
+        <View style={[styles.topbar, styles.pipeTop]}>
+          <View style={styles.backOver}>
+            <GlassBack onPress={onBack} />
+          </View>
+          <Pipeline step={step} labels={steps} />
+        </View>
+      ) : (
+        <View style={styles.topbar}>
+          <GlassBack onPress={onBack} />
+        </View>
+      )}
       {scroll ? (
         <ScrollView
           ref={page}
@@ -151,13 +290,16 @@ export function FlowScreen({
   );
 }
 
+/** The foot's padding under its last control, at least (`.foot` 34), more over a taller home indicator. */
+export const FOOT_PAD = 34;
+
 /** The way on, held at the bottom, the page fading out under it. */
 export function Foot({ children }: { children: ReactNode }) {
   const { bottom } = useSafeAreaInsets();
   const fade = useId().replace(/:/g, "");
   const t = useTheme();
   return (
-    <View style={[styles.foot, { backgroundColor: t.ink.bg, paddingBottom: Math.max(bottom, 34) }]}>
+    <View style={[styles.foot, { backgroundColor: t.ink.bg, paddingBottom: Math.max(bottom, FOOT_PAD) }]}>
       <Svg pointerEvents="none" width="100%" height={12} style={styles.fade}>
         <Defs>
           <LinearGradient id={fade} x1="0" y1="0" x2="0" y2="1">
@@ -417,9 +559,36 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  steps: { flex: 1, flexDirection: "row", gap: 5 },
-  bar: { flex: 1, height: 4, borderRadius: 2 },
-  barOn: { backgroundColor: COLORS.brand },
+  // `.topbar.r94-top`: 16 under the status area, the pipeline 14 after the back button, the title 14 under the labels
+  // (the screen's 16 gap less 2).
+  pipeTop: { alignItems: "flex-start", gap: 14, minHeight: 64, marginTop: 16, marginBottom: -2 },
+  // Over the pipeline's first 6, so a step scrolling away never draws on the button.
+  backOver: { zIndex: 1 },
+  // `.pipe`: 20 further left with 20 more lead, so a first label wider than its circle isn't cut at the row's edge.
+  pipe: { flex: 1, marginTop: 2, marginLeft: -PIPE.pull },
+  pipeRow: { paddingLeft: PIPE.lead },
+  node: { gap: PIPE.labelGap },
+  track: {
+    position: "absolute",
+    top: PIPE.barTop,
+    left: PIPE.circle / 2,
+    height: PIPE.bar,
+    borderRadius: PIPE.bar / 2,
+    overflow: "hidden",
+  },
+  barFill: { height: PIPE.bar, borderRadius: PIPE.bar / 2 },
+  circle: {
+    width: PIPE.circle,
+    height: PIPE.circle,
+    borderRadius: PIPE.circle / 2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  digit: { fontFamily: FONTS.semibold, fontSize: 17, lineHeight: 22, fontVariant: ["tabular-nums"] },
+  // A label is centred under its circle, and may be wider than it.
+  labelBox: { width: PIPE.circle, alignItems: "center", overflow: "visible" },
+  label: { fontFamily: FONTS.regular, fontSize: 13, lineHeight: 18, width: 120, textAlign: "center" },
+  labelNow: { fontFamily: FONTS.medium },
   body: { gap: 16, paddingTop: 16, paddingHorizontal: 16, paddingBottom: 16 },
   bodyGrows: { flexGrow: 1 },
   foot: { paddingTop: 12, paddingHorizontal: 16, gap: 12 },
@@ -482,13 +651,12 @@ const styles = StyleSheet.create({
 });
 
 // Colour only, one set per scheme (useThemedStyles): the page, its `--surface` greys (the back button, the money field,
-// the keys, the tally), the steps' `--line-strong`, the inks, `--c-over`, and the tip's bubble in the ink with the page's
+// the keys, the tally), the inks, `--c-over`, and the tip's bubble in the ink with the page's
 // colour for its words (`#tip`), so it turns light in dark.
 const makeThemed = (t: ThemeLook) =>
   StyleSheet.create({
     page: { backgroundColor: t.ink.bg },
     surface: { backgroundColor: t.ink.surface },
-    bar: { backgroundColor: t.ink.lineStrong },
     tallyTotal: { borderTopColor: t.ink.lineStrong },
     ink: { color: t.ink.ink },
     ink2: { color: t.ink.ink2 },

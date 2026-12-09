@@ -31,7 +31,14 @@ import type {
 } from "@storelah/shared/templates/spec";
 
 import { AmountField, DateField, DayField, Drawer, Field, FilledInput } from "@/features/setup/Drawer";
-import { amountDigits, onlyDigits, type ListStep, type MoneyStep, type SaveStep } from "@/features/setup/flow";
+import {
+  amountDigits,
+  onlyDigits,
+  pipeWords,
+  type ListStep,
+  type MoneyStep,
+  type SaveStep,
+} from "@/features/setup/flow";
 import { Cta, DottedTip, FlowScreen, Hint, NotHere, Question, Tally, useFlowText } from "@/features/setup/parts";
 import { DayScreen, ListScreen, MoneyScreen, SaveScreen } from "@/features/setup/steps";
 import { Wheel } from "@/features/setup/Wheel";
@@ -228,7 +235,7 @@ function useChrome(here: string) {
   const back = useBack();
   const path = useNumbersDraft((s) => s.path);
   const at = path.indexOf(here);
-  return { onBack: back, step: path.length > 1 && at >= 0 ? at + 1 : 0, total: path.length };
+  return { onBack: back, step: path.length > 1 && at >= 0 ? at + 1 : 0, steps: pipeWords(path) };
 }
 
 /** Money every month: each source, and "Add another". */
@@ -547,7 +554,7 @@ function Commitments({ slug, config, facts, step }: Body & { step: ListStep }) {
       tally={{
         from: Number(setupValue(words?.tallyFrom ?? step.tally?.from, scope) ?? 0),
         firstLabel: words?.firstLabel ?? step.tally?.firstLabel ?? "",
-        label: step.tally?.label ?? "Left",
+        label: step.tally?.label ?? "Balance",
         shortLabel: step.tally?.shortLabel ?? "Short by",
       }}
       allowShort={words?.allowShort ?? false}
@@ -653,7 +660,7 @@ function FixCommitment({ slug, config, facts }: Body) {
           testID="fix-amount"
         />
       </Field>
-      <DayField label="On" day={day} onChange={setDay} testID="fix-day" />
+      <DayField label="Due" day={day} onChange={setDay} testID="fix-day" />
       <DateField
         label="From"
         value={from}

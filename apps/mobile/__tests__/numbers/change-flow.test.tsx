@@ -1,7 +1,7 @@
 // "Change your numbers", on Aina's facts: each change opens from its Settings tile, the wheel moves the tally with no
 // network, each change sends one command, and its save goes back to Settings, or to the Data table that began it.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import type { CommandFacts } from "@storelah/shared/money/commands";
@@ -240,9 +240,9 @@ describe("Planned savings (revision 10: an amount, never a share)", () => {
     await open();
     screen.unmount();
     draw(<ChangeScreen slug={SLUG} screen="save" />);
-    // It opens on RM 254, next pay month's savings, typed in Other amount, with its share and what it leaves.
+    // It opens on RM 254, next pay month's savings, typed in Other amount, with no share line under it (round 95).
     expect(await screen.findByTestId("flow-save-other")).toHaveProp("value", "254");
-    expect(screen.getByTestId("flow-save-line")).toHaveTextContent("20% of what's left · RM 1,016 to spend");
+    expect(screen.queryByTestId("flow-save-line")).toBeNull();
     fireEvent.press(screen.getByTestId("flow-next"));
     expect(useFlowToast.getState().message).toBe("Nothing changed");
     expect(mockPush).not.toHaveBeenCalledWith("/numbers/expenses/when");
@@ -268,7 +268,9 @@ describe("Planned savings (revision 10: an amount, never a share)", () => {
 
     draw(<ChangeScreen slug={SLUG} screen="when" />);
     await screen.findByText("When does this start?");
-    expect(screen.getByText("Savings")).toBeTruthy();
+    // The pipeline's second step is When; its first, Savings, names the change's row too.
+    expect(screen.getByTestId("flow-steps").props.accessibilityLabel).toBe("Step 2 of 2: Starts");
+    expect(screen.getAllByText("Savings")).toHaveLength(2);
     expect(screen.getByText("RM 254 → RM 500")).toBeTruthy();
     expect(screen.getByText("a day from 25 Nov")).toBeTruthy();
     expect(screen.queryByText("25 Oct · Last payday", HIDDEN)).toBeNull();
@@ -323,16 +325,20 @@ describe("My commitments", () => {
   it("tallies against next pay month's money in, and can go short", async () => {
     await list();
     expect(screen.getByText("Money in")).toBeTruthy();
-    fireEvent.changeText(screen.getByTestId("flow-add-what"), "Car");
-    fireEvent.changeText(screen.getByTestId("flow-add-amount"), "5000");
+    // "+ Add a commitment" opens its drawer: What, Amount, Due.
     fireEvent.press(screen.getByTestId("flow-add"));
+    fireEvent.changeText(screen.getByTestId("row-what"), "Car");
+    fireEvent.changeText(screen.getByTestId("row-amount"), "5000");
+    fireEvent.press(screen.getByTestId("row-save"));
     expect(screen.getByText("Short by")).toBeTruthy();
     expect(screen.getByTestId("flow-next")).not.toBeDisabled();
   });
 
   it("the wheel goes back over days already passed, moving the words with no network", async () => {
     await list();
-    fireEvent.press(screen.getByTestId("flow-row-0-remove"));
+    const first = useNumbersDraft.getState().commits[0].what;
+    fireEvent.press(screen.getByTestId("flow-row-0-delete"));
+    await waitFor(() => expect(useNumbersDraft.getState().commits.map((c) => c.what)).not.toContain(first));
     fireEvent.press(screen.getByTestId("flow-next"));
     expect(mockPush).toHaveBeenCalledWith("/numbers/expenses/when");
     screen.unmount();
@@ -359,10 +365,11 @@ describe("My commitments", () => {
       const { commits, set } = useNumbersDraft.getState();
       set({ commits: [...commits, { what: "Gym membership", amount: 18_050, day: 15, until: null }] });
     });
-    expect(screen.getByLabelText("Gym membership, RM 180.50")).toBeTruthy();
+    expect(screen.getByLabelText("Gym membership, RM 180.50, due on the 15th")).toBeTruthy();
     expect(screen.getByText("180.50")).toBeTruthy();
-    expect(screen.getByText("− 2,210.50")).toBeTruthy();
-    expect(screen.getByText("1,089.50")).toBeTruthy();
+    // The tally read across: Money in − Commitments = Balance, to the sen.
+    expect(screen.getByText("RM 2,210.50")).toBeTruthy();
+    expect(screen.getByText("RM 1,089.50")).toBeTruthy();
   });
 
   it("an end date alone applies at once, with no date to ask", async () => {
