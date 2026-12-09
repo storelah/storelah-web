@@ -7,7 +7,7 @@
 // stand-in canvas; the floor's shadow is a texture computed in JS (the board paints it on a 2D canvas); the bell sticker
 // is a picture drawn once from the board (assets/images/sign-in-bell-sticker.png), not drawn here. The studio light the
 // coats reflect (RoomEnvironment through PMREM) needs half-float render targets; where the context cannot draw into
-// one, plain lights stand in for it.
+// one, or the light reads back black, plain lights stand in for it.
 import type { ExpoWebGLRenderingContext } from "expo-gl";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
@@ -23,6 +23,11 @@ import { WEEK_LOOP, type WeekMoment } from "./weekLoop";
 export type WeekScene = {
   /** Draws the loop at `t` ms (and presents the frame). */
   draw(t: number, k: WeekMoment): void;
+  /**
+   * Draws the loop at `t` into a small plain target and reads it back: whether the bars and the floor really came out,
+   * lit. Once, before the still drawing gives way to the 3D.
+   */
+  drawsVisibly(t: number, k: WeekMoment): boolean;
   /** The view's size in points. */
   resize(width: number, height: number): void;
   dispose(): void;
@@ -35,25 +40,55 @@ const WEBGL_ONLY_UNPACK = new Set([0x9241, 0x9243]);
 
 /**
  * Whether the context can draw into a half-float texture (PMREM's targets): ES 3.0 needs EXT_color_buffer_half_float
- * for it, so ask the driver with a tiny framebuffer before three.js binds anything.
+ * (or EXT_color_buffer_float) for it, the question three.js itself asks before it picks half floats. Asking for one
+ * also turns it on, as WebGL 2 wants.
  */
 function halfFloatTargets(gl: ExpoWebGLRenderingContext): boolean {
-  // (a browser's WebGL 2 draws into float targets only once one of these is asked for; three.js asks for both too)
-  gl.getExtension("EXT_color_buffer_float");
-  gl.getExtension("EXT_color_buffer_half_float");
-  const tex = gl.createTexture();
-  const fb = gl.createFramebuffer();
-  gl.bindTexture(gl.TEXTURE_2D, tex);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, 4, 4, 0, gl.RGBA, gl.HALF_FLOAT, null);
-  gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
-  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-  const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  gl.bindTexture(gl.TEXTURE_2D, null);
-  gl.deleteFramebuffer(fb);
-  gl.deleteTexture(tex);
-  return ok;
+  return gl.getExtension("EXT_color_buffer_half_float") !== null || gl.getExtension("EXT_color_buffer_float") !== null;
 }
+
+/**
+ * The studio light (RoomEnvironment through PMREM), or null where it does not really come out. A context can offer
+ * half-float targets and still leave PMREM's black (the iOS Simulator's software renderer does), so a mirror ball lit by
+ * nothing but this light is drawn small into a plain target and read back: black means no studio light.
+ */
+function studioLight(renderer: THREE.WebGLRenderer): THREE.WebGLRenderTarget | null {
+  const pm = new THREE.PMREMGenerator(renderer);
+  const room = new RoomEnvironment();
+  const env = pm.fromScene(room, 0.04);
+  room.dispose();
+  pm.dispose();
+  const N = 16;
+  const ball = new THREE.SphereGeometry(1, 24, 12);
+  const mirror = new THREE.MeshStandardMaterial({ metalness: 1, roughness: 0.4, envMap: env.texture }); // no lights
+  const look = new THREE.Scene().add(new THREE.Mesh(ball, mirror));
+  const cam = new THREE.PerspectiveCamera(40, 1, 0.1, 10);
+  cam.position.z = 3;
+  const check = new THREE.WebGLRenderTarget(N, N);
+  const px = new Uint8Array(N * N * 4);
+  try {
+    renderer.setRenderTarget(check);
+    renderer.clear();
+    renderer.render(look, cam);
+    renderer.readRenderTargetPixels(check, 0, 0, N, N, px);
+  } finally {
+    renderer.setRenderTarget(null);
+    check.dispose();
+    ball.dispose();
+    mirror.dispose();
+  }
+  // the room is a bright one: a real reflection of it is far from black on most of the ball
+  let lit = 0;
+  for (let i = 0; i < px.length; i += 4) {
+    if (px[i + 3] > 200 && px[i] + px[i + 1] + px[i + 2] > 90) lit++;
+  }
+  if (lit >= N) return env;
+  env.dispose();
+  return null;
+}
+
+/** The read-back check's frame, 96 wide: enough to see bars, small enough to read in a blink. */
+const CHECK_W = 96;
 
 /**
  * The shadow under the floor: a 128 square radial fade in the brand's deep shade, .55 at the middle, .22 at 55 % out,
@@ -129,18 +164,15 @@ export function createWeekScene(
 
   const blue = new THREE.Color(blueHex);
   const scene = new THREE.Scene();
-  if (studio) {
-    // a soft studio light to reflect in the glossy coats (three's RoomEnvironment through PMREM)
-    const pm = new THREE.PMREMGenerator(renderer);
-    const room = new RoomEnvironment();
-    const env = own(pm.fromScene(room, 0.04));
-    room.dispose();
-    pm.dispose();
+  // a soft studio light to reflect in the glossy coats (three's RoomEnvironment through PMREM), where it really comes out
+  const env = studio ? studioLight(renderer) : null;
+  if (env) {
+    own(env);
     scene.environment = env.texture;
     scene.environmentIntensity = 0.75;
   } else {
-    // no half-float targets: the room's soft fill and a broad front light for the coats' sheen, in its place
-    if (__DEV__) console.info("Sign in's 3D week: no half-float render targets here, so plain lights stand in");
+    // no studio light here: the room's soft fill and a broad front light for the coats' sheen, in its place
+    if (__DEV__) console.info("Sign in's 3D week: no studio light here (half-float targets), so plain lights stand in");
     scene.add(new THREE.HemisphereLight(SIGN_IN.white, SIGN_IN.scene.bar, 0.75));
     const front = new THREE.DirectionalLight(SIGN_IN.white, 0.6);
     front.position.set(0, 2, 8);
@@ -302,17 +334,44 @@ export function createWeekScene(
   };
   resize(width, height);
 
+  const pose = (t: number, k: WeekMoment) => {
+    world.rotation.y = 0.05 * Math.sin((t / WEEK_LOOP) * Math.PI * 2);
+    // a bump per day, staggered: up about 5 points and back down onto the bar (0 at both ends, so the hold has no gap)
+    foods.forEach((m, i) => {
+      m.position.y = (home.get(m) ?? 0) + 0.1 * Math.sin(Math.PI * Math.min(1, Math.max(0, k.lift * 1.6 - i * 0.1)));
+    });
+    foodM.color.copy(pale).lerp(blue, k.lit);
+    foodM.emissiveIntensity = 0.14 * k.lit;
+  };
+
   return {
     draw(t, k) {
-      world.rotation.y = 0.05 * Math.sin((t / WEEK_LOOP) * Math.PI * 2);
-      // a bump per day, staggered: up about 5 points and back down onto the bar (0 at both ends, so the hold has no gap)
-      foods.forEach((m, i) => {
-        m.position.y = (home.get(m) ?? 0) + 0.1 * Math.sin(Math.PI * Math.min(1, Math.max(0, k.lift * 1.6 - i * 0.1)));
-      });
-      foodM.color.copy(pale).lerp(blue, k.lit);
-      foodM.emissiveIntensity = 0.14 * k.lit;
+      pose(t, k);
       renderer.render(scene, cam);
       gl.endFrameEXP();
+    },
+    drawsVisibly(t, k) {
+      // the screen's own buffer is multisampled and cannot be read back, so the same frame goes to a plain target
+      const w = CHECK_W,
+        h = Math.max(1, Math.round((CHECK_W * (ch || height)) / (cw || width || 1)));
+      const check = new THREE.WebGLRenderTarget(w, h);
+      const px = new Uint8Array(w * h * 4);
+      try {
+        pose(t, k);
+        renderer.setRenderTarget(check);
+        renderer.clear();
+        renderer.render(scene, cam);
+        renderer.readRenderTargetPixels(check, 0, 0, w, h, px);
+      } finally {
+        renderer.setRenderTarget(null);
+        check.dispose();
+      }
+      // drawn: solid and not black (a lit bar or floor), on at least 2 % of the frame; the composed week covers about 24 %
+      let drawn = 0;
+      for (let i = 0; i < px.length; i += 4) {
+        if (px[i + 3] > 200 && Math.max(px[i], px[i + 1], px[i + 2]) > 24) drawn++;
+      }
+      return drawn >= w * h * 0.02;
     },
     resize,
     dispose() {

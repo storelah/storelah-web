@@ -147,8 +147,9 @@ test("Ready's rows add up on the engine's first month, with a commitment that en
   assert.equal(setupText(ready.bar!.over, scope), "Salary RM 3,300");
   assert.equal(setupText(ready.month!.say, scope), "This November has **31 days**.");
   assert.equal(setupText(ready.month!.sub, scope), "25th Oct – 24th Nov");
-  // Round 95: no "÷ days" sum under the month (board v127 SCREENS.summary).
-  assert.equal(ready.month!.calc, undefined);
+  // Round 95: the app draws no "÷ days" sum under the month (board v127 SCREENS.summary), but the spec keeps it: builds
+  // before v127 draw it unconditionally.
+  assert.equal(setupText(ready.month!.calc, scope).endsWith("to spend ÷ 31 days"), true);
 });
 
 test("a template with no engine has no money figures", () => {

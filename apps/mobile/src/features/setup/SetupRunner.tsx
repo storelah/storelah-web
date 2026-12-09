@@ -265,7 +265,6 @@ function SetupSteps({ slug, stepId }: { slug: string; stepId: string }) {
             )}
             say={setupText(step.month.say, moneyScope)}
             sub={setupText(step.month.sub, moneyScope)}
-            calc={step.month.calc ? setupText(step.month.calc, moneyScope) : ""}
             lead={step.lead}
             figure={formatValue(setupValue(step.figure, moneyScope), "rm", currency)}
             unit={step.unit}

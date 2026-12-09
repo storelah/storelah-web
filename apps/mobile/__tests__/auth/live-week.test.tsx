@@ -5,19 +5,25 @@ import { act, render, screen } from "@testing-library/react-native";
 import * as ExpoGL from "expo-gl";
 import * as Reanimated from "react-native-reanimated";
 
-import { LiveWelcomePicture } from "@/features/sign-in/LiveWeek";
+import { LiveWelcomePicture, SLOW_FRAME_MS } from "@/features/sign-in/LiveWeek";
 import { WEEK_CALM, WEEK_LOOP, cardAt, weekAt } from "@/features/sign-in/weekLoop";
 import { createWeekScene } from "@/features/sign-in/weekScene";
 
 jest.mock("@/features/sign-in/weekScene", () => ({ createWeekScene: jest.fn() }));
 
-const gl = { drawingBufferWidth: 1179, drawingBufferHeight: 780, endFrameEXP: jest.fn() };
+const gl = {
+  drawingBufferWidth: 1179,
+  drawingBufferHeight: 780,
+  endFrameEXP: jest.fn(),
+  finish: jest.fn(),
+  flushEXP: jest.fn(),
+};
 const mockGL = ExpoGL as unknown as {
   __createContext: (gl: unknown) => Promise<void> | undefined;
   GLView: { destroyContextAsync: jest.Mock };
 };
 const create = createWeekScene as jest.Mock;
-let scene: { draw: jest.Mock; resize: jest.Mock; dispose: jest.Mock };
+let scene: { draw: jest.Mock; drawsVisibly: jest.Mock; resize: jest.Mock; dispose: jest.Mock };
 
 /** The GL view's context arrives, and the scene (loaded on demand) draws its first frame. */
 async function contextArrives() {
@@ -34,9 +40,10 @@ async function aFewFrames() {
 }
 
 beforeEach(() => {
-  scene = { draw: jest.fn(), resize: jest.fn(), dispose: jest.fn() };
+  scene = { draw: jest.fn(), drawsVisibly: jest.fn(() => true), resize: jest.fn(), dispose: jest.fn() };
   create.mockReset();
   create.mockReturnValue(scene);
+  gl.flushEXP.mockReset();
 });
 
 afterEach(() => jest.restoreAllMocks());
@@ -73,14 +80,66 @@ describe("the live week on Sign in", () => {
     expect(create).not.toHaveBeenCalled();
   });
 
-  it("draws the composed frame first, swaps in the 3D bell, then runs the loop", async () => {
+  it("checks the composed frame really draws, draws it, swaps in the 3D bell, then runs the loop", async () => {
     render(<LiveWelcomePicture />);
     await contextArrives();
     expect(create).toHaveBeenCalledTimes(1);
+    expect(scene.drawsVisibly).toHaveBeenCalledWith(WEEK_CALM, weekAt(WEEK_CALM));
     expect(scene.draw).toHaveBeenNthCalledWith(1, WEEK_CALM, weekAt(WEEK_CALM));
     expect(screen.getByTestId("sign-in-bell-3d")).toBeOnTheScreen();
+    const composed = scene.draw.mock.calls.length;
     await aFewFrames();
-    expect(scene.draw.mock.calls.length).toBeGreaterThan(1);
+    expect(scene.draw.mock.calls.length).toBeGreaterThan(composed);
+  });
+
+  it("never waits on the GL thread in the loop, and draws no oftener than a frame costs here", async () => {
+    let now = 1000;
+    jest.spyOn(performance, "now").mockImplementation(() => now);
+    gl.flushEXP.mockImplementation(() => {
+      now += 10; // a frame costs 10 ms here, so the loop leaves 10.5 between two (12.5, less 2 for a tick come early)
+    });
+    render(<LiveWelcomePicture />);
+    await contextArrives();
+    const waits = gl.flushEXP.mock.calls.length;
+    await aFewFrames(); // the loop's first frame
+    const drawn = scene.draw.mock.calls.length;
+    await aFewFrames(); // the clock stands still: no frame
+    expect(scene.draw).toHaveBeenCalledTimes(drawn);
+    now += 10;
+    await aFewFrames(); // 10 ms on: still none
+    expect(scene.draw).toHaveBeenCalledTimes(drawn);
+    now += 1;
+    await aFewFrames(); // 11 ms on: one
+    expect(scene.draw).toHaveBeenCalledTimes(drawn + 1);
+    expect(gl.flushEXP).toHaveBeenCalledTimes(waits);
+  });
+
+  it("measures a slow renderer's frame once, not twice, before the still gives way", async () => {
+    let now = 0;
+    jest.spyOn(performance, "now").mockImplementation(() => now);
+    gl.flushEXP.mockImplementation(() => {
+      now += 1000; // the simulator's software renderer
+    });
+    render(<LiveWelcomePicture />);
+    await contextArrives();
+    expect(gl.flushEXP).toHaveBeenCalledTimes(2); // the first frame's compile, then one measured frame
+    expect(screen.getByTestId("sign-in-bell-3d")).toBeOnTheScreen();
+  });
+
+  it("holds the composed frame, no loop, where a frame takes too long for it", async () => {
+    let now = 0;
+    jest.spyOn(performance, "now").mockImplementation(() => now);
+    gl.flushEXP.mockImplementation(() => {
+      now += SLOW_FRAME_MS + 1;
+    });
+    render(<LiveWelcomePicture />);
+    await contextArrives();
+    const drawn = scene.draw.mock.calls.length;
+    await aFewFrames();
+    expect(scene.draw).toHaveBeenCalledTimes(drawn);
+    expect(scene.draw).toHaveBeenLastCalledWith(WEEK_CALM, weekAt(WEEK_CALM));
+    expect(screen.getByTestId("sign-in-bell-3d")).toBeOnTheScreen();
+    expect(screen.getByTestId("sign-in-question")).toHaveStyle({ opacity: 1 });
   });
 
   it("under Reduce Motion holds that one composed frame: no loop, every card in place", async () => {
@@ -90,6 +149,7 @@ describe("the live week on Sign in", () => {
     await aFewFrames();
     expect(scene.draw).toHaveBeenCalledTimes(1);
     expect(scene.draw).toHaveBeenCalledWith(WEEK_CALM, weekAt(WEEK_CALM));
+    expect(gl.flushEXP).toHaveBeenCalledTimes(1); // that frame finished before the still gives way, nothing measured
     expect(screen.getByTestId("week-still")).toBeOnTheScreen();
     expect(screen.getByTestId("sign-in-question")).toHaveStyle({ opacity: 1 });
   });
@@ -100,6 +160,18 @@ describe("the live week on Sign in", () => {
     });
     render(<LiveWelcomePicture />);
     await contextArrives();
+    expect(screen.getByTestId("week-still")).toBeOnTheScreen();
+    expect(screen.queryByTestId("sign-in-week-gl")).toBeNull();
+    expect(screen.queryByTestId("sign-in-bell-3d")).toBeNull();
+    expect(mockGL.GLView.destroyContextAsync).toHaveBeenCalledWith(gl);
+  });
+
+  it("keeps the still drawing for good when the composed frame reads back with nothing drawn", async () => {
+    scene.drawsVisibly.mockReturnValue(false);
+    render(<LiveWelcomePicture />);
+    await contextArrives();
+    expect(scene.draw).not.toHaveBeenCalled();
+    expect(scene.dispose).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId("week-still")).toBeOnTheScreen();
     expect(screen.queryByTestId("sign-in-week-gl")).toBeNull();
     expect(screen.queryByTestId("sign-in-bell-3d")).toBeNull();

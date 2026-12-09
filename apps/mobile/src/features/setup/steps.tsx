@@ -822,7 +822,6 @@ export function NumbersScreen({
   parts,
   say,
   sub,
-  calc,
   lead,
   figure,
   unit,
@@ -838,7 +837,6 @@ export function NumbersScreen({
   parts: readonly NumbersPart[];
   say: string;
   sub: string;
-  calc: string;
   lead: string;
   figure: string;
   unit?: string;
@@ -918,11 +916,6 @@ export function NumbersScreen({
         <Text style={[styles.when, themed.secondary]} tabular>
           {sub}
         </Text>
-        {calc ? (
-          <Text style={[styles.calc, themed.calc]} tabular>
-            {calc}
-          </Text>
-        ) : null}
       </View>
       <View style={styles.rate}>
         <Text style={flow.sub}>{lead}</Text>
@@ -1064,17 +1057,9 @@ const styles = StyleSheet.create({
   salarySwatch: { width: 10, height: 10, borderRadius: 3 },
   salaryLabel: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22 },
   salaryValue: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22 },
-  // `.spm`: what the pay month has, its dates 2 under it, then the sum under a hairline 12 below.
+  // `.spm`: what the pay month has, and its dates 2 under it (board v127: no "÷ days" sum under them).
   say: { fontFamily: FONTS.regular, fontSize: 20, lineHeight: 26, fontVariant: ["tabular-nums"] },
   when: { marginTop: 2, fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18 },
-  calc: {
-    marginTop: 12,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    fontFamily: FONTS.regular,
-    fontSize: 16,
-    lineHeight: 22,
-  },
   // `.srate`: 28 under the cards (inside the screen's gap of 16), centred: the label, the rate, "a day".
   rate: { alignItems: "center", gap: 2, paddingTop: 28, paddingBottom: 4 },
   big: { fontFamily: FONTS.semibold, fontSize: 64, lineHeight: 70, letterSpacing: -2 },
@@ -1091,5 +1076,4 @@ const makeThemed = (t: ThemeLook) =>
     ink2: { color: t.ink.ink2 },
     secondary: { color: t.secondaryText },
     spanLine: { borderColor: t.ink.lineStrong },
-    calc: { borderTopColor: t.ink.line, color: t.ink.ink2 },
   });

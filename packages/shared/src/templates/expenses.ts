@@ -584,7 +584,8 @@ export const EXPENSES_V2: TemplateSpec = {
   // day in View info (`data.view`); commitments are "Due" on a day with its ordinal; Groceries and Personal care join
   // the categories (the field's options and description); Daily spending is a line up to today with the commitments
   // paid so far under it (`paid`; `last` and `commits` no longer drawn, still accepted); Your numbers has no "÷ days"
-  // line (`month.calc` optional). An older build draws the badges it knows and the bars without last month's.
+  // line (the app no longer draws `month.calc`; it stays, as older builds read it). An older build draws the badges it
+  // knows and the bars without last month's.
   revision: 14,
   layout: {
     fixed: true,
@@ -735,8 +736,9 @@ export const EXPENSES_V2: TemplateSpec = {
           { label: "Savings", value: "$money.keepAmount", tone: "save" },
           { label: "Spending", value: "$money.free", tone: "spend" },
         ],
-        // Round 95 (board v127 SCREENS.summary): the month's days and dates, no "÷ days" sum under them.
-        month: { say: "This {money.month} has **{money.days|days}**.", sub: "{money.from|ordinalShort} – {money.to|ordinalShort}" },
+        // Round 95 (board v127 SCREENS.summary): the month's days and dates, no "÷ days" sum under them. `calc` stays for
+        // builds before board v127, which draw it unconditionally; a build from v127 on doesn't draw it.
+        month: { say: "This {money.month} has **{money.days|days}**.", sub: "{money.from|ordinalShort} – {money.to|ordinalShort}", calc: "{money.free|rm} to spend ÷ {money.days|days}" },
       },
     ],
   },

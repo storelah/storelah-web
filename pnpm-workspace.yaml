@@ -19,6 +19,10 @@ overrides:
   "@better-auth/expo>expo-network": "-"
   "@better-auth/expo>expo-secure-store": "-"
   "@better-auth/expo>expo-web-browser": "-"
+  # animejs declares three as an optional peer; apps/mobile installs three for Sign in's 3D week, and the web has no use
+  # for it.
+  "animejs>three": "-"
+  "animejs>@types/three": "-"
 # The overrides do not cover optional peers resolved inside apps/mobile: its better-auth -> drizzle-orm legitimately sees
 # expo-sqlite, and pnpm's default peer dedupe then folds the web app's peer-less drizzle-orm into that variant on any
 # re-resolution. Turning the dedupe off keeps the root importer's drizzle-orm (and better-auth's adapter) without expo-sqlite.
