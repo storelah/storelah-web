@@ -43,7 +43,7 @@ import { useHomeStore } from "@/store/home";
 import { useDockTargetStore } from "@/store/dock-target";
 import { haptic } from "@/ui/haptics";
 import { setAppearance } from "@/ui/appearance";
-import { CAPTURE_CARD, COLORS, DOCK, FONTS, MIC, THEME, ThemeInkProvider } from "@/ui/tokens";
+import { CAPTURE_CARD, captureCardShadow, COLORS, DOCK, FONTS, MIC, THEME, ThemeInkProvider } from "@/ui/tokens";
 
 // The dock reaches the API client through the records invalidation; the session cookie is stubbed.
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
@@ -1072,6 +1072,18 @@ describe("JobCardStack", () => {
     // The wave starts half its 10 pt stroke in, so its round cap meets the 16 pt edge.
     expect(wavePoints(320)[0].x).toBe(5);
     expect(wavePoints(320).at(-1)?.x).toBeCloseTo(315, 6);
+  });
+
+  // Round 96 (founder: "this has no grey outline, but has very light shadows. i believe it shuold have an outline"): a
+  // 1 px outline in the board's strong line, #d4d4d8 (#3d3d43 in dark), the soft lift kept.
+  it("has a 1 px grey outline over its soft shadow, in light and dark (round 96)", () => {
+    expect(CAPTURE_CARD.light.edge).toBe("#d4d4d8");
+    expect(CAPTURE_CARD.dark.edge).toBe("#3d3d43");
+    expect(captureCardShadow("#d4d4d8")).toBe("0 16px 40px rgba(0, 0, 0, 0.14), 0 0 0 1px #d4d4d8");
+    render(<JobCardStack cards={[card({ key: "edge" })]} onDismiss={() => {}} />);
+    expect(StyleSheet.flatten(screen.getByTestId("job-card-edge").props.style).boxShadow).toBe(
+      captureCardShadow(CAPTURE_CARD.light.edge),
+    );
   });
 
   it("leaves out a change's card while its preview is open and draws it (once, in the sheet), back here once it closes", () => {

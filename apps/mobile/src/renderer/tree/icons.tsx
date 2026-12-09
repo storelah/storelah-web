@@ -104,6 +104,22 @@ export const ExpandGlyph = ({ size = 16, color }: GlyphProps) => (
   </Glyph>
 );
 
+/** A row's delete (board round 96 `I.trash`, Lucide's trash-2, lucide-static 1.88.0, ISC). `size` 20 in a
+ * Commitments row; the round 97 preview and editor draw it at 16 in the over-limit red. */
+export const TrashGlyph = ({ size = 20, color, stroke = 1.7 }: GlyphProps) => (
+  <Glyph size={size} width={stroke} color={color}>
+    <Path d="M10 11v6M14 11v6M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+  </Glyph>
+);
+
+/** "+ Add a commitment" (board round 96 `I.plusCircle`): a plus in a ring, 22 at 1.8. */
+export const PlusCircleGlyph = ({ size = 22, color, stroke = 1.8 }: GlyphProps) => (
+  <Glyph size={size} width={stroke} color={color}>
+    <Circle cx={12} cy={12} r={9.25} />
+    <Path d="M12 8v8M8 12h8" />
+  </Glyph>
+);
+
 export const EyeGlyph = ({ size = 20, color, off }: GlyphProps & { off?: boolean }) => (
   <Glyph size={size} width={1.7} color={color}>
     <Path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
@@ -133,3 +149,37 @@ export function Sign({ tone, plus, size = 13 }: { tone: unknown; plus: boolean; 
     </View>
   );
 }
+
+// A note's format bar (board round 97 RT_BTNS: Lucide 1.89.0's bold, italic, underline and list, ISC), 18 at stroke 2.
+
+export const BoldGlyph = ({ size = 18, color, stroke = 2 }: GlyphProps) => (
+  <Glyph size={size} width={stroke} color={color}>
+    <Path d="M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8" />
+  </Glyph>
+);
+
+export const ItalicGlyph = ({ size = 18, color, stroke = 2 }: GlyphProps) => (
+  <Glyph size={size} width={stroke} color={color}>
+    <Path d="M19 4h-9" />
+    <Path d="M14 20H5" />
+    <Path d="M15 4 9 20" />
+  </Glyph>
+);
+
+export const UnderlineGlyph = ({ size = 18, color, stroke = 2 }: GlyphProps) => (
+  <Glyph size={size} width={stroke} color={color}>
+    <Path d="M6 4v6a6 6 0 0 0 12 0V4" />
+    <Path d="M4 20h16" />
+  </Glyph>
+);
+
+export const BulletListGlyph = ({ size = 18, color, stroke = 2 }: GlyphProps) => (
+  <Glyph size={size} width={stroke} color={color}>
+    <Path d="M3 5h.01" />
+    <Path d="M3 12h.01" />
+    <Path d="M3 19h.01" />
+    <Path d="M8 5h13" />
+    <Path d="M8 12h13" />
+    <Path d="M8 19h13" />
+  </Glyph>
+);

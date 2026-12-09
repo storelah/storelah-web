@@ -27,7 +27,20 @@ import { LocationLink } from "@/renderer/LocationLink";
 import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { cardLook, controlInk, FONTS, onDark, RADII, SPACE, textColor, TYPE, useAppTheme, useInk } from "@/ui/tokens";
+import {
+  cardLook,
+  caretOf,
+  controlInk,
+  FONTS,
+  onDark,
+  RADII,
+  SPACE,
+  textColor,
+  THEME,
+  TYPE,
+  useAppTheme,
+  useInk,
+} from "@/ui/tokens";
 
 export type Column = Pick<FieldLike, "key" | "label" | "type" | "options">;
 type Row = Record<string, unknown>;
@@ -278,6 +291,7 @@ export function FieldValueInput({
         // ink3 as words on this ground: the page's placeholder grey in either scheme, the band's own on an entry's detail.
         placeholderTextColor={textColor("ink3", theme, n)}
         keyboardAppearance={dark ? "dark" : "default"}
+        {...caretOf(dark ? THEME.dark : THEME.light)}
         {...typing}
         accessibilityLabel={field.label}
         testID={testID ? `${testID}-input` : undefined}

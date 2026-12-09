@@ -7,6 +7,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
+import { TourHost } from "@/features/onboarding/Tour";
 import { RootStack } from "@/features/shell/RootStack";
 import { ApiFailure } from "@/lib/api/client";
 import { LIFECYCLE_MUTATION_DEFAULTS, LIFECYCLE_QUERY_DEFAULTS, listenForAppLifecycle } from "@/lib/api/lifecycle";
@@ -25,6 +26,8 @@ const FONTS = {
   "Geist-Medium": require("../assets/fonts/Geist-Medium.ttf"),
   "Geist-SemiBold": require("../assets/fonts/Geist-SemiBold.ttf"),
   "Geist-Bold": require("../assets/fonts/Geist-Bold.ttf"),
+  "Geist-Italic": require("../assets/fonts/Geist-Italic.ttf"),
+  "Geist-SemiBoldItalic": require("../assets/fonts/Geist-SemiBoldItalic.ttf"),
   "GeistMono-Regular": require("../assets/fonts/GeistMono-Regular.ttf"),
   "GeistMono-Medium": require("../assets/fonts/GeistMono-Medium.ttf"),
 };
@@ -82,6 +85,9 @@ export default function RootLayout() {
             <SessionProvider>
               <ThemeRoot>
                 <RootStack />
+                {/* The first open's guide (board v127 rounds 94-96), once per account: over every screen of the stack
+                    and the dock; over a row's preview it draws in the preview's own Modal (RowDrawer). */}
+                <TourHost />
               </ThemeRoot>
             </SessionProvider>
           </QueryClientProvider>

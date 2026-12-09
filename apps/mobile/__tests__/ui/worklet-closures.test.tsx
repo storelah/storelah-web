@@ -81,7 +81,6 @@ describe("gesture worklets capture only what the UI thread can copy", () => {
         rows={[row]}
         widths={[170, 160, 160]}
         scrollY={makeMutable(0)}
-        topInset={0}
         swipe={{ word: "Delete", can: () => true, onPress: jest.fn() }}
         loading={false}
         empty={null}

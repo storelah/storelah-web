@@ -1,6 +1,7 @@
 // Data on a template's tables, and the drawers its rows open (`poc.html` myData, SHEETS), on Aina's facts: the tabs and bar
 // follow each table's `data`, a locked table is matched here and the others searched on the server, an app row is read
-// only, a negative typed row says "Taken off" and keeps its sign, and what's saved stays tinted.
+// only, a negative typed row says "Taken off" and keeps its sign, and what's saved comes in with no colour (round 94: a
+// new row opens into place, a row a change touched rises in, an edit rolls on its preview).
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -12,12 +13,13 @@ import { TO_DO_SPEC } from "@storelah/shared/templates/todo";
 
 import { dataEmpty, noMatchesFor } from "@/features/app/data-empty";
 import { DATA_SEARCH, hasTemplateData, TemplateData } from "@/features/app/TemplateData";
+import { useChangeWash } from "@/features/capture/change-wash";
 import { FlowToast, useFlowToast } from "@/features/numbers/FlowToast";
 import { UndoRing, useUndo } from "@/features/shell/UndoRing";
 import type { AppBundle } from "@/lib/api/queries/apps";
 import { TemplateGrid, type GridSwipe } from "@/renderer/blocks/TemplateGrid";
 import { TickGlyph } from "@/renderer/tree/icons";
-import { useRowTinted } from "@/store/tinted";
+import { useRowIn, useRowInMark } from "@/store/row-in";
 import { setAppearance } from "@/ui/appearance";
 import { COLORS, LookProvider, lookOf, THEME, ThemeInkProvider } from "@/ui/tokens";
 import { ActivityIndicator, RefreshControl, StyleSheet, Text } from "react-native";
@@ -35,7 +37,7 @@ jest.mock("@/lib/api/client", () => {
   };
 });
 const mockPush = jest.fn();
-// On the app's own page: a preview's Expand edits in place (round 93, features/record/expand.ts).
+// On the app's own page: a preview's Expand opens the row's page over it (round 96, DrawerShell `page`).
 const mockPath = { current: "/apps/expenses" };
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: mockPush, back: jest.fn() }),
@@ -167,8 +169,8 @@ const post = (end: string) => {
   return call ? JSON.parse(call[1].body) : null;
 };
 
-function TintProbe({ id }: { id: string }) {
-  return <Text>{useRowTinted(id) ? `${id} tinted` : `${id} plain`}</Text>;
+function RowInProbe({ id }: { id: string }) {
+  return <Text>{`${id} ${useRowInMark(id, "data")?.how ?? "plain"}`}</Text>;
 }
 
 beforeEach(() => {
@@ -177,6 +179,8 @@ beforeEach(() => {
   money = async () => ({ facts });
   useFlowToast.getState().clear();
   useUndo.setState({ offer: null, told: false });
+  useChangeWash.getState().set(null);
+  useRowIn.setState({ marked: {} });
 });
 
 describe("Data", () => {
@@ -338,6 +342,12 @@ describe("Data", () => {
       flexGrow: 1,
       paddingBottom: 64 + 34,
     });
+    // The pull's spinner shows under the band: the scroll view starts at the band's foot (118 here), not padded under
+    // it, as Home's starts under the status bar (a9ccdcc2), and draws past its top for the band's glass.
+    const scroll = screen.getByTestId("app-scroll");
+    expect(StyleSheet.flatten(scroll.props.style)).toMatchObject({ marginTop: 118, overflow: "visible" });
+    expect(StyleSheet.flatten(scroll.props.contentContainerStyle).paddingTop).toBeUndefined();
+    expect(scroll.props.refreshControl.props.progressViewOffset).toBeUndefined();
   });
 
   it("Money in's and Commitments' empty states say only that they're empty", async () => {
@@ -378,8 +388,9 @@ describe("Drawers", () => {
       data: { item: "Nasi lemak", amount: 8.5, category: "food", date: "2026-11-15" },
     });
     expect(useFlowToast.getState().message).toBe("Saved to Spending");
-    draw(<TintProbe id="new-row" />);
-    expect(screen.getByText("new-row tinted")).toBeTruthy();
+    // Round 94: it opens into place on its table, no colour.
+    draw(<RowInProbe id="new-row" />);
+    expect(screen.getByText("new-row open")).toBeTruthy();
   });
 
   it("Additional income can't be for tomorrow, and an earlier pay month says which it counts in", async () => {
@@ -394,10 +405,10 @@ describe("Drawers", () => {
   it("a negative typed row edits in place with its minus before the currency, its absolute value, and keeps its sign", async () => {
     draw(<Page table="income" />);
     fireEvent.press(await screen.findByTestId("table-income-row-2"));
-    // Its preview first (`poc.html` v70 entry-view), its amount with its sign; Edit turns the card into itself, editable.
+    // Its preview first (`poc.html` v70 entry-view), its amount with its sign; Expand opens its page, editable.
     expect(await screen.findByTestId("row-preview-amount")).toHaveTextContent("−RM 200.00");
     fireEvent.press(screen.getByTestId("row-preview-expand"));
-    expect(await screen.findByLabelText(/^Edit additional income/)).toBeTruthy();
+    expect(await screen.findByTestId("row-sheet-page")).toBeTruthy();
     // Board v103 ipEntry: "−RM" then the digits, typed where they stand.
     expect(screen.getByText("−RM")).toBeTruthy();
     expect(screen.getByTestId("row-amount").props.value).toBe("200");
@@ -407,8 +418,10 @@ describe("Drawers", () => {
     fireEvent.changeText(screen.getByTestId("row-amount"), "250");
     await act(async () => fireEvent.press(screen.getByTestId("row-save")));
     expect(post("/api/records/i2").data.amount).toBe(-250);
-    draw(<TintProbe id="i2" />);
-    expect(screen.getByText("i2 tinted")).toBeTruthy();
+    // Round 94: no colour on its row; the preview it goes back to rolls what changed, as a voice change's does.
+    expect(useChangeWash.getState().mark).toMatchObject({ recordId: "i2", before: { amount: -200 } });
+    draw(<RowInProbe id="i2" />);
+    expect(screen.getByText("i2 plain")).toBeTruthy();
   });
 
   it("a row the app added is read only, and a different amount goes in beside it", async () => {
@@ -433,8 +446,9 @@ describe("Drawers", () => {
       what: "Unpaid leave",
     });
     expect(useFlowToast.getState().message).toBe("Saved");
-    draw(<TintProbe id="t1" />);
-    expect(screen.getByText("t1 tinted")).toBeTruthy();
+    // Round 94: the row the command touched rises in on its table (r94Find), no colour.
+    draw(<RowInProbe id="t1" />);
+    expect(screen.getByText("t1 rise")).toBeTruthy();
   });
 
   it("a commitment opens read only, says what deleting recounts, and Undo brings it back", async () => {
@@ -489,17 +503,17 @@ describe("Drawers", () => {
     expect(mockSettings).toHaveBeenCalledWith("plan");
   });
 
-  it("a preview's Expand away from the app opens Data on its table, with its form open (round 93)", async () => {
-    // Opened as if elsewhere (Notifications): Expand says where it goes, closes the card and opens the app there.
+  it("a preview's Expand away from the app opens the row's page over that screen, never Data (round 96)", async () => {
+    // Opened as if elsewhere (Notifications): Expand says where it goes and opens the row's page where she is.
     mockPath.current = "/notifications";
     try {
       draw(<Page />);
       fireEvent.press(await screen.findByTestId("table-expenses-row-1"));
       const expand = await screen.findByRole("button", { name: "Open in Expenses" });
       await act(async () => fireEvent.press(expand));
-      expect(mockPush).toHaveBeenCalledWith("/apps/expenses?view=data&table=expenses&from=notifications");
-      // Data, on that table, takes the row and opens its form at once.
-      expect(await screen.findByLabelText(/^Edit spend/)).toBeTruthy();
+      expect(mockPush).not.toHaveBeenCalled();
+      expect(await screen.findByTestId("row-sheet-page")).toBeTruthy();
+      expect(screen.getByTestId("row-page-head")).toHaveTextContent("Expenses");
     } finally {
       mockPath.current = "/apps/expenses";
     }
@@ -509,7 +523,7 @@ describe("Drawers", () => {
     draw(<Page />);
     fireEvent.press(await screen.findByTestId("table-expenses-row-1"));
     fireEvent.press(await screen.findByTestId("row-preview-expand"));
-    expect(await screen.findByLabelText(/^Edit spend/)).toBeTruthy();
+    expect(await screen.findByTestId("row-sheet-page")).toBeTruthy();
     await act(async () => fireEvent.press(screen.getByTestId("row-delete")));
     expect(post("/records/delete")).toEqual({ ids: ["s1"] });
     await waitFor(() => expect(useUndo.getState().offer?.what).toBe("Deleted"));

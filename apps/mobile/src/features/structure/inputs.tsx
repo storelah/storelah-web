@@ -6,6 +6,7 @@ import { haptic } from "@/ui/haptics";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
 import {
+  caretOf,
   FONTS,
   RADII,
   SPACE,
@@ -37,6 +38,7 @@ export function TextField({ label, hint, multiline, testID, ...input }: TextFiel
         accessibilityHint={hint}
         placeholderTextColor={t.placeholder}
         keyboardAppearance={t.keyboard}
+        {...caretOf(t)}
         multiline={multiline}
         testID={testID}
         style={[styles.input, themed.box, themed.words, multiline && styles.multiline]}

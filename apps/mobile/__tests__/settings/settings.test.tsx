@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 import { Alert, StyleSheet } from "react-native";
 import * as WebBrowser from "expo-web-browser";
@@ -14,10 +14,11 @@ import { useMe } from "@/lib/api/queries/me";
 import { authClient } from "@/lib/auth/client";
 import { useSession, type SessionState } from "@/lib/auth/session";
 import { registerOutbox, signOut } from "@/lib/auth/sign-out";
-import { consentGivenAt, giveConsent } from "@/lib/consent";
+import { agreeBeforeSignIn, consentGivenAt, giveConsent, pendingConsentAt } from "@/lib/consent";
 import { kv } from "@/lib/kv";
 import { setAppearance } from "@/ui/appearance";
-import { COLORS, DARK_INK, PAGE_DARK_INK, THEME, ThemeInkProvider } from "@/ui/tokens";
+import { Icon } from "@/ui/Icon";
+import { COLORS, DARK_INK, PAGE_DARK_INK, THEME, ThemeInkProvider, readableText } from "@/ui/tokens";
 import { useLogsVisit } from "@/store/logs-visit";
 import { useUpNextHidden } from "@/store/up-next";
 
@@ -121,6 +122,8 @@ describe("Settings", () => {
     const page = screen.getByTestId("settings-screen");
     expect(page.props.contentInsetAdjustmentBehavior).toBe("never");
     expect(StyleSheet.flatten(page.props.style)).toMatchObject({ marginTop: METRICS.insets.top });
+    // Its head 4 under the bar, PageHead's own 4 (board v127 `.tpl-hd`): none of Screen's 16 on top.
+    expect(StyleSheet.flatten(page.props.contentContainerStyle).paddingTop).toBe(0);
     // The home indicator's room, which the automatic inset gave before, is the content's own.
     expect(StyleSheet.flatten(page.props.contentContainerStyle).paddingBottom).toBeGreaterThanOrEqual(
       METRICS.insets.bottom,
@@ -211,8 +214,9 @@ describe("Settings", () => {
     expect(screen.getByTestId("quota-ingest-fill")).toHaveStyle({ width: "0%" });
   });
 
-  it("opens Connected AIs from its row", () => {
+  it("opens Connected AIs from its row, which says what it's for in the board's words (round 97)", () => {
     show(me());
+    expect(screen.getByText("Ask Claude or ChatGPT about what you keep here")).toBeOnTheScreen();
     fireEvent.press(screen.getByTestId("settings-connected-ais"));
     expect(mockPush).toHaveBeenCalledWith("/settings/connected-ais");
   });
@@ -224,13 +228,46 @@ describe("Settings", () => {
   });
 });
 
-// Founder, 30 Nov: "turn the settings page into light mode for now with white bg", as the rest of the app.
+// Founder, 30 Nov: "turn the settings page into light mode for now with white bg", as the rest of the app. Board v127
+// (`SCREENS.acct`, `.acp`): its cards are the grey grouped ones, with no edge and no shadow.
 describe("Settings on the page's white", () => {
-  it("draws the page on the white and its cards in the light card look", () => {
+  it("draws the page on the white and its cards grey, with no edge or shadow", () => {
     show(me());
     expect(screen.getByTestId("settings-screen")).toHaveStyle({ backgroundColor: COLORS.bg });
-    expect(screen.getByTestId("profile-card")).toHaveStyle({ backgroundColor: COLORS.bg, borderColor: COLORS.line });
-    expect(screen.getByTestId("profile-initial")).toHaveStyle({ backgroundColor: COLORS.surface });
+    const card = StyleSheet.flatten(screen.getByTestId("profile-card").props.style);
+    expect(card).toMatchObject({ backgroundColor: COLORS.surface, borderWidth: 0, borderRadius: 20, padding: 16 });
+    expect(card.boxShadow).toBeUndefined();
+    // `.ac-av`: the letter on `--surface-2`, 600 22/28.
+    expect(screen.getByTestId("profile-initial")).toHaveStyle({ backgroundColor: COLORS.surface2 });
+    expect(screen.getByText("A")).toHaveStyle({ fontFamily: "Geist-SemiBold", fontSize: 22, lineHeight: 28 });
+  });
+
+  it("draws no icon on any row, and Delete Account as plain red words with no chevron", () => {
+    show(me());
+    // The page head's Back and the chevrons of the rows that open a page; nothing leads a row.
+    expect(new Set(screen.UNSAFE_getAllByType(Icon).map((i) => i.props.name))).toEqual(
+      new Set(["back", "chevronRight"]),
+    );
+    expect(within(screen.getByTestId("settings-delete-account")).UNSAFE_queryAllByType(Icon)).toHaveLength(0);
+    expect(within(screen.getByTestId("settings-sign-out")).UNSAFE_queryAllByType(Icon)).toHaveLength(0);
+    // The red words (`--c-over-ink`): the app's red, deepened to read as text.
+    expect(screen.getByText("Delete Account")).toHaveStyle({ color: readableText(COLORS.bad) });
+    // `.acp .ac-row`: at least 52 high.
+    expect(StyleSheet.flatten(screen.getByTestId("settings-licences").props.style)).toMatchObject({ minHeight: 52 });
+  });
+
+  it("titles its sections in 600 20/26 (`.ac-h`)", () => {
+    show(me({ usage: [{ quota: "ingest", label: "Entries", used: 48, limit: 200, resetsAt: RESETS }] }));
+    expect(screen.getByText("This Week")).toHaveStyle({
+      fontFamily: "Geist-SemiBold",
+      fontSize: 20,
+      lineHeight: 26,
+      letterSpacing: -0.2,
+    });
+    expect(screen.getByText("Entries, recorded or typed, and voice sessions")).toHaveStyle({
+      fontSize: 13,
+      lineHeight: 18,
+    });
   });
 
   it("writes in the page's inks", () => {
@@ -348,6 +385,11 @@ describe("Settings gate", () => {
     withState("ready");
     expect(mockScreen).toHaveBeenCalledWith("index", expect.objectContaining({ headerShown: false }));
   });
+
+  it("draws no native header on Connected AIs either: it has the page's own head (board v127)", () => {
+    withState("ready");
+    expect(mockScreen).toHaveBeenCalledWith("connected-ais", expect.objectContaining({ headerShown: false }));
+  });
 });
 
 // Board v120 round 93: Settings' head in the page, as Templates' (`.topbar.tpl-hd`): the round Back and the title in an
@@ -463,7 +505,7 @@ describe("Sign out", () => {
     unregister();
   });
 
-  it("keeps consent until the sign-out request finishes, so the consent screen never shows mid sign-out", async () => {
+  it("keeps consent until the sign-out request finishes, so Sign in never asks for it mid sign-out", async () => {
     let finish: () => void = () => {};
     (authClient.signOut as jest.Mock).mockImplementationOnce(
       () => new Promise((resolve) => (finish = () => resolve({}))),
@@ -485,7 +527,6 @@ describe("Sign out", () => {
     expect(consentGivenAt("u1")).toBeNull();
     expect(kv.get("storelah:logsVisit")).toBeNull();
     expect(mockReplace).toHaveBeenCalledWith("/sign-in");
-    expect(mockReplace).not.toHaveBeenCalledWith("/consent");
   });
 
   it("wipes the outbox, cache and this user's keys when confirmed", async () => {
@@ -497,6 +538,7 @@ describe("Sign out", () => {
     const client = newClient();
     client.setQueryData(["apps"], { apps: [] });
     giveConsent("u1");
+    agreeBeforeSignIn();
     kv.set("storelah:logsVisit", "2026-10-01T00:00:00.000Z");
     kv.set("storelah:onboarded", true);
     useLogsVisit.setState({ lastVisit: "2026-10-01T00:00:00.000Z" });
@@ -510,6 +552,7 @@ describe("Sign out", () => {
     expect(authClient.signOut).toHaveBeenCalled();
     expect(client.getQueryData(["apps"])).toBeUndefined();
     expect(consentGivenAt("u1")).toBeNull();
+    expect(pendingConsentAt()).toBeNull();
     expect(kv.get("storelah:logsVisit")).toBeNull();
     expect(useLogsVisit.getState().lastVisit).toBeNull();
     expect(kv.get("storelah:buildModel")).toBeNull();

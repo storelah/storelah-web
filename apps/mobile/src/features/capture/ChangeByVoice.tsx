@@ -4,7 +4,7 @@
 // dock's recording (store/dock.ts, the recorder, the veil) with the entry as its one-shot target (store/dock-target.ts
 // `aim`), and the button turns brand blue with a white stop square and reads "Send"; a second tap (or the dock's) sends.
 // The capture then runs its normal stages to Saved, with no glide Home and no flight into a poster (JobCardStack
-// `changesEntry`); CaptureEndings applies what comes back (the wash, "Changed" with Undo). Closing the preview while it records throws the recording away: nothing changes (ChangeByVoiceLayer).
+// `changesEntry`); CaptureEndings applies what comes back (the roll, "Changed" with Undo). Closing the preview while it records throws the recording away: nothing changes (ChangeByVoiceLayer).
 //
 // The preview is a card in its own Modal (features/setup/Drawer.tsx DrawerShell), drawn over the tab layout's veil and
 // dock. So while it records a change, the recording's voice is this preview's to draw (ChangeByVoiceLayer, in the
@@ -12,11 +12,11 @@
 // draws them above its mic, and nothing under the Modal draws them too (aimed-previews.ts usePreviewOwnsVoice). The
 // preview's dim gives way to the veil under it (the board's `.svmic`), so the page is blurred, the dock shows through
 // in its recording look, and a tap on its mic (taken by this layer over that spot) sends, as the preview's own mic
-// does. Once sent, the change's capture card runs its stages in the same place; CaptureEndings then washes the changed
+// does. Once sent, the change's capture card runs its stages in the same place; CaptureEndings then rolls the changed
 // values and says "Changed" with Undo, or the card says why it was refused.
 //
 // One owner at a time: idle, the preview alone; recording, the Send button in the card's foot, the dock's mic, and this
-// layer's voice; sending to its end, this layer's card; then the preview with its wash (or the refusal on the card).
+// layer's voice; sending to its end, this layer's card; then the preview with its roll (or the refusal on the card).
 //
 // Where no dock is above the sheet (a screen outside the tabs), or for a read-only session, there is no mic. At the
 // week's Entries limit (round 88's svVoice quotaGate) "Edit by voice" records nothing: the dock's gate opens the upgrade

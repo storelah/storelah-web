@@ -27,7 +27,7 @@ const { CHANGE_REFUSED, EDIT_REFUSED } = await import("@storelah/shared/capture/
 const { failedCode } = await import("@/lib/ingest/capture-log");
 const { buildQuestions } = await import("@/prompts/PROMPTS-INGEST-DATA/DECIDE/questions");
 const change = await import("@/lib/ingest/change");
-const { NUMBERS_AS_DIGITS } = await import("@/prompts/PROMPTS-INGEST-DATA/EXTRACT/system");
+const { NOTE_MARKS, NUMBERS_AS_DIGITS } = await import("@/prompts/PROMPTS-INGEST-DATA/EXTRACT/system");
 
 test("DECIDE asks whether the entry adds or changes, in the same request", () => {
   const q = buildQuestions([]);
@@ -104,6 +104,31 @@ test("round 93: words that only name the entry never rename it, and a change tha
   assert.deepEqual(change.changedValues(todo, entry, { time: "06:86" }, "six eight six", none), { before: { time: null }, after: { time: "06:86" }, unsaid: [] });
   assert.deepEqual(change.changedValues(todo, entry, { time: "06:08" }, "six eight six", none).unsaid, ["time"]);
   assert.deepEqual(change.changedValues(todo, entry, { time: "18:00" }, "at 6pm", none).unsaid, []);
+});
+
+test("round 97: a note may be laid out with its marks, its words kept, and a layout-only change is a change", () => {
+  const todo = [field("what", "text"), field("notes", "text")];
+  const req = change.changeRequest({ label: "To-do", description: "Things to do", fields: todo }, { what: "Plan the team offsite", notes: null }, [], "note: book the venue, lunch for twelve, and share the offsite plan by Thursday", "2026-12-01T09:00:00+08:00", { currency: "MYR", locale: "en-MY" });
+  // The one rule, sent from EXTRACT's prompt: the person's words laid out, never added to, dropped or moved.
+  assert.ok(req.system.includes(NOTE_MARKS));
+  assert.match(req.system, /never add, drop, reorder or reword a word for it/);
+  assert.match(req.system, /one line per thing starting "- "/);
+  assert.match(req.system, /Only a note takes marks: never a name, a title or any other field/);
+  assert.match(req.system, /Words that only ask to lay out the note \(as a list, a word in bold\) change it/);
+  assert.doesNotMatch(req.system + req.prompt, /e\.g\.|for example|Example/i);
+  // The note's own line says it may be laid out; a name's doesn't.
+  const props = (req.schema as { properties: { changes: { properties: Record<string, { description: string }> } } }).properties.changes.properties;
+  assert.match(props.notes.description, /A note: the person's words, laid out with the note marks when they list or stress things, never a word added, dropped or moved\.$/);
+  assert.doesNotMatch(props.what.description, /note marks/);
+  assert.match(req.prompt, /- notes \(text\): Notes\. The notes\. A note: its words may carry the note marks/);
+  // The same words laid out as a list, or a fact made bold, is a change; the same layout reworded is not.
+  const none = { candidates: [] };
+  const entry = { what: "Plan the team offsite", notes: "Book the venue, lunch for 12, share the Offsite plan by Thursday" };
+  const listed = "- Book the venue\n- Lunch for **12**\n- Share the *Offsite plan* by **Thursday**";
+  assert.deepEqual(change.changedValues(todo, entry, { notes: listed }, "make it a list", none).after, { notes: listed });
+  assert.deepEqual(change.changedValues(todo, { ...entry, notes: "Lunch for 12" }, { notes: "Lunch for **12**" }, "bold the twelve", none).after, { notes: "Lunch for **12**" });
+  assert.deepEqual(change.changedValues(todo, { ...entry, notes: listed }, { notes: listed }, "make it a list", none).after, {});
+  assert.deepEqual(change.changedValues(todo, { ...entry, notes: "- Lunch for **twelve**" }, { notes: "- lunch for **12**." }, "fix it", none).after, {});
 });
 
 test("CHANGE's answer: only fields that really change, never a cleared one, and a new number must have been said", () => {

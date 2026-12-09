@@ -33,30 +33,22 @@
 // board's `view.scrollTop = 0`: the list changes in place, never at some middle of the new list.
 //
 // Board v103 (rounds 75b to 79): a quiet app filter under the switch ("All", then each app that sends reminders; ./
-// AppFilter.tsx) narrows both tabs and Pick a day's dots, as a view only (Home's line still counts every reminder; it
-// lands on All). A still grid of hairlines stands behind the title, fading out by the switch (./TitleGrid.tsx). Nothing
-// to show is the one empty state, with nothing to add (round 88: the mic adds): "No reminders today" or "Nothing coming
+// AppFilter.tsx) narrows both tabs and Pick a day's heatmap, as a view only (Home's line still counts every reminder;
+// it lands on All). The page is the plain background (round 97: "remove the bg lines, plain bg"). Nothing to show is the one empty state, with nothing to add (round 88: the mic adds): "No reminders today" or "Nothing coming
 // up" in the middle of the room between the filter and the dock (round 87). A picked day with nothing on it says "No
 // reminders" level with its date, no art (round 93).
 import { useQueryClient } from "@tanstack/react-query";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
-import {
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-  type LayoutChangeEvent,
-} from "react-native";
-import { useReducedMotion } from "react-native-reanimated";
+import { RefreshControl, ScrollView, StyleSheet, View, type LayoutChangeEvent } from "react-native";
+import Animated, { useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import type { ResponseOf } from "@storelah/shared/api/contracts";
 import { dayKey } from "@storelah/shared/logs/days";
 import {
   byApp,
-  reminderDays,
+  reminderCounts,
   TIMELINE_ALL,
   TIMELINE_EMPTY,
   TIMELINE_TABS,
@@ -89,6 +81,7 @@ import { haptic } from "@/ui/haptics";
 import { Icon } from "@/ui/Icon";
 import { PortalScope } from "@/ui/Portal";
 import { PressableScale } from "@/ui/Pressable";
+import { useFindRise } from "@/ui/RowIn";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
 import {
@@ -107,7 +100,6 @@ import { AppFilter } from "./AppFilter";
 import { HeldUnderBar } from "./HeldUnderBar";
 import { ReminderCard } from "./ReminderCard";
 import { SwipeRow } from "./SwipeRow";
-import { TitleGrid } from "./TitleGrid";
 import { useReminders } from "./useReminders";
 
 type App = ResponseOf<"apps">["apps"][number];
@@ -168,7 +160,8 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
     [allToday, shownApp, filters],
   );
   const up = useMemo(() => (allUp ? byApp(allUp, shownApp, filters) : null), [allUp, shownApp, filters]);
-  const days = useMemo(() => reminderDays(todayCards ?? [], up ?? [], today), [todayCards, up, today]);
+  // Pick a day's heatmap: how many reminders each day holds (round 97).
+  const counts = useMemo(() => reminderCounts(todayCards ?? [], up ?? [], today), [todayCards, up, today]);
 
   const [tab, setTab] = useState<ReminderTab>("today");
   const picked = useNotificationsDay((s) => s.picked);
@@ -209,7 +202,7 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
   const [picking, setPicking] = useState(false);
   // Before the reminders are read: this month, by the phone's clock.
   const now = today || dayKey(new Date());
-  const reach = useMemo(() => [...days, now].sort(), [days, now]);
+  const reach = useMemo(() => [...Object.keys(counts), now].sort(), [counts, now]);
   const onPickDay = useCallback((day: string) => {
     setPicking(false);
     useNotificationsDay.getState().pick(day);
@@ -424,6 +417,7 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
             joined={items[i + 1]?.kind === "date"}
             onLayout={onGroupLayout}
             onClear={tab === "up" && item.focus ? clearPick : undefined}
+            found={picked && item.focus ? pickSeq : null}
           >
             {item.cards.map(renderCard)}
           </DateGroup>
@@ -431,8 +425,6 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
       )
     );
 
-  // The grid behind the title stands on the switch's strip and reaches past the list's top.
-  const gridHeight = useWindowDimensions().height;
   const { top: statusBar } = useSafeAreaInsets();
 
   return (
@@ -458,7 +450,6 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
           testID="notifications-screen"
         >
           <View style={styles.top}>
-            <TitleGrid height={gridHeight} />
             <View
               style={styles.title}
               onLayout={(e) => {
@@ -521,8 +512,7 @@ export function Timeline({ header, bottomInset = 0 }: { header?: ReactElement; b
           min={now}
           first={reach[0]}
           last={reach[reach.length - 1]}
-          dots={days}
-          dotSays="has notifications"
+          counts={counts}
           onPick={onPickDay}
           onClose={() => setPicking(false)}
           testID="pick-day"
@@ -578,6 +568,7 @@ function DateGroup({
   joined,
   onLayout,
   onClear,
+  found = null,
   children,
 }: {
   group: TimelineDate;
@@ -590,8 +581,11 @@ function DateGroup({
   onLayout: (day: string, e: LayoutChangeEvent) => void;
   /** The picked day's: its × clears the pick. */
   onClear?: () => void;
+  /** The pick that brought it into view: it rises in once for each (round 94, `poc.html` nSpotDay's r94Find). */
+  found?: number | null;
   children: ReactElement[];
 }) {
+  const rise = useFindRise(found);
   const shelf = useShelfInk();
   const rail = useSchemed(TIMELINE_RAIL);
   const { ink } = useTheme();
@@ -600,8 +594,8 @@ function DateGroup({
   // Today in focus keeps its white tile (round 87); a picked later day takes the soft grey (round 93).
   const lifted = focus && now;
   return (
-    <View
-      style={[styles.group, { marginTop: first ? TIMELINE.firstDate : afterMonth ? 0 : TIMELINE.groupGap }]}
+    <Animated.View
+      style={[styles.group, { marginTop: first ? TIMELINE.firstDate : afterMonth ? 0 : TIMELINE.groupGap }, rise]}
       accessibilityRole="none"
       accessibilityLabel={empty ? `${group.label}, no reminders` : group.label}
       onLayout={(e) => onLayout(group.day, e)}
@@ -669,7 +663,7 @@ function DateGroup({
           children
         )}
       </View>
-    </View>
+    </Animated.View>
   );
 }
 

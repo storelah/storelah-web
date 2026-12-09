@@ -174,7 +174,7 @@ export function lockedRowSheet(facts: CommandFacts, table: LockedTable, id: stri
       title: row.what,
       rows: [
         ["Amount", senText(row.amount ?? 0, { currency: facts.state.currency, style: "cents" })],
-        ["On", dayWord(row.day)],
+        ["Due", dayWord(row.day)],
         ["From", fullDay(row.from)],
         ["Until", until ? fullDay(until) : "Ongoing"],
       ],

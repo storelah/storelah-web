@@ -81,7 +81,8 @@ describe("the EXTRACT request", () => {
       const digits = /\. Every number in it in digits, digit words said one by one written together as one number\.$/;
       assert.match(props.what.description, /^What\. The to-do, in a few words, /, list.key);
       assert.match(props.what.description, digits, list.key);
-      assert.match(props.notes.description, digits, list.key);
+      // Round 97: a note's line goes on to say it may be laid out with the note's marks, its words kept.
+      assert.match(props.notes.description, /\. Every number in it in digits, digit words said one by one written together as one number\. A note: the person's words, laid out with the note marks when they list or stress things, never a word added, dropped or moved\.$/, list.key);
       // The time: its hours and minutes, never "digits"; the model is not held to a pattern (an answer that missed it
       // would fail the whole reading), the save is (lenient drops a time that can't be on a clock).
       assert.equal(list.fields.find((f) => f.key === "time")?.options.clock, true, list.key);

@@ -12,6 +12,7 @@ import { dockBottom } from "@/features/shell/FloatingTabBar";
 import { Icon } from "@/ui/Icon";
 import { PressableScale } from "@/ui/Pressable";
 import {
+  caretOf,
   FONTS,
   RADII,
   SPACE,
@@ -92,6 +93,7 @@ export function TextCapture({ onSend, onClose }: Props) {
           placeholder={TEXT_PLACEHOLDER}
           placeholderTextColor={t.placeholder}
           keyboardAppearance={t.keyboard}
+          {...caretOf(t)}
           accessibilityLabel="Entry"
           accessibilityHint="Type what to save, then send"
           testID="text-capture-input"

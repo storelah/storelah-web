@@ -14,7 +14,7 @@ import { Button } from "@/ui/Button";
 import { label } from "@/ui/copy";
 import { Screen } from "@/ui/Screen";
 import { Text } from "@/ui/Text";
-import { FONTS, RADII, SPACE, TYPE, useTheme, useThemedStyles, type ThemeLook } from "@/ui/tokens";
+import { caretOf, FONTS, RADII, SPACE, TYPE, useTheme, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
 const GENERIC = "Something went wrong. Try again.";
 // The waitlist route answers with codes, not sentences (src/components/landing/WaitlistForm.tsx has the same copy).
@@ -86,6 +86,7 @@ export default function Invite() {
         placeholder="Invite code"
         placeholderTextColor={theme.placeholder}
         keyboardAppearance={theme.keyboard}
+        {...caretOf(theme)}
         autoCapitalize="none"
         autoCorrect={false}
         returnKeyType="go"
@@ -106,6 +107,7 @@ export default function Invite() {
         placeholder="you@example.com"
         placeholderTextColor={theme.placeholder}
         keyboardAppearance={theme.keyboard}
+        {...caretOf(theme)}
         autoCapitalize="none"
         autoCorrect={false}
         autoComplete="email"

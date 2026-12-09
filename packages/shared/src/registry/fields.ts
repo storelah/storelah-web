@@ -76,8 +76,28 @@ export function currencyName(code: string, locale = "en"): string {
  */
 export const MAX_FIELD_NUMBER = 1_000_000_000_000;
 
-/** The longest text a text column holds, in characters; the forms' text boxes stop there too. */
+/**
+ * The longest text a text column holds, in characters; the forms' text boxes stop there too. A note's 400 (the
+ * templates' NOTE_MAX) counts its words, not its marks (notes/rich.ts noteLen), so a formatted note is stored longer
+ * than 400 and stays within this.
+ */
 export const MAX_FIELD_TEXT = 2000;
+
+const NOTE_LIKE =
+  /\b(note|notes|description|details?|remarks?|memo|comments?|content|body|journal|summary|reason|log)\b/i;
+
+/**
+ * A text field that takes free prose (notes, description) rather than a short name (item, title, client). Its text may
+ * carry a note's marks (round 97, notes/rich.ts): **bold**, *italic*, <u>underline</u>, "- " and "1. " lines.
+ */
+export function isNoteLike(f: { key: string; label?: string | null }): boolean {
+  return NOTE_LIKE.test(f.key.replace(/_/g, " ")) || NOTE_LIKE.test(f.label ?? "");
+}
+
+/** A text field that holds a note (isNoteLike): shown in one line as its plain words (notes/rich.ts notePlain). */
+export function isNoteField(f: { type: string; key?: string; label?: string | null }): boolean {
+  return f.type === "text" && !!f.key && isNoteLike({ key: f.key, label: f.label });
+}
 
 /** A clock field's value (`options.clock`): 24-hour "HH:MM", the hour 00 to 23 and the minutes 00 to 59. */
 export const CLOCK_PATTERN = "^([01]\\d|2[0-3]):[0-5]\\d$";
@@ -207,6 +227,8 @@ export function describeFields(fields: Field[], opts: { currency?: string; local
       if (f.type === "number" && f.options.unit) parts.push(`. Unit ${f.options.unit}`);
       if (f.type === "location")
         parts.push(". A place: the name as said, e.g. KLCC Park; null unless a place was said");
+      if (f.type === "text" && !f.options.clock && isNoteLike(f))
+        parts.push(". A note: its words may carry the note marks");
       return parts.join("");
     })
     .join("\n");

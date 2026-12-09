@@ -7,7 +7,8 @@ import type { useRouter } from "expo-router";
 import { create } from "zustand";
 
 import { DEFAULT_CURRENCY, type CurrencyCode } from "@storelah/shared/money/currency";
-import type { Answer } from "@storelah/shared/templates/setup";
+import { EXPENSES_SLUG, EXPENSES_START_COMMITMENTS } from "@storelah/shared/templates/expenses";
+import type { Answer, ListRow } from "@storelah/shared/templates/setup";
 import type { TemplateSetup } from "@storelah/shared/templates/spec";
 
 import { LINKS } from "@/lib/links";
@@ -23,7 +24,10 @@ type SetupDraft = {
   currency: CurrencyCode;
   /** A Start went out with this key. */
   sent: boolean;
-  /** Starts empty, with a percent step at its default (decision 2 in the design); the savings amount waits to be picked. */
+  /**
+   * Starts with a percent step at its default (decision 2 in the design) and Expenses' two starting commitments; the
+   * savings amount waits to be picked.
+   */
   begin: (slug: string, setup: TemplateSetup) => void;
   answer: (name: string, value: Answer) => void;
   pickCurrency: (code: CurrencyCode) => void;
@@ -32,12 +36,16 @@ type SetupDraft = {
   reset: () => void;
 };
 
-function startingAnswers(setup: TemplateSetup): Record<string, Answer> {
+/** The rows a template's list opens with: Expenses' commitments start from Rent and a car loan (round 95), others empty. */
+const startingRows = (slug: string, answer: string): ListRow[] =>
+  slug === EXPENSES_SLUG && answer === "commitments" ? EXPENSES_START_COMMITMENTS.map((row) => ({ ...row })) : [];
+
+function startingAnswers(slug: string, setup: TemplateSetup): Record<string, Answer> {
   const answers: Record<string, Answer> = {};
   for (const step of setup.steps) {
     if (step.kind === "percent") answers[step.answer] = step.default;
     if (step.kind === "dayWheel") answers[step.answer] = DEFAULT_DAY;
-    if (step.kind === "list") answers[step.answer] = [];
+    if (step.kind === "list") answers[step.answer] = startingRows(slug, step.answer);
   }
   return answers;
 }
@@ -59,7 +67,7 @@ export const useSetupDraft = create<SetupDraft>()((set, get) => ({
       set({
         slug,
         clientKey: randomUUID(),
-        answers: startingAnswers(setup),
+        answers: startingAnswers(slug, setup),
         currency: startingCurrency(setup),
         sent: false,
       });

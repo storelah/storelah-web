@@ -50,7 +50,7 @@ export const ACTIVITY_DAYS = 90;
  */
 export const CONNECT_COPY = {
   intro:
-    "Let Claude, ChatGPT and other AI apps read your apps and entries, and add to them if you allow it. You sign in and choose what each may do.",
+    "Ask Claude or ChatGPT about anything you keep here, like your spending or to-dos. You choose what each one can see and change.",
   claude: "Opens Claude with storelah filled in. Add it, then sign in here with Google.",
   claudePhone: "Opens Claude on the web. Add it there once and the Claude app on your phone can use it.",
   chatgpt:

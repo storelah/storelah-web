@@ -23,18 +23,18 @@ const FOOT_CLEARANCE = 100;
 const KEEP_TOP = 120;
 
 /**
- * The scroll offset that brings a card's top to just under the bar. A fixed app draws its own bar over a page padded
- * by its height, with no inset from the native header: the card goes UNDER_BAR under that padding. Otherwise the
- * native header's automatic inset puts it under the status bar and the header.
+ * The scroll offset that brings a card's top to just under the bar. A fixed app draws its own bar over a page whose
+ * scroll view starts at the bar's foot, with no inset from the native header: the card goes UNDER_BAR under the bar.
+ * Otherwise the native header's automatic inset puts it under the status bar and the header.
  */
 export function cardScrollY(boxY: number, frameY: number, top: number, fixed: boolean): number {
   return fixed ? boxY - UNDER_BAR : frameY + boxY - (top + BAR_HEIGHT + UNDER_BAR);
 }
 
 /**
- * How far a page is scrolled, from where its content and frame are on screen. A fixed app's page is padded by its own
- * bar's height (`pad`) with no inset from the native header, so at rest its content starts that far down the frame.
- * Elsewhere the native header's inset is part of the scroll offset, and `pad` is 0.
+ * How far a page is scrolled, from where its content and frame are on screen. A fixed app's scroll view starts its own
+ * bar's height (`pad`) down the frame with no inset from the native header, so at rest its content starts that far
+ * down. Elsewhere the native header's inset is part of the scroll offset, and `pad` is 0.
  */
 export const pageOffset = (hostY: number, frameY: number, pad: number): number => frameY + pad - hostY;
 
@@ -172,7 +172,7 @@ export function useScrollAnchor(slug: string, enabled: boolean, pad = 0) {
       const [box, hostY, frameY] = await Promise.all([boxOf(tile, host), windowY(host), windowY(outer)]);
       if (!box) return;
       const foot = hostY + box.y + box.height + grow;
-      const limit = frameY + sizes.current.view - FOOT_CLEARANCE;
+      const limit = frameY + pad + sizes.current.view - FOOT_CLEARANCE;
       if (foot > limit)
         scroll.current?.scrollTo({ y: pageOffset(hostY, frameY, pad) + foot - limit, animated: !reduced });
     },
@@ -190,7 +190,7 @@ export function useScrollAnchor(slug: string, enabled: boolean, pad = 0) {
       const [box, hostY, frameY] = await Promise.all([boxOf(view, host), windowY(host), windowY(outer)]);
       if (!box) return;
       const top = hostY + box.y;
-      const limit = frameY + sizes.current.view - FOOT_CLEARANCE;
+      const limit = frameY + pad + sizes.current.view - FOOT_CLEARANCE;
       const by = Math.min(top + box.height + grow - limit, top - (frameY + KEEP_TOP));
       if (by > 0) scroll.current?.scrollTo({ y: pageOffset(hostY, frameY, pad) + by, animated: !reduced });
     },

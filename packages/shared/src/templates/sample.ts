@@ -339,7 +339,7 @@ const SPENDS: Spend[] = [
   ["Grab to the office", "transport", 12, 17, 2],
   ["Parking", "transport", 3, 6, 2],
   ["Shopee", "shopping", 25, 110, 2],
-  ["Watsons", "health", 15, 45, 1],
+  ["Watsons", "personal_care", 15, 45, 1],
   ["Movie", "fun", 18, 26, 1],
   ["Cafe brunch", "food", 25, 40, 1],
 ];

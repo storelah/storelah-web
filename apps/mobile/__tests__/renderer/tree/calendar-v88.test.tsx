@@ -183,7 +183,7 @@ describe("Expenses' calendar", () => {
     ]);
   });
 
-  test("today is its number in 600 over a 2 pt underline; the day tapped sits on the 30 pt grey disc (round 93)", () => {
+  test("today is its number in 600 over a 2 pt underline; the day tapped sits on the 30 pt grey square, radius 10 (round 97)", () => {
     draw(OFF_CARD);
     expect(within(day("2026-11-15")).getByText("15")).toHaveStyle({ fontFamily: "Geist-SemiBold", color: COLORS.ink });
     expect(screen.getByTestId("cal-day-2026-11-15-today")).toHaveStyle({ height: 2, backgroundColor: COLORS.ink });
@@ -194,7 +194,7 @@ describe("Expenses' calendar", () => {
     expect(screen.getByTestId("cal-day-2026-11-05-picked")).toHaveStyle({
       width: 30,
       height: 30,
-      borderRadius: 15,
+      borderRadius: 10,
       backgroundColor: COLORS.surface,
     });
     expect(within(day("2026-11-05")).getByText("5")).toHaveStyle({ color: COLORS.ink });

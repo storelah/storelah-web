@@ -1,113 +1,154 @@
-// The first-open tour's state (round 93, board v120 `onb.js`): which beat is up, the example rows it has put on Home, and
-// the words its mic "hears". All of it lives here, on the phone, and goes when the tour ends (Skip, Later, Connect,
-// leaving the app): nothing is written anywhere, so Home afterwards is exactly as it was.
+// The first open's guide, as it runs (board v127 rounds 94-96, poc.html onbGo, onbTick, onbNext, onbEnd): which step is
+// up, the one example row it put on Home (Lunch), and the words its mic "hears". All of it lives here, on the phone, and
+// goes when the guide ends (Skip, Not now, Back to Home, a tap that ends it, leaving the app): nothing is written
+// anywhere, so Home afterwards is exactly as it was (example only, the founder's decision).
+//
+// Its time comes from the clock it was started with (`startTour({ clock })`, the phone's by default), so a test's clock
+// stamps Lunch as the app would.
 import { create } from "zustand";
 
 import { localToday } from "@storelah/shared/format";
 
 import { useDockTargetStore } from "@/store/dock-target";
-import { washRows } from "@/store/recent-wash";
+import { openRows } from "@/store/row-in";
 
 import {
-  addedAt,
   exampleRow,
+  guideAfter,
+  guideCardNext,
   isExampleId,
-  nextLine,
-  STEP,
   TOUR_FIX,
   TOUR_SAY,
-  TOUR_STEPS,
   wordsAt,
   type ExampleRow,
+  type GuideStep,
+  type GuideWorld,
 } from "./script";
 
 /** A new word of what the mic "hears" every so often while it listens, as live speech-to-text would show it. */
 export const WORD_MS = 320;
+/** After the guide ends, a tap reaches nothing this long (board onbMute), so a double tap can't open what's underneath. */
+export const MUTE_MS = 450;
+/** A card step moves on once for one quick double tap (board onbNext's 350). */
+export const CARD_NEXT_MS = 350;
 
 type Tour = {
   on: boolean;
-  step: number;
-  /** The example rows on Home now, oldest first. */
+  /** The step whose bubble is up; null while it waits to move on (board onbGo's `wait`). */
+  step: GuideStep | null;
+  /** The step it is moving to (or on). */
+  next: GuideStep | null;
+  /** The example row on Home now (Lunch), once it is said. */
   rows: readonly ExampleRow[];
   /** What the listening UI's words line shows ("" for its placeholder). */
   words: string;
-  /** When it started (ms): the example rows are added just after it, in order. */
+  /** When it started (ms, by its clock). */
   startedAt: number;
-  /** How many example rows it has made (each one's number). */
-  made: number;
-  /** Which of TOUR_SAY's lines beat 1's mic says (tourLines: To-do's alone while Expenses waits to be set up). */
-  lines: readonly number[];
+  /** The record whose preview is open now (RowDrawer's guide layer says so), or null. */
+  preview: string | null;
+  /** Until when a tap reaches nothing (ms, by its clock), after it ended. */
+  mutedUntil: number;
 };
 
-const OFF: Tour = { on: false, step: 0, rows: [], words: "", startedAt: 0, made: 0, lines: [] };
+const OFF: Omit<Tour, "mutedUntil"> = {
+  on: false,
+  step: null,
+  next: null,
+  rows: [],
+  words: "",
+  startedAt: 0,
+  preview: null,
+};
 
-export const useTour = create<Tour>()(() => OFF);
+export const useTour = create<Tour>()(() => ({ ...OFF, mutedUntil: 0 }));
+
+let clock: () => number = Date.now;
+/** The guide's own time (ms): the clock it was started with. */
+export const tourNow = (): number => clock();
 
 let typing: ReturnType<typeof setInterval> | null = null;
 function stopTyping() {
   if (typing) clearInterval(typing);
   typing = null;
 }
-
-/** Adds TOUR_SAY's line `i` as an example row, washed as a new row is when it shows. */
-function say(i: number) {
-  const s = useTour.getState();
-  const made = s.made + 1;
-  const row = exampleRow(made, TOUR_SAY[i], localToday(), addedAt(made, s.startedAt, Date.now()), i);
-  useTour.setState({ rows: [...s.rows, row], made });
-  washRows([row.row.id]);
+let waiting: ReturnType<typeof setTimeout> | null = null;
+function stopWaiting() {
+  if (waiting) clearTimeout(waiting);
+  waiting = null;
 }
+let nextAt = 0;
 
-/** Starts the tour over the real Home at its first beat, its mic saying `lines` (tourLines of Home's apps). */
-export function startTour({ lines, now = Date.now() }: { lines: readonly number[]; now?: number }): void {
+/** Starts the guide at its first step, "Hold the mic and say", on `clock` (the phone's by default). */
+export function startTour({ clock: given = Date.now }: { clock?: () => number } = {}): void {
   stopTyping();
-  useTour.setState({ ...OFF, on: true, startedAt: now, lines });
+  stopWaiting();
+  clock = given;
+  nextAt = 0;
+  useTour.setState({ ...OFF, on: true, step: "talk", next: "talk", startedAt: clock() });
 }
 
-/** Continue: on to the next beat, setting it up. Before its lines were all said, what wasn't is saved all the same. */
-export function nextBeat(): void {
-  const s = useTour.getState();
-  if (!s.on || s.step >= TOUR_STEPS.length - 1) return;
-  if (s.step === STEP.mic)
-    for (let i = nextLine(s.rows, s.lines); i != null; i = nextLine(useTour.getState().rows, s.lines)) say(i);
-  const step = s.step + 1;
-  if (step === STEP.fix) {
-    // Beat 3's row came out wrong (6 am): it leads Recently added, washed in as a new row is.
-    const now = useTour.getState();
-    const made = now.made + 1;
-    const row = exampleRow(made, TOUR_FIX, localToday(), addedAt(made, now.startedAt, Date.now()));
-    useTour.setState({ rows: [...now.rows, row], made });
-    washRows([row.row.id]);
+/** On to step `to`, its bubble after `wait` ms (board onbGo); meanwhile no step is up. */
+export function goTo(to: GuideStep, wait = 0): void {
+  stopWaiting();
+  if (!useTour.getState().on) return;
+  if (wait <= 0) {
+    useTour.setState({ step: to, next: to });
+    return;
   }
-  useTour.setState({ step });
+  useTour.setState({ step: null, next: to });
+  waiting = setTimeout(() => {
+    waiting = null;
+    if (useTour.getState().on) useTour.setState({ step: to });
+  }, wait);
 }
 
-/** The tour ends (Skip, Later, Connect, leaving the app): its rows and words go, nothing is kept. */
-export function endTour(): void {
-  stopTyping();
-  useTour.setState(OFF);
+/** One check of the app (board onbTick): the step moves on once its action is done. Under Reduce Motion, at once. */
+export function tick(world: GuideWorld, reduced = false): void {
+  const s = useTour.getState();
+  if (!s.on || waiting) return;
+  const move = guideAfter(s.step, world);
+  if (move) goTo(move.to, reduced ? 0 : move.wait);
 }
 
-/** The id of beat 3's row, once it is on Home. */
-export const fixRowId = (rows: readonly ExampleRow[]): string | null =>
-  rows.find((r) => r.said == null)?.row.id ?? null;
+/** A card step's Next, or a tap anywhere: the next card, then Go back; once for a quick double tap. */
+export function cardNext(): void {
+  const s = useTour.getState();
+  const to = guideCardNext(s.step);
+  if (!s.on || !to || clock() < nextAt) return;
+  nextAt = clock() + CARD_NEXT_MS;
+  goTo(to);
+}
 
 /**
- * The tour's mic opened: the words of the line it plays come one at a time. Beat 1 says the next line not yet saved;
- * a preview's Edit aimed at beat 3's row says the fix. Any other go says nothing.
+ * The guide ends: its row and words go, nothing is kept. Ended by the person (not by leaving the app), a tap reaches
+ * nothing for MUTE_MS after.
+ */
+export function endTour(muted = true): void {
+  stopTyping();
+  stopWaiting();
+  useTour.setState({ ...OFF, mutedUntil: muted ? clock() + MUTE_MS : 0 });
+}
+
+/** Lunch's preview opened (`id`) or closed (null), as RowDrawer's guide layer reports it. */
+export function setPreview(id: string | null): void {
+  if (useTour.getState().preview !== id) useTour.setState({ preview: id });
+}
+
+/** Lunch's id, once it is on Home. */
+export const lunchId = (rows: readonly ExampleRow[]): string | null => rows[0]?.row.id ?? null;
+
+/**
+ * The guide's mic opened: the words of what it plays come one at a time. On "Hold the mic and say" it says "Lunch 12";
+ * from Lunch's preview, Edit by voice says "Make it 15". Any other go says nothing.
  */
 export function listen(): void {
   const s = useTour.getState();
   stopTyping();
   if (!s.on) return;
   const aimed = useDockTargetStore.getState().changing;
-  const line = s.step === STEP.mic ? nextLine(s.rows, s.lines) : null;
+  const id = lunchId(s.rows);
   const heard =
-    aimed && isExampleId(aimed) && aimed === fixRowId(s.rows)
-      ? TOUR_FIX.heard
-      : line != null
-        ? TOUR_SAY[line].heard
-        : "";
+    aimed && isExampleId(aimed) && aimed === id ? TOUR_FIX.heard : s.next === "talk" && !id ? TOUR_SAY.heard : "";
   if (!heard) return;
   let words = 1;
   useTour.setState({ words: wordsAt(heard, words) });
@@ -119,8 +160,8 @@ export function listen(): void {
 }
 
 /**
- * The tour's mic closed: sent, beat 1's line lands in its app (its row leads Recently added), or beat 3's fix is made
- * (the row's time becomes 6 pm). Thrown away, nothing happens.
+ * The guide's mic closed: sent, "Lunch 12" lands in Expenses (it leads Recently added), or Lunch's change is made (RM
+ * 15). Thrown away, nothing happens.
  */
 export function heard(send: boolean, recordId: string | null): void {
   stopTyping();
@@ -128,35 +169,39 @@ export function heard(send: boolean, recordId: string | null): void {
   if (!s.on) return;
   useTour.setState({ words: "" });
   if (!send) return;
+  const id = lunchId(s.rows);
   if (recordId) {
-    if (recordId !== fixRowId(s.rows)) return;
+    if (recordId !== id) return;
     useTour.setState({
       rows: s.rows.map((r) =>
-        r.row.id === recordId ? { ...r, row: { ...r.row, data: { ...r.row.data, ...TOUR_FIX.fixed } } } : r,
+        r.row.id === id ? { ...r, row: { ...r.row, data: { ...r.row.data, amount: TOUR_FIX.amount } } } : r,
       ),
     });
-    washRows([recordId]);
+    // Round 94: no colour on its row; its preview rolls what changed (Tour.tsx markChange).
     return;
   }
-  const line = s.step === STEP.mic ? nextLine(s.rows, s.lines) : null;
-  if (line != null) say(line);
+  if (id || s.next !== "talk") return;
+  // A second after it started at the earliest, so it leads Recently added whatever the clock says.
+  const row = exampleRow(1, localToday(), Math.max(clock(), s.startedAt + 1000));
+  useTour.setState({ rows: [row] });
+  openRows([row.row.id]);
 }
 
-/** The ring's Undo of beat 3's fix: the row says 6 am again. */
+/** The ring's Undo of Lunch's change: it says RM 12 again. */
 export function undoFix(): void {
   const s = useTour.getState();
-  const id = fixRowId(s.rows);
+  const id = lunchId(s.rows);
   if (!s.on || !id) return;
   useTour.setState({
     rows: s.rows.map((r) =>
-      r.row.id === id ? { ...r, row: { ...r.row, data: TOUR_FIX.data(String(r.row.data.date)) } } : r,
+      r.row.id === id ? { ...r, row: { ...r.row, data: TOUR_SAY.data(String(r.row.data.date)) } } : r,
     ),
   });
 }
 
-/** The example row `id`, while the tour has it on Home; else undefined. */
+/** The example row `id`, while the guide has it on Home; else undefined. */
 export const useExampleRow = (id: string) =>
   useTour((s) => (s.on ? s.rows.find((r) => r.row.id === id)?.row : undefined));
 
-/** The example rows on Home now (an empty list while the tour is off). */
+/** The example rows on Home now (an empty list while the guide is off). */
 export const useExampleRows = () => useTour((s) => s.rows);

@@ -189,8 +189,8 @@ const WHY_LINES = [
 
 /**
  * Daily spending: today's limit beside what was planned a day, its reasoning in a sheet (`poc.html` SHEETS.why, inline
- * on older builds), and each day of the pay month on show, spent so far and forecast ahead (`poc.html` dailyCard,
- * dayChart). Third on Home.
+ * on older builds), and each day of the pay month on show up to today, as a line (`poc.html` dailyCard, dayChart, fcA2),
+ * with the commitments paid so far as a small step line under it (cmChart). Third on Home.
  */
 export const DAILY_SPENDING = {
   type: "blocks" as const,
@@ -227,20 +227,20 @@ export const DAILY_SPENDING = {
           b: "pager",
           id: "months",
           kids: [
-            // Revision 10 (board rounds 76 and 77, fcA2): spent bars, then last pay month's on the days still to come,
-            // hatched; the plan a day dotted across; commitments as dots under the bars; no sentence under it.
+            // Board v127 (rounds 95 and 97, fcA2 and cmChart): what was spent each day up to today as a line with a
+            // light shade under it, no forecast; the plan a day dotted across; the commitments paid so far as a small
+            // step line under it; a pay month still to come draws nothing and says so.
             {
               b: "dayColumns",
               id: "chart",
               days: "$page.days",
               plan: "$page.perDay",
-              last: true,
-              commits: true,
               caption: "Spent each day since payday",
               pastCaption: "Spent each day in {page.name}",
-              futureCaption: "Compared with last month",
-              key: { spent: "Spent", last: "Last month", plan: "Plan a day", commit: "Commitment" },
-              tips: { today: "today", last: "Last month" },
+              futureCaption: "Nothing spent yet",
+              key: { spent: "Spent", plan: "Plan a day" },
+              paid: { caption: "Commitments paid so far", pastCaption: "Commitments paid", futureCaption: "Commitments to pay" },
+              tips: { today: "today", before: "Before setup, counted on plan" },
             },
           ],
         },
@@ -580,7 +580,13 @@ export const EXPENSES_V2: TemplateSpec = {
   // 13: board v120 (round 93): the pay month named by the month it ends in ("This Nov pay month", "So far this Nov pay
   // month", from the page's `short`), and a calendar day's empty words ("No spending", `emptyDay`; "No commitments"). An
   // older build says "Nothing spent" for `emptyDay`.
-  revision: 13,
+  // 14: board v127 (rounds 94 to 97): a row's preview has one badge (a spend's category, money in's "Money in"), its
+  // day in View info (`data.view`); commitments are "Due" on a day with its ordinal; Groceries and Personal care join
+  // the categories (the field's options and description); Daily spending is a line up to today with the commitments
+  // paid so far under it (`paid`; `last` and `commits` no longer drawn, still accepted); Your numbers has no "÷ days"
+  // line (the app no longer draws `month.calc`; it stays, as older builds read it). An older build draws the badges it
+  // knows and the bars without last month's.
+  revision: 14,
   layout: {
     fixed: true,
     home: { entries: { table: "expenses", title: "item", value: [{ field: "amount" }], day: "date" }, card: EXPENSES_CARD },
@@ -599,8 +605,10 @@ export const EXPENSES_V2: TemplateSpec = {
           key: "category",
           label: "Category",
           type: "select",
-          description: "What kind of spending it was: food and drink is Food, Grab or petrol Transport, things bought Shopping, going out Fun, the doctor or a pharmacy Health, anything else Other",
-          options: { choices: [{ value: "food", label: "Food" }, { value: "transport", label: "Transport" }, { value: "shopping", label: "Shopping" }, { value: "fun", label: "Fun" }, { value: "health", label: "Health" }, { value: "other", label: "Other" }] },
+          // Board v127 round 97 (founder: "add 2 more fields that are usually how people spend"): Groceries and Personal
+          // care, in the board's CATS order. Each takes its own shade by its value (the phone's CATEGORY_SHADES).
+          description: "Kind of spend: food and drink is Food, Grab or petrol Transport, things bought Shopping, going out Fun, the supermarket Groceries, toiletries Personal care, a doctor or pharmacy Health, else Other",
+          options: { choices: [{ value: "food", label: "Food" }, { value: "transport", label: "Transport" }, { value: "shopping", label: "Shopping" }, { value: "fun", label: "Fun" }, { value: "groceries", label: "Groceries" }, { value: "personal_care", label: "Personal care" }, { value: "health", label: "Health" }, { value: "other", label: "Other" }] },
         },
         { key: "date", label: "Date", type: "date", description: "The day it was spent", options: now },
         NOTE,
@@ -620,9 +628,9 @@ export const EXPENSES_V2: TemplateSpec = {
             { field: "category", default: "food" },
           ],
         },
-        // `poc.html` entry-view (round 45): what and how much under Expenses' band, its note, then its category and when
-        // as badges; "View info" folds when it was last edited.
-        view: { title: "item", amount: "amount", rows: [{ field: "notes", label: "Note" }], badges: [{ field: "category" }, { logged: "date", label: "When" }], more: [{ meta: "edited", label: "Last edited" }] },
+        // `poc.html` entry-view (round 45): what and how much under Expenses' band, its note, then one badge, its category
+        // (round 97, founder: "Expenses: the category of spending"); "View info" folds its day and when it was last edited.
+        view: { title: "item", amount: "amount", rows: [{ field: "notes", label: "Note" }], badges: [{ field: "category" }], more: [{ logged: "date", label: "Day" }, { meta: "edited", label: "Last edited" }] },
       },
     },
     {
@@ -640,8 +648,9 @@ export const EXPENSES_V2: TemplateSpec = {
         sort: [{ by: "date", dir: "desc" }, { by: "entry", dir: "desc" }],
         columns: [{ field: "source", label: "What" }, { field: "amount", label: "Amount (RM)" }, { field: "date" }, { meta: "added_by", label: "Added by" }],
         add: { title: "Additional income", editTitle: "Edit additional income", fields: [{ field: "source", label: "What", placeholder: "Bonus" }, { field: "amount", int: true, min: 1, max: 100000 }, { field: "date", default: "today", max: "today" }] },
-        // Its day as a badge, as a spend's (`poc.html` entry-view dayWordY: "Tue 10 Nov"), then who added it and when.
-        view: { title: "source", amount: "amount", rows: [], badges: [{ logged: "date", label: "Date" }], more: [{ meta: "added_by", label: "Added by" }, { meta: "edited", label: "Last edited" }] },
+        // One badge (round 97): money in has no category, so it says what it is, its table's name "Money in"; "View info"
+        // folds its day (`poc.html` entry-view dayWordY: "Tue 10 Nov"), who added it and when.
+        view: { title: "source", amount: "amount", rows: [], badges: [{ meta: "table", label: "Money in" }], more: [{ logged: "date", label: "Day" }, { meta: "added_by", label: "Added by" }, { meta: "edited", label: "Last edited" }] },
       },
     },
     {
@@ -658,7 +667,7 @@ export const EXPENSES_V2: TemplateSpec = {
       write: "locked",
       data: {
         sort: [{ by: "entry", dir: "desc" }],
-        columns: [{ field: "what" }, { field: "amount", label: "Amount (RM)" }, { computed: "on", label: "On" }, { field: "from" }, { computed: "until", label: "Until" }],
+        columns: [{ field: "what" }, { field: "amount", label: "Amount (RM)" }, { computed: "on", label: "Due" }, { field: "from" }, { computed: "until", label: "Until" }],
         lockedAction: "change",
       },
     },
@@ -703,10 +712,11 @@ export const EXPENSES_V2: TemplateSpec = {
         kind: "list",
         answer: "commitments",
         title: "Your monthly commitments",
-        sub: "Rent, loans, family, instalments.",
+        sub: "Recurring costs you pay every month, like rent, loans, family and instalments.",
         columns: ["what", "amount", "day", "until"],
         hint: "Give it a name, like Insurance.",
-        tally: { from: "$answers.salary", firstLabel: "Salary", label: "Left", shortLabel: "Short by" },
+        // Board v127 `.ctally`: Salary − Commitments = Balance, read across over Next.
+        tally: { from: "$answers.salary", firstLabel: "Salary", label: "Balance", shortLabel: "Short by" },
         change: { tallyFrom: "$money.next.in", firstLabel: "Money in", allowShort: true },
       },
       // Board SCREENS.save: ready amounts of about a tenth, a quarter, two fifths and three fifths of what's left.
@@ -726,6 +736,8 @@ export const EXPENSES_V2: TemplateSpec = {
           { label: "Savings", value: "$money.keepAmount", tone: "save" },
           { label: "Spending", value: "$money.free", tone: "spend" },
         ],
+        // Round 95 (board v127 SCREENS.summary): the month's days and dates, no "÷ days" sum under them. `calc` stays for
+        // builds before board v127, which draw it unconditionally; a build from v127 on doesn't draw it.
         month: { say: "This {money.month} has **{money.days|days}**.", sub: "{money.from|ordinalShort} – {money.to|ordinalShort}", calc: "{money.free|rm} to spend ÷ {money.days|days}" },
       },
     ],
@@ -758,6 +770,15 @@ export const EXPENSES_V2: TemplateSpec = {
  * the 25th, no commitments, nothing saved; the person changes them in its Settings.
  */
 export const EXPENSES_LATER = { salary: 3000, payday: 25, commitments: [], save: 0 } as const;
+
+/**
+ * The commitments Expenses' setup starts from (board v127 draftFor, round 95, the founder: "pre-default to Car loan and
+ * Rent only"): two rows to change, delete or add to. The sample month (Aina's) keeps its own six.
+ */
+export const EXPENSES_START_COMMITMENTS = [
+  { what: "Rent", amount: 750, day: 1 },
+  { what: "Car loan", amount: 550, day: 5 },
+] as const;
 
 /** Expenses' template slug: the older "personal-finance", which the gallery, `lookOf` and apps' template link use. */
 export const EXPENSES_SLUG = "personal-finance";

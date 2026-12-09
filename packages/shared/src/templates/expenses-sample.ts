@@ -9,7 +9,11 @@ export const rm = (ringgit: number) => Math.round(ringgit * 100);
 
 export const TODAY = "2026-11-15";
 
-/** Spending this pay month, by its day (0 is payday, 25 October) and the time it was added: poc.html's SEED. */
+/**
+ * Spending this pay month, by its day (0 is payday, 25 October) and the time it was added: poc.html's SEED. Board v127
+ * (round 97): the three Groceries spends are Groceries (RM 70, out of Food) and Watsons is Personal care (RM 30, out of
+ * Shopping); still RM 806 in all.
+ */
 const THIS_MONTH: [day: number, item: string, amount: number, category: string, at: string][] = [
   [0, "Nasi kandar", 14, "food", "12:52"],
   [0, "Payday dinner", 28, "food", "20:14"],
@@ -23,7 +27,7 @@ const THIS_MONTH: [day: number, item: string, amount: number, category: string, 
   [4, "Grab to the office", 14, "transport", "08:29"],
   [4, "Roti canai", 8, "food", "09:05"],
   [5, "Parking", 6, "transport", "11:12"],
-  [5, "Groceries", 31, "food", "17:38"],
+  [5, "Groceries", 31, "groceries", "17:38"],
   [6, "Bubble tea", 11, "food", "16:20"],
   [6, "Steamboat", 20, "food", "19:45"],
   [7, "Mr DIY", 31, "shopping", "14:02"],
@@ -40,16 +44,16 @@ const THIS_MONTH: [day: number, item: string, amount: number, category: string, 
   [12, "Banana leaf rice", 20, "food", "12:55"],
   [13, "Bowling", 38, "fun", "20:10"],
   [13, "Teh ais", 6, "food", "21:33"],
-  [14, "Watsons", 30, "shopping", "13:44"],
+  [14, "Watsons", 30, "personal_care", "13:44"],
   [14, "Roti canai", 8, "food", "16:52"],
   [15, "Petrol", 30, "transport", "08:07"],
   [15, "Kopi", 6, "food", "08:26"],
-  [16, "Groceries", 21, "food", "18:21"],
+  [16, "Groceries", 21, "groceries", "18:21"],
   [17, "Shopee shoes", 89, "shopping", "11:30"],
   [17, "Grab home", 18, "transport", "18:06"],
   [17, "Teh ais", 5, "food", "18:49"],
   [18, "Pan mee", 12, "food", "12:44"],
-  [18, "Groceries", 18, "food", "18:33"],
+  [18, "Groceries", 18, "groceries", "18:33"],
   [19, "GrabFood McD", 32, "food", "13:02"],
   [19, "Dinner at Nando's", 30, "food", "20:17"],
   [20, "Nasi lemak", 8.5, "food", "08:12"],
@@ -59,15 +63,26 @@ const THIS_MONTH: [day: number, item: string, amount: number, category: string, 
   [21, "Chicken rice", 6.7, "food", "09:16"],
 ];
 
-/** The four months before it (poc.html PAST): each month's spending by category. */
+/**
+ * The four months before it (poc.html PAST): each month's spending by category. Board v127 (round 97) moves part of
+ * Food to Groceries and part of Shopping to Personal care; each month's total is as before.
+ */
 const PAST: Record<string, number>[] = [
-  { food: 520, transport: 220, shopping: 230, fun: 110, health: 40 },
-  { food: 590, transport: 250, shopping: 260, fun: 140 },
-  { food: 540, transport: 230, shopping: 300, fun: 110, health: 40 },
-  { food: 560, transport: 240, shopping: 210, fun: 90, health: 50 },
+  { food: 430, transport: 220, shopping: 195, fun: 110, groceries: 90, personal_care: 35, health: 40 },
+  { food: 490, transport: 250, shopping: 225, fun: 140, groceries: 100, personal_care: 35 },
+  { food: 455, transport: 230, shopping: 270, fun: 110, groceries: 85, personal_care: 30, health: 40 },
+  { food: 470, transport: 240, shopping: 180, fun: 90, groceries: 90, personal_care: 30, health: 50 },
 ];
-/** What a past row was, by its category. */
-const PAST_ITEM: Record<string, string> = { food: "Meals", transport: "Grab", shopping: "Shopping", fun: "Going out", health: "Pharmacy" };
+/** What a past row was, by its category (Groceries and Watsons as this month's rows have them). */
+const PAST_ITEM: Record<string, string> = {
+  food: "Meals",
+  transport: "Grab",
+  shopping: "Shopping",
+  fun: "Going out",
+  groceries: "Groceries",
+  personal_care: "Watsons",
+  health: "Pharmacy",
+};
 
 /** One Spending row as the table keeps it: in ringgit, with its category's value, and its note when it has one. */
 export type SpendingSample = { item: string; amount: number; category: string; date: string; notes?: string };

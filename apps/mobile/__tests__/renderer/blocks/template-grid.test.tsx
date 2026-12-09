@@ -28,7 +28,6 @@ const draw = () =>
           rows={rows}
           widths={[160, 56]}
           scrollY={makeMutable(0)}
-          topInset={0}
           swipe={null}
           loading={false}
           empty={null}

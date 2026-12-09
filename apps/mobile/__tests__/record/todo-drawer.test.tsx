@@ -2,10 +2,11 @@
 // row's pull-down moving a row between Work and Personal, Priority on both lists (round 51: Normal for a new one, in
 // place of Work's type), "Due date" as one row opening Date and Time switches, every field under its label, and "Say
 // what it is." for an empty What. A to-do opens as its preview first (tdView, round 45): a white card (round 81),
-// To-do's badge and Close on top; under it the tick and title, its notes, then badges (when it's due, its list, its
-// priority), "View info", and a foot of Edit by voice and Edit; Edit turns the card into its form, the foot reading
-// Cancel and Done, and either comes back to the preview. The preview floats as a card (round 46b); a new to-do's form
-// is a drawer from the bottom.
+// To-do's badge and Close on top; under it the tick and title, its notes, then one badge, when it's due (round 97), and
+// a foot of Edit by voice with "View info" trailing (its list, priority and times). Expand opens its page (round 96),
+// its foot reading Cancel and Done, each closing it onto where it was opened; a row opened with `edit` turns the card
+// into its form in place, and Cancel comes back to the preview. The preview floats as a card (round 46b); a new
+// to-do's form is a drawer from the bottom.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import type { ReactNode } from "react";
@@ -17,6 +18,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { appConfigOf } from "@storelah/shared/templates/spec";
 import { TO_DO_SPEC } from "@storelah/shared/templates/todo";
 
+import { markChange, useChangeWash } from "@/features/capture/change-wash";
 import { FlowToast, useFlowToast } from "@/features/numbers/FlowToast";
 import { RowDrawer, type DrawerTarget } from "@/features/record/RowDrawer";
 import { useUndo } from "@/features/shell/UndoRing";
@@ -25,7 +27,7 @@ import { qk } from "@/lib/api/queries/keys";
 import { COLORS, PREVIEW_BADGE, THEME, TICK_FILL, TICK_RING } from "@/ui/tokens";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
-// On the app's own page: a preview's Expand edits in place (round 93, features/record/expand.ts).
+// On the app's own page; a preview's Expand opens the row's page over it (round 96, DrawerShell `page`).
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: jest.fn(), back: jest.fn() }),
   usePathname: () => "/apps/todo",
@@ -61,8 +63,10 @@ const callMum = {
   // 9.31 am in Kuala Lumpur: ten minutes before the clock.
   createdAt: "2026-11-15T01:31:00.000Z",
 };
-/** From its preview to its form. */
+/** From its preview to its page (round 96). */
 const edit = async () => fireEvent.press(await screen.findByTestId("row-preview-expand"));
+/** Opens the form's View info, where its List and Priority are changed (round 97). */
+const info = () => fireEvent.press(screen.getByTestId("row-edit-more"));
 /** Picks `value` from the pull-down of the row `testID`. */
 const pick = (testID: string, value: string) => {
   fireEvent.press(screen.getByTestId(testID));
@@ -229,7 +233,7 @@ test("06:86 with no day is no date in place: the panel opens on no day, with no 
   const odd = { ...callMum, id: "p5", data: { what: "Call Mum", date: null, time: "06:86", done: false } };
   draw("personal", { kind: "row", id: "p5" }, (c) => c.setQueryData(qk.collectionRows("col-personal"), rows(odd)));
   await edit();
-  expect(screen.getByLabelText("Due date, No date")).toBeTruthy();
+  expect(screen.getByLabelText("Due date, No due date")).toBeTruthy();
   fireEvent.press(screen.getByTestId("row-when"));
   expect(screen.queryByTestId("row-when-time-add")).toBeNull();
   expect(screen.queryByTestId("row-when-time-value")).toBeNull();
@@ -308,19 +312,23 @@ test("an empty What says what to do, and a new one is saved to the list picked",
   expect(useFlowToast.getState().message).toBe("Saved to Work");
 });
 
-test("a to-do opens as its preview: To-do's badge, its tick and title, its badges, and the rest under View info", async () => {
+test("a to-do opens as its preview: To-do's badge, its tick and title, one badge, and the rest under View info", async () => {
   const onClose = draw("personal", { kind: "row", id: "p1" });
   expect(await screen.findByTestId("row-preview")).toBeTruthy();
   expect(screen.getByTestId("row-preview-app")).toHaveTextContent("To-do");
   expect(screen.getByTestId("row-preview-title")).toHaveTextContent("Call Mum");
   expect(screen.getByLabelText("Mark done").props.accessibilityState).toMatchObject({ checked: false });
-  // Its badges: when it's due, its list, then its priority (round 93: Normal, and one from before priority, unsaid).
+  // One badge (round 97): when it's due. Its list and priority are under View info, at the foot's trailing end.
   const badges = within(screen.getByTestId("row-preview-badges"));
-  expect(badges.getAllByText(/./).map((t) => t.props.children)).toEqual(["Due today, 8 pm", "Personal"]);
+  expect(badges.getAllByText(/./).map((t) => t.props.children)).toEqual(["Due today, 8 pm"]);
   expect(screen.queryByTestId("row-preview-extra")).toBeNull();
   expect(screen.queryByLabelText(/^Edit to-do/)).toBeNull();
+  expect(within(screen.getByTestId("row-preview-foot")).getByText("View info")).toBeTruthy();
   fireEvent.press(screen.getByText("View info"));
   expect(screen.queryByText(/Saved in/)).toBeNull();
+  // One from before priority (none stored) reads Normal here (board tdPriWord).
+  expect(screen.getByText("List: Personal")).toBeTruthy();
+  expect(screen.getByText("Priority: Normal")).toBeTruthy();
   expect(screen.getByText("Added: 10 min ago")).toBeTruthy();
   expect(screen.getByText(/^Last edited: /)).toBeTruthy();
   expect(screen.getByText("Hide info")).toBeTruthy();
@@ -361,32 +369,90 @@ test("the preview floats: a card with a 20 pt radius and no grab handle, closed 
   await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
 });
 
-test("Edit turns the card into its form in place; its ✕ and Save come back to the preview, which still shows more; only then the scrim closes", async () => {
+test("Expand opens its page over the screen: full width and height, no dim, Back and the app's name (round 96)", async () => {
   const onClose = draw("personal", { kind: "row", id: "p1" });
   await screen.findByTestId("row-preview");
   fireEvent.press(screen.getByText("View info"));
+  expect(screen.getByRole("button", { name: "Open in To-do" })).toBe(screen.getByTestId("row-preview-expand"));
   await edit();
-  // One sheet throughout: the form is drawn in the preview's place.
+  // One sheet throughout, now a page: over the whole screen, square, in the page's colour, under the status bar.
+  expect(screen.getAllByTestId("row-sheet-page")).toHaveLength(1);
+  expect(StyleSheet.flatten(screen.getByTestId("row-sheet-page").props.style)).toMatchObject({
+    flex: 1,
+    backgroundColor: THEME.light.ink.bg,
+    paddingTop: 62,
+    paddingBottom: 34,
+  });
+  expect(StyleSheet.flatten(screen.getByTestId("row-sheet-page").props.style).borderRadius).toBeUndefined();
+  // No dimmed screen, no card, no badge: the top bar names the app once, beside Back.
+  expect(screen.queryByTestId("row-sheet-scrim", { includeHiddenElements: true })).toBeNull();
+  expect(screen.queryByTestId("row-preview")).toBeNull();
+  expect(screen.queryByTestId("row-edit-app")).toBeNull();
+  expect(screen.getByTestId("row-page-head")).toHaveTextContent("To-do");
+  expect(screen.getByDisplayValue("Call Mum")).toBeTruthy();
+  // View info stays as it was, open, at the page's foot: the details over the trash's row.
+  expect(screen.getByText("List:")).toBeTruthy();
+  expect(StyleSheet.flatten(screen.getByTestId("row-edit-extra").props.style)).toMatchObject({ marginTop: "auto" });
+  expect(onClose).not.toHaveBeenCalled();
+  // Back closes it onto where it was opened (the screen under it, never Data, never the preview).
+  fireEvent.press(screen.getByTestId("row-page-head-back"));
+  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(sent()).toEqual([]);
+});
+
+test.each([
+  ["Cancel", "row-drawer-close"],
+  ["Back", "row-page-head-back"],
+])("the page's %s closes it with nothing changed", async (_name, testID) => {
+  callMum.data = { what: "Call Mum", date: "2026-11-15", time: "20:00", done: false };
+  const onClose = draw("personal", { kind: "row", id: "p1" });
+  await edit();
+  fireEvent.changeText(screen.getByTestId("row-what"), "Call Mum and Dad");
+  fireEvent.press(screen.getByTestId(testID));
+  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(sent()).toEqual([]);
+});
+
+test("the page's Done saves and closes onto where it was opened, with Changed and Undo; its trash deletes and closes", async () => {
+  callMum.data = { what: "Call Mum", date: "2026-11-15", time: "20:00", done: false };
+  const onClose = draw("personal", { kind: "row", id: "p1" });
+  await edit();
+  fireEvent.changeText(screen.getByTestId("row-what"), "Call Mum and Dad");
+  fireEvent.press(screen.getByTestId("row-save"));
+  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  expect(sent()).toEqual([
+    {
+      path: "/api/records/p1",
+      method: "PATCH",
+      body: { data: { what: "Call Mum and Dad", priority: "normal", date: "2026-11-15", time: "20:00" } },
+    },
+  ]);
+  // Round 93: a hand edit is undone as a voice change is, "Changed" with Undo, and no Saved toast.
+  expect(useUndo.getState().offer?.what).toBe("Changed");
+  expect(useFlowToast.getState().message).not.toBe("Saved");
+  screen.unmount();
+  const closed = draw("personal", { kind: "row", id: "p1" });
+  await edit();
+  fireEvent.press(screen.getByLabelText("Delete"));
+  expect(closed).toHaveBeenCalledTimes(1);
+});
+
+test("a row opened with its form (Data) edits in the card; Cancel and Done come back to the preview; only then the scrim closes", async () => {
+  const onClose = draw("personal", { kind: "row", id: "p1", edit: true });
+  // The form is the floating card, not a drawer or a page (board v93, rounds 47 and 58), and no grab handle.
+  expect(await screen.findByTestId("row-sheet-edit")).toBeTruthy();
   expect(screen.getAllByTestId("row-sheet")).toHaveLength(1);
-  // The form is the same floating card, not a drawer (board v93, rounds 47 and 58), and no grab handle.
   expect(StyleSheet.flatten(screen.getByTestId("row-sheet").props.style)).toMatchObject({ borderRadius: 20 });
-  expect(screen.getByTestId("row-sheet-edit")).toBeTruthy();
   expect(screen.getByLabelText(/^Edit to-do/)).toBeTruthy();
   expect(screen.queryByTestId("row-preview")).toBeNull();
   // While it's edited the dimmed page doesn't close it.
   fireEvent.press(screen.getByTestId("row-sheet-scrim", { includeHiddenElements: true }));
   expect(onClose).not.toHaveBeenCalled();
+  info();
   fireEvent.press(screen.getByLabelText("Cancel"));
   expect(screen.getByTestId("row-preview")).toBeTruthy();
+  // View info stays open on the preview.
   expect(screen.getByTestId("row-preview-extra")).toBeTruthy();
-  expect(onClose).not.toHaveBeenCalled();
-  await edit();
-  fireEvent.changeText(screen.getByTestId("row-what"), "Call Mum and Dad");
-  fireEvent.press(screen.getByTestId("row-save"));
-  await waitFor(() => expect(screen.getByTestId("row-preview")).toBeTruthy());
-  // Round 93: a hand edit is undone as a voice change is, "Changed" with Undo, and no Saved toast.
-  expect(useUndo.getState().offer?.what).toBe("Changed");
-  expect(useFlowToast.getState().message).not.toBe("Saved");
   expect(onClose).not.toHaveBeenCalled();
   // The scrim sits outside the sheet VoiceOver is kept in.
   fireEvent.press(screen.getByTestId("row-sheet-scrim", { includeHiddenElements: true }));
@@ -396,16 +462,18 @@ test("Edit turns the card into its form in place; its ✕ and Save come back to 
 test("editing keeps the card (round 81): its badge alone on top, where it was, read as what it is now; the foot reads Cancel and Done", async () => {
   draw("personal", { kind: "row", id: "p1" });
   await screen.findByTestId("row-preview");
-  // At rest: Expand and Close on top (round 93; on its own app page Expand reads "Edit": it edits in place).
+  // At rest: Expand and Close on top (round 93).
   expect(screen.getByTestId("row-preview-close")).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Edit" })).toBe(screen.getByTestId("row-preview-expand"));
+  expect(screen.getByRole("button", { name: "Open in To-do" })).toBe(screen.getByTestId("row-preview-expand"));
   // The top row is Close's 32 under its 16 both ways, so editing moves nothing (round 48).
   expect(StyleSheet.flatten(screen.getByTestId("row-preview-top").props.style)).toMatchObject({
     minHeight: 48,
     paddingTop: 16,
     alignItems: "center",
   });
-  await edit();
+  screen.unmount();
+  draw("personal", { kind: "row", id: "p1", edit: true });
+  await screen.findByTestId("row-edit");
   expect(StyleSheet.flatten(screen.getByTestId("row-edit-top").props.style)).toMatchObject({
     minHeight: 48,
     paddingTop: 16,
@@ -422,8 +490,20 @@ test("editing keeps the card (round 81): its badge alone on top, where it was, r
   expect(foot).toEqual(["Cancel", "Done"]);
   expect(screen.getByTestId("row-drawer-close")).toHaveStyle({ backgroundColor: COLORS.surface });
   expect(screen.getByTestId("row-save")).toHaveStyle({ backgroundColor: THEME.light.brand });
-  // Delete in red words, just above the foot.
-  expect(screen.getByTestId("row-delete")).toBeTruthy();
+  // Round 97: Delete is Close's grey button (32, 10 corners) holding a red trash, leading the row just above the foot,
+  // View info trailing.
+  const del = screen.getByLabelText("Delete");
+  expect(del).toBe(screen.getByTestId("row-delete"));
+  expect(StyleSheet.flatten(del.props.style)).toMatchObject({
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: COLORS.surface,
+  });
+  expect(within(del).queryByText("Delete")).toBeNull();
+  const acts = within(screen.getByTestId("row-edit-acts"));
+  expect(acts.getByTestId("row-delete")).toBeTruthy();
+  expect(acts.getByTestId("row-edit-more")).toBeTruthy();
 });
 
 test.each([
@@ -431,8 +511,8 @@ test.each([
   ["over Home's Shelf, which draws none", false],
 ])("a Done in the card says no Saved, the undo ring speaks for it (round 93): %s", async (_where, pageToast) => {
   callMum.data = { what: "Call Mum", date: "2026-11-15", time: "20:00", done: false };
-  draw("personal", { kind: "row", id: "p1" }, undefined, pageToast ? <FlowToast /> : null);
-  await edit();
+  draw("personal", { kind: "row", id: "p1", edit: true }, undefined, pageToast ? <FlowToast /> : null);
+  await screen.findByTestId("row-edit");
   fireEvent.changeText(screen.getByTestId("row-what"), "Call Mum and Dad");
   fireEvent.press(screen.getByTestId("row-save"));
   await waitFor(() => expect(screen.getByTestId("row-preview")).toBeTruthy());
@@ -454,8 +534,8 @@ test("editing with the keyboard up: the card rises clear of it, Cancel and Done 
     return { remove: jest.fn() };
   }) as unknown as typeof Keyboard.addListener);
   try {
-    draw("personal", { kind: "row", id: "p1" });
-    await edit();
+    draw("personal", { kind: "row", id: "p1", edit: true });
+    await screen.findByTestId("row-edit");
     const room = () => StyleSheet.flatten(screen.getByTestId("row-sheet-frame").props.style).paddingBottom;
     expect(room()).toBe(150);
     fireEvent(screen.getByTestId("row-notes"), "focus");
@@ -475,45 +555,78 @@ test("editing with the keyboard up: the card rises clear of it, Cancel and Done 
   }
 });
 
-test("a to-do shows its list and priority as badges; one undated shows no due date; one late says Overdue in red", async () => {
+test("a to-do's one badge is its due: Overdue keeps its date in red; one undated says No due date, quiet (round 97)", async () => {
   callMum.data = { what: "Call Mum", date: "2026-11-15", time: "20:00", done: false };
   const rows = (row: object) => ({ pages: [{ rows: [row], nextCursor: null }], pageParams: [null] });
   const investor = {
     ...callMum,
     id: "w1",
-    data: { what: "Investor call", priority: "high", date: "2026-11-13", done: false },
+    data: { what: "Investor call", priority: "high", date: "2026-11-13", time: "20:00", done: false },
   };
   draw("work", { kind: "row", id: "w1" }, (c) => c.setQueryData(qk.collectionRows("col-work"), rows(investor)));
   await screen.findByTestId("row-preview");
   const badges = within(screen.getByTestId("row-preview-badges"));
-  expect(badges.getAllByText(/./).map((t) => t.props.children)).toEqual(["Overdue", "Work", "High priority"]);
-  // High is grey like the other badges (board v110), Medium 12/16 in ink-2 as every badge.
-  expect(StyleSheet.flatten(badges.getByText("High priority").props.style)).toMatchObject({
-    color: COLORS.ink2,
+  expect(badges.getAllByText(/./).map((t) => t.props.children)).toEqual(["Overdue, 13 Nov, 8 pm"]);
+  // A late one: its words red, on the same 24 pt round grey pill (board v103), Medium 12/16.
+  expect(StyleSheet.flatten(badges.getByText("Overdue, 13 Nov, 8 pm").props.style).color).not.toBe(COLORS.ink2);
+  expect(StyleSheet.flatten(badges.getByText("Overdue, 13 Nov, 8 pm").props.style)).toMatchObject({
     fontFamily: "Geist-Medium",
     fontSize: 12,
     lineHeight: 16,
   });
-  expect(StyleSheet.flatten(screen.getByTestId("preview-badge-Priority").props.style)).toEqual(PREVIEW_BADGE.pill);
-  // A late one: its words red, on the same grey (board v103).
-  expect(StyleSheet.flatten(badges.getByText("Overdue").props.style).color).not.toBe(COLORS.ink2);
   expect(StyleSheet.flatten(screen.getByTestId("preview-badge-Due").props.style)).toEqual(PREVIEW_BADGE.pill);
-  // The others: a 24 pt round grey pill, 4 by 8 in (round 82 D), Medium 12/16 in ink-2.
-  expect(StyleSheet.flatten(screen.getByTestId("preview-badge-List").props.style)).toEqual(PREVIEW_BADGE.pill);
-  expect(StyleSheet.flatten(badges.getByText("Work").props.style)).toMatchObject(PREVIEW_BADGE.words);
+  // Its list and its priority are read under View info, High as any other.
+  expect(screen.queryByTestId("preview-badge-List")).toBeNull();
+  expect(screen.queryByTestId("preview-badge-Priority")).toBeNull();
+  fireEvent.press(screen.getByText("View info"));
+  expect(screen.getByText("List: Work")).toBeTruthy();
+  expect(screen.getByText("Priority: High")).toBeTruthy();
   screen.unmount();
   const someday = { ...callMum, id: "p2", data: { what: "Learn to swim", date: null, done: false } };
   draw("personal", { kind: "row", id: "p2" }, (c) => c.setQueryData(qk.collectionRows("col-personal"), rows(someday)));
   await screen.findByTestId("row-preview");
-  expect(screen.queryByTestId("preview-badge-Due")).toBeNull();
-  expect(screen.getByTestId("preview-badge-List")).toHaveTextContent("Personal");
-  // One from before priority (none stored) is Normal, which says nothing (round 93); Low says so.
-  expect(screen.queryByTestId("preview-badge-Priority")).toBeNull();
+  // Always one badge: "No due date" in the quiet ink (`.tbadge.empty`), VoiceOver hearing it once.
+  expect(screen.getByTestId("preview-badge-Due")).toHaveTextContent("No due date");
+  expect(screen.getByTestId("preview-badge-Due").props.accessibilityLabel).toBe("No due date");
+  expect(StyleSheet.flatten(screen.getByText("No due date").props.style).color).toBe(THEME.light.ink.ink3);
   screen.unmount();
   const low = { ...callMum, id: "p3", data: { what: "Haircut", priority: "low", date: "2026-11-24", done: false } };
   draw("personal", { kind: "row", id: "p3" }, (c) => c.setQueryData(qk.collectionRows("col-personal"), rows(low)));
   await screen.findByTestId("row-preview");
-  expect(screen.getByTestId("preview-badge-Priority")).toHaveTextContent("Low priority");
+  expect(screen.getByTestId("preview-badge-Due")).toHaveTextContent("Due 24 Nov");
+  fireEvent.press(screen.getByText("View info"));
+  expect(screen.getByText("Priority: Low")).toBeTruthy();
+});
+
+test("a spoken change of its priority opens View info, so the change shows (round 97, board svApply)", async () => {
+  const rows = (row: object) => ({ pages: [{ rows: [row], nextCursor: null }], pageParams: [null] });
+  const deck = {
+    ...callMum,
+    id: "w3",
+    data: { what: "Pricing deck", priority: "high", date: "2026-11-16", done: false },
+  };
+  // Heard as "make the pricing deck urgent": it was Normal before.
+  markChange("w3", { priority: "normal" });
+  draw("work", { kind: "row", id: "w3" }, (c) => c.setQueryData(qk.collectionRows("col-work"), rows(deck)));
+  await screen.findByTestId("row-preview");
+  expect(screen.getByTestId("row-preview-extra")).toBeTruthy();
+  // Round 94: its words roll from Normal, with no colour, read as the new ones; then they're plain words again.
+  expect(screen.getByTestId("preview-Priority").props.accessibilityLabel).toBe("Priority: High");
+  expect(
+    within(screen.getByTestId("preview-Priority")).getByText("Normal", { includeHiddenElements: true }),
+  ).toBeTruthy();
+  expect(await screen.findByText("Priority: High")).toBeTruthy();
+  expect(screen.getByText("Hide info")).toBeTruthy();
+  // Once: closing it again keeps it closed.
+  fireEvent.press(screen.getByText("Hide info"));
+  expect(screen.queryByTestId("row-preview-extra")).toBeNull();
+  screen.unmount();
+  // A change of its due only (its badge) leaves View info as it was.
+  markChange("w3", { date: "2026-11-15" });
+  draw("work", { kind: "row", id: "w3" }, (c) => c.setQueryData(qk.collectionRows("col-work"), rows(deck)));
+  await screen.findByTestId("row-preview");
+  expect(screen.queryByTestId("row-preview-extra")).toBeNull();
+  useChangeWash.getState().set(null);
 });
 
 test("VoiceOver hears a badge's label before its words, unless the words already say it", async () => {
@@ -526,8 +639,6 @@ test("VoiceOver hears a badge's label before its words, unless the words already
   draw("work", { kind: "row", id: "w2" }, (c) => c.setQueryData(qk.collectionRows("col-work"), rows(deck)));
   await screen.findByTestId("row-preview");
   expect(screen.getByTestId("preview-badge-Due").props.accessibilityLabel).toBe("Due today");
-  expect(screen.getByTestId("preview-badge-List").props.accessibilityLabel).toBe("List, Work");
-  expect(screen.getByTestId("preview-badge-Priority").props.accessibilityLabel).toBe("High priority");
 });
 
 test("an app still on revision 6's preview (labelled rows, Saved in) draws it, a late When in red, until it upgrades", async () => {
@@ -588,14 +699,19 @@ test("the preview's tick ticks it, as every tick does, and shows it done at once
 });
 
 test("Edit to-do moves it to the list picked, one from before priority as Normal, and offers Changed", async () => {
-  const onClose = draw("personal", { kind: "row", id: "p1" });
-  await edit();
+  callMum.data = { what: "Call Mum", date: "2026-11-15", time: "20:00", done: false };
+  const onClose = draw("personal", { kind: "row", id: "p1", edit: true });
   expect(await screen.findByLabelText(/^Edit to-do/)).toBeTruthy();
   expect(screen.getByDisplayValue("Call Mum")).toBeTruthy();
-  // The preview's own layout, made editable (board v103): the badges are its choices.
+  // The preview's own layout, made editable (board v103): its one badge is its choice.
   expect(screen.getByLabelText("Due date, Sun, 15 Nov, 8:00 pm")).toBeTruthy();
+  // Its list and priority are changed under View info (round 97), "List:" and "Priority:" before their badges.
+  expect(screen.queryByTestId("row-list")).toBeNull();
+  info();
+  expect(within(screen.getByTestId("row-info-List")).getByText("List:")).toBeTruthy();
+  expect(within(screen.getByTestId("row-info-Priority")).getByText("Priority:")).toBeTruthy();
   // Call Mum has no priority stored: it opens on Normal, as its preview reads it.
-  expect(screen.getByLabelText("Priority, Normal priority")).toBeTruthy();
+  expect(screen.getByLabelText("Priority, Normal")).toBeTruthy();
   expect(screen.getByLabelText("List, Personal")).toBeTruthy();
   pick("row-list", "work");
   fireEvent.press(screen.getByTestId("row-save"));
@@ -612,8 +728,8 @@ test("Edit to-do moves it to the list picked, one from before priority as Normal
     },
   ]);
   expect(useUndo.getState().offer?.what).toBe("Changed");
-  expect(screen.getByTestId("preview-badge-List")).toHaveTextContent("Work");
-  expect(screen.queryByTestId("preview-badge-Priority")).toBeNull();
+  expect(screen.getByText("List: Work")).toBeTruthy();
+  expect(screen.getByText("Priority: Normal")).toBeTruthy();
   expect(onClose).not.toHaveBeenCalled();
 });
 
@@ -626,20 +742,26 @@ test("in place, Due date's No date clears the day and the time, and closes its l
   expect(screen.getByTestId("row-when-time-value")).toHaveTextContent("8:00 pm");
   fireEvent.press(screen.getByTestId("row-when-none"));
   expect(screen.queryByTestId("row-when-panel")).toBeNull();
-  expect(screen.getByLabelText("Due date, No date")).toBeTruthy();
+  // Round 97: the one badge says so as the preview does.
+  expect(screen.getByLabelText("Due date, No due date")).toBeTruthy();
   fireEvent.press(screen.getByTestId("row-save"));
   await waitFor(() => expect(sent()).toHaveLength(1));
   expect(sent()[0].body).toEqual({ data: { what: "Call Mum", priority: "normal", date: null, time: "" } });
 });
 
-test("in place: the title and the note are typed where they stand, washed in the grey; Done is off while What is empty", async () => {
-  callMum.data = { what: "Call Mum", date: "2026-11-15", time: "20:00", done: false };
-  draw("personal", { kind: "row", id: "p1" });
+test("in place: the title and the note are typed where they stand, seamless; Done is off while What is empty", async () => {
+  callMum.data = {
+    what: "Call Mum",
+    date: "2026-11-15",
+    time: "20:00",
+    done: false,
+    notes: "About Sunday",
+  } as typeof callMum.data;
+  const onClose = draw("personal", { kind: "row", id: "p1" });
   await edit();
   const title = screen.getByTestId("row-what");
+  // Round 97 ("remove outline and make it seamless"): no wash, box or ring; the words where the preview has them.
   expect(StyleSheet.flatten(title.props.style)).toMatchObject({
-    backgroundColor: COLORS.surface,
-    borderRadius: 8,
     paddingHorizontal: 6,
     paddingVertical: 2,
     marginHorizontal: -6,
@@ -647,8 +769,25 @@ test("in place: the title and the note are typed where they stand, washed in the
     fontSize: 22,
     lineHeight: 28,
   });
+  const note = screen.getByTestId("row-notes");
+  for (const field of [title, note, screen.queryByTestId("row-amount")].filter(Boolean)) {
+    const style = StyleSheet.flatten(field!.props.style);
+    expect(style.backgroundColor).toBeUndefined();
+    expect(style.borderRadius).toBeUndefined();
+    expect(style.borderWidth).toBeUndefined();
+    // The caret and the selection in the brand's ink.
+    expect(field!.props.selectionColor).toBe(THEME.light.brandInk);
+    expect(field!.props.cursorColor).toBe(THEME.light.brandInk);
+  }
+  // The note in the preview's own Regular weight.
+  expect(StyleSheet.flatten(note.props.style)).toMatchObject({
+    fontFamily: "Geist-Regular",
+    fontSize: 16,
+    lineHeight: 22,
+  });
   // No labelled form: no "What" over it.
   expect(screen.queryByText("What", { includeHiddenElements: true })).toBeNull();
+  info();
   // The badges keep the preview's size and shape (round 82 D): 24 high, round, 4 by 8 in (6 on the right, after the
   // triangle), Medium 12/16, on the grey.
   expect(StyleSheet.flatten(screen.getByTestId("row-list").props.style)).toMatchObject({
@@ -667,9 +806,9 @@ test("in place: the title and the note are typed where they stand, washed in the
   expect(screen.getByTestId("row-save").props.accessibilityState).toMatchObject({ disabled: true });
   fireEvent.changeText(screen.getByTestId("row-what"), "Call Mum");
   expect(screen.getByTestId("row-save").props.accessibilityState).toMatchObject({ disabled: false });
-  // Cancel comes back to the preview with nothing changed.
+  // Cancel closes its page with nothing changed.
   fireEvent.press(screen.getByLabelText("Cancel"));
-  expect(screen.getByTestId("row-preview-title")).toHaveTextContent("Call Mum");
+  expect(onClose).toHaveBeenCalledTimes(1);
   expect(sent()).toEqual([]);
 });
 
@@ -752,10 +891,10 @@ test("a to-do the server has none of says it's gone", async () => {
 
 test("a move keeps its drawer on the to-do while it's saved: it never says it's loading or gone", async () => {
   callMum.data = { what: "Call Mum", date: "2026-11-15", time: "20:00", done: false };
-  const onClose = draw("personal", { kind: "row", id: "p1" });
-  await edit();
+  const onClose = draw("personal", { kind: "row", id: "p1", edit: true });
   await screen.findByLabelText(/^Edit to-do/);
   const answer = holdPatch();
+  info();
   pick("row-list", "work");
   fireEvent.press(screen.getByTestId("row-save"));
   await waitFor(() => expect(sent()).toHaveLength(1));
@@ -774,11 +913,11 @@ test("a move keeps its drawer on the to-do while it's saved: it never says it's 
 
 test("a move the server refuses keeps what was typed, and says why", async () => {
   callMum.data = { what: "Call Mum", date: "2026-11-15", time: "20:00", done: false };
-  const onClose = draw("personal", { kind: "row", id: "p1" });
-  await edit();
+  const onClose = draw("personal", { kind: "row", id: "p1", edit: true });
   await screen.findByLabelText(/^Edit to-do/);
   const answer = holdPatch();
   fireEvent.changeText(screen.getByTestId("row-what"), "Call Mum and Dad");
+  info();
   pick("row-list", "work");
   fireEvent.press(screen.getByTestId("row-save"));
   await waitFor(() => expect(sent()).toHaveLength(1));

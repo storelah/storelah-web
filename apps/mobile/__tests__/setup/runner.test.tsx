@@ -10,9 +10,10 @@ import { SetupRunner } from "@/features/setup/SetupRunner";
 import { ApiFailure } from "@/lib/api/client";
 import { useHomeStore } from "@/store/home";
 import { setAppearance } from "@/ui/appearance";
-import { BREAKDOWN, COLORS, EXPENSES_LOOK, SUMMARY_BAR_DARK, THEME, ThemeInkProvider } from "@/ui/tokens";
+import { useUndo } from "@/features/shell/UndoRing";
+import { BREAKDOWN, COLORS, EXPENSES_LOOK, PIPELINE, SUMMARY_BAR_DARK, THEME, ThemeInkProvider } from "@/ui/tokens";
 
-import { AINA_ANSWERS, EXPENSES_V2 } from "../../../../packages/shared/test/expenses-v2";
+import { AINA_ANSWERS, EXPENSES_SLUG, EXPENSES_V2 } from "../../../../packages/shared/test/expenses-v2";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
 const mockApiFetch = jest.fn();
@@ -89,10 +90,17 @@ function drawFailing(error: Error) {
   );
 }
 
+/** The commitments' foot laid out: the tally over Next, 128 tall. */
+const footUp = () =>
+  fireEvent(screen.getByTestId("flow-list-foot"), "layout", {
+    nativeEvent: { layout: { x: 0, y: 0, width: 370, height: 128 } },
+  });
+
 beforeEach(() => {
   jest.clearAllMocks();
   mockCanGoBack = true;
   act(() => useSetupDraft.getState().reset());
+  act(() => useUndo.setState({ offer: null, told: false }));
 });
 
 describe("setup", () => {
@@ -228,23 +236,142 @@ describe("setup", () => {
     expect(clientKey).not.toBe(key);
   });
 
-  it("the list tallies down to Left, and won't go on when it's short", async () => {
-    draw("commits");
-    await screen.findByText("Your monthly commitments");
-    act(() => useSetupDraft.getState().answer("salary", 1000));
-    fireEvent.press(screen.getByTestId("flow-add"));
-    expect(screen.getByText("Give it a name, like Insurance.")).toBeTruthy();
-    fireEvent.changeText(screen.getByTestId("flow-add-what"), "Rent");
-    fireEvent.changeText(screen.getByTestId("flow-add-amount"), "1,200");
-    fireEvent.press(screen.getByTestId("flow-add"));
-    expect(screen.getByText("Every 1st")).toBeTruthy();
-    expect(screen.getByText("Short by")).toBeTruthy();
-    expect(screen.getByTestId("flow-next")).toBeDisabled();
-    fireEvent.press(screen.getByTestId("flow-row-0-remove"));
-    expect(screen.getByText("Left")).toBeTruthy();
+  it("Expenses' commitments start from Rent and a car loan; another template's list starts empty", () => {
+    act(() => useSetupDraft.getState().begin(EXPENSES_SLUG, EXPENSES_V2.setup!));
+    expect(useSetupDraft.getState().answers.commitments).toEqual([
+      { what: "Rent", amount: 750, day: 1 },
+      { what: "Car loan", amount: 550, day: 5 },
+    ]);
+    act(() => useSetupDraft.getState().begin("finance", EXPENSES_V2.setup!));
+    expect(useSetupDraft.getState().answers.commitments).toEqual([]);
   });
 
-  it("the savings step asks an amount from what's left: ready ones, another typed, and its share said (revision 10)", async () => {
+  it("the steps are a pipeline: the real steps by name, done and current in green, no half-filled bar", async () => {
+    draw("payday");
+    const pipe = await screen.findByTestId("flow-steps");
+    expect(pipe.props.accessibilityLabel).toBe("Step 2 of 4: Payday");
+    for (const word of ["Salary", "Payday", "Commitments", "Savings"])
+      expect(within(pipe).getByText(word)).toBeTruthy();
+    // Step 1 is done: its circle green and its bar into step 2 filled; the bar after step 2 is empty.
+    expect(screen.getByTestId("flow-step-1-circle")).toHaveStyle({ backgroundColor: PIPELINE.light.ok });
+    expect(screen.getByTestId("flow-step-1-fill")).toBeTruthy();
+    expect(screen.queryByTestId("flow-step-2-fill")).toBeNull();
+    expect(screen.getByTestId("flow-step-3-circle")).toHaveStyle({ backgroundColor: THEME.light.ink.surface2 });
+    expect(within(screen.getByTestId("flow-step-1-circle")).getByText("1")).toHaveStyle({
+      color: PIPELINE.light.okInk,
+    });
+  });
+
+  it("the commitments table: What, Amount and Due as ordinals, a trash on each row, the tally read across", async () => {
+    draw("commits");
+    await screen.findByText("Your monthly commitments");
+    act(() => {
+      const { answer } = useSetupDraft.getState();
+      answer("salary", AINA_ANSWERS.salary);
+      answer("commitments", AINA_ANSWERS.commitments);
+    });
+    expect(
+      screen.getByText("Recurring costs you pay every month, like rent, loans, family and instalments."),
+    ).toBeTruthy();
+    const table = within(screen.getByTestId("flow-list"));
+    for (const head of ["What", "Amount (RM)", "Due"])
+      expect(table.getByText(head, { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.getByTestId("flow-row-0-due")).toHaveTextContent("1st");
+    expect(screen.getByTestId("flow-row-1-due")).toHaveTextContent("5th");
+    expect(screen.getByTestId("flow-row-2-due")).toHaveTextContent("25th");
+    expect(screen.getByTestId("flow-row-5-due")).toHaveTextContent("Last day");
+    expect(screen.getByLabelText("Rent, RM 750, due on the 1st")).toBeTruthy();
+    expect(screen.getByLabelText("PTPTN, RM 100, due on the last day")).toBeTruthy();
+    expect(screen.getByLabelText("Delete Myvi loan")).toBeTruthy();
+    expect(screen.getByTestId("flow-tally").props.accessibilityLabel).toBe(
+      "Salary RM 3,300, Commitments RM 2,030, Balance RM 1,270",
+    );
+    expect(screen.getByTestId("flow-add")).toHaveTextContent("Add a commitment");
+  });
+
+  it("a row's trash folds it away and offers Undo over the tally; Undo puts it back where it was", async () => {
+    draw("commits");
+    await screen.findByText("Your monthly commitments");
+    act(() => {
+      const { answer } = useSetupDraft.getState();
+      answer("salary", AINA_ANSWERS.salary);
+      answer("commitments", AINA_ANSWERS.commitments);
+    });
+    const names = () => (useSetupDraft.getState().answers.commitments as { what: string }[]).map((r) => r.what);
+    const all = AINA_ANSWERS.commitments.map((r) => r.what);
+    fireEvent.press(screen.getByTestId("flow-row-1-delete"));
+    // It folds away first, then leaves the list.
+    await waitFor(() => expect(names()).toEqual(all.filter((w) => w !== "Myvi loan")));
+    expect(screen.getByTestId("flow-tally").props.accessibilityLabel).toBe(
+      "Salary RM 3,300, Commitments RM 1,450, Balance RM 1,850",
+    );
+    // Lifted 12 over the tally: the tally and Next stand 128 tall over the foot's 34.
+    footUp();
+    expect(screen.getByTestId("undo-ring-place")).toHaveStyle({ bottom: 128 + 34 + 12 });
+    const ring = screen.getByTestId("undo-ring");
+    expect(ring.props.accessibilityLabel).toBe("Undo Myvi loan deleted");
+    fireEvent.press(ring);
+    expect(names()).toEqual(all);
+    expect(screen.queryByTestId("undo-ring")).toBeNull();
+  });
+
+  it("opening Add or a row makes a delete waiting for Undo final; Add checks the name and the amount", async () => {
+    draw("commits");
+    await screen.findByText("Your monthly commitments");
+    act(() => {
+      const { answer } = useSetupDraft.getState();
+      answer("salary", 3300);
+      answer("commitments", [
+        { what: "Rent", amount: 750, day: 1 },
+        { what: "Car loan", amount: 550, day: 5 },
+      ]);
+    });
+    footUp();
+    fireEvent.press(screen.getByTestId("flow-row-0-delete"));
+    expect(await screen.findByTestId("undo-ring")).toBeTruthy();
+    fireEvent.press(screen.getByTestId("flow-add"));
+    expect(useUndo.getState().offer).toBeNull();
+    expect(screen.queryByTestId("undo-ring")).toBeNull();
+    const sheet = within(screen.getByTestId("row-sheet"));
+    expect(sheet.getByText("Add a commitment")).toBeTruthy();
+    expect(sheet.getByText("Due")).toBeTruthy();
+    fireEvent.press(screen.getByTestId("row-save"));
+    expect(screen.getByText("Give it a name, like Insurance.")).toBeTruthy();
+    fireEvent.changeText(screen.getByTestId("row-what"), "Car loan");
+    fireEvent.changeText(screen.getByTestId("row-amount"), "120");
+    fireEvent.press(screen.getByTestId("row-save"));
+    expect(screen.getByText("Car loan is already on the list.")).toBeTruthy();
+    fireEvent.changeText(screen.getByTestId("row-what"), "Gym");
+    fireEvent.press(screen.getByTestId("row-save"));
+    expect(useSetupDraft.getState().answers.commitments).toEqual([
+      { what: "Car loan", amount: 550, day: 5 },
+      { what: "Gym", amount: 120, day: 1 },
+    ]);
+    expect(screen.getByTestId("flow-row-1-due")).toHaveTextContent("1st");
+    // A row opens its own drawer (board v127 SHEETS.commit): its name the title and in What, and Remove under Save.
+    fireEvent.press(screen.getByTestId("flow-row-0"));
+    expect(within(screen.getByTestId("row-sheet")).getByText("Car loan")).toBeTruthy();
+    expect(screen.getByTestId("row-what").props.value).toBe("Car loan");
+    fireEvent.press(screen.getByTestId("row-remove"));
+    expect(useSetupDraft.getState().answers.commitments).toEqual([{ what: "Gym", amount: 120, day: 1 }]);
+  });
+
+  it("short of the salary, the total says Short by and Next waits", async () => {
+    draw("commits");
+    await screen.findByText("Your monthly commitments");
+    act(() => {
+      const { answer } = useSetupDraft.getState();
+      answer("salary", 1000);
+      answer("commitments", [{ what: "Rent", amount: 1200, day: 1 }]);
+    });
+    expect(screen.getByText("Short by")).toBeTruthy();
+    expect(screen.getByTestId("flow-next")).toBeDisabled();
+    fireEvent.press(screen.getByTestId("flow-row-0-delete"));
+    expect(await screen.findByText("Balance")).toBeTruthy();
+    expect(screen.getByTestId("flow-next")).not.toBeDisabled();
+  });
+
+  it("the savings step asks an amount from what's left: ready ones or another typed, red only when too much", async () => {
     draw("save");
     await screen.findByTestId("flow-save-screen");
     // Nothing picked yet: Next waits.
@@ -258,17 +385,18 @@ describe("setup", () => {
     expect(screen.getByText("Each month, from the RM 1,270 left after commitments.")).toBeTruthy();
     fireEvent.press(screen.getByTestId("flow-save-300"));
     expect(useSetupDraft.getState().answers.save).toBe(300);
-    expect(screen.getByTestId("flow-save-line")).toHaveTextContent("24% of what's left · RM 970 to spend");
+    // Round 95: no share line; only "more than what's left" says anything.
+    expect(screen.queryByTestId("flow-save-line")).toBeNull();
     expect(screen.getByTestId("flow-next")).not.toBeDisabled();
     fireEvent.changeText(screen.getByTestId("flow-save-other"), "254");
     expect(useSetupDraft.getState().answers.save).toBe(254);
-    expect(screen.getByTestId("flow-save-line")).toHaveTextContent("20% of what's left · RM 1,016 to spend");
+    expect(screen.queryByTestId("flow-save-line")).toBeNull();
     fireEvent.changeText(screen.getByTestId("flow-save-other"), "1300");
     expect(screen.getByTestId("flow-save-line")).toHaveTextContent("More than the RM 1,270 left after commitments.");
     expect(screen.getByTestId("flow-next")).toBeDisabled();
   });
 
-  it("with the keyboard up, the commitments and the savings go to their end: the totals stay above Next", async () => {
+  it("with the keyboard up, the savings go to their end, above Next", async () => {
     const shown: (() => void)[] = [];
     const listen = jest.spyOn(Keyboard, "addListener").mockImplementation(((event: string, cb: () => void) => {
       if (event === "keyboardDidShow") shown.push(cb);
@@ -278,10 +406,7 @@ describe("setup", () => {
       .spyOn(ScrollView.prototype as unknown as { scrollToEnd: () => void }, "scrollToEnd")
       .mockImplementation(() => {});
     try {
-      for (const [step, totals] of [
-        ["commits", "flow-tally"],
-        ["save", "flow-save-line"],
-      ]) {
+      for (const [step, totals] of [["save", "flow-save-screen"]]) {
         const view = draw(step);
         await screen.findByTestId(totals);
         toEnd.mockClear();
@@ -318,9 +443,10 @@ describe("setup", () => {
       ).toBeTruthy();
       expect(screen.getByTestId("flow-summary")).toHaveTextContent("CommitmentsRM 2,030SavingsRM 254SpendingRM 1,016");
       expect(screen.queryByText("Balance")).toBeNull();
-      // This pay month in words: the month it ends in, its dates, the sum.
+      // This pay month in words: the month it ends in and its dates; no "÷ days" sum (round 95).
       const month = screen.getByTestId("flow-numbers-pay-month");
-      expect(month).toHaveTextContent("This November has 31 days.25th Oct – 24th NovRM 1,016 to spend ÷ 31 days");
+      expect(month).toHaveTextContent("This November has 31 days.25th Oct – 24th Nov");
+      expect(month).not.toHaveTextContent("÷");
       expect(screen.getByText("Your daily rate")).toBeTruthy();
       expect(screen.getByText("a day")).toBeTruthy();
 
@@ -455,14 +581,15 @@ describe.each(["light", "dark"] as const)("setup in %s", (scheme) => {
     expect(wheel.getByText("24th", { includeHiddenElements: true })).toHaveStyle({ color: t.secondaryText });
   });
 
-  it("the commitments: the list and the add row on the grey, the keyboard in the scheme", async () => {
+  it("the commitments: the table's head on the grey, Add a commitment in the brand's blue, the drawer's caret too", async () => {
     draw("commits");
     await screen.findByText("Your monthly commitments");
-    const what = screen.getByTestId("flow-add-what");
+    expect(within(screen.getByTestId("flow-add")).getByText("Add a commitment")).toHaveStyle({ color: t.brandInk });
+    fireEvent.press(screen.getByTestId("flow-add"));
+    const what = screen.getByTestId("row-what");
     expect(what).toHaveStyle({ color: t.ink.ink, backgroundColor: t.ink.surface });
-    expect(what.props.placeholderTextColor).toBe(t.secondaryText);
     expect(what.props.keyboardAppearance).toBe(t.keyboard);
-    expect(screen.getByTestId("flow-list")).toHaveStyle({ backgroundColor: t.ink.surface });
+    expect(what.props.selectionColor).toBe(t.brandInk);
   });
 
   it("Your numbers: the cards on the grey, the bar's savings and spending in the scheme's", async () => {

@@ -16,6 +16,8 @@ import { timeOfDay } from "@storelah/shared/logs/days";
 import { INGEST_STATUS_LABEL, pct, topAlternatives } from "@storelah/shared/voice/session";
 import { locationText } from "@storelah/shared/location";
 import { formatValue } from "@/lib/format";
+import { notePlain } from "@storelah/shared/notes/rich";
+import { isNoteField } from "@storelah/shared/registry/fields";
 
 const TONE: Record<IngestEventStatus, "ok" | "warn" | "neutral"> = {
   saved: "ok",
@@ -36,6 +38,8 @@ export type TableOption = { key: string; label: string };
 function valueText(v: unknown, column?: IngestColumn): string {
   if (v == null || v === "") return "—";
   if (Array.isArray(v)) return v.map((x) => valueText(x, column)).join(", ");
+  // A note's plain words (round 97): never its ** marks.
+  if (column && isNoteField(column)) return notePlain(String(v)) || "—";
   if (column) return formatValue(v, column) || "—";
   if (typeof v === "object") return locationText(v) || "—";
   return String(v);

@@ -1,6 +1,7 @@
 // Every native module listed in 03-ARCHITECTURE.md §3 resolves to its hand-written mock under __mocks__/.
 import * as AppleAuthentication from "expo-apple-authentication";
 import * as Audio from "expo-audio";
+import * as ExpoGL from "expo-gl";
 import * as Haptics from "expo-haptics";
 import * as SecureStore from "expo-secure-store";
 import * as SQLite from "expo-sqlite";
@@ -19,6 +20,7 @@ describe("native module mocks", () => {
     ["expo-haptics", Haptics, Haptics.impactAsync],
     ["expo-apple-authentication", AppleAuthentication, AppleAuthentication.signInAsync],
     ["@shopify/react-native-skia", Skia, Skia.useFont],
+    ["expo-gl", ExpoGL, ExpoGL.GLView.destroyContextAsync],
   ])("%s is the mock", (_name, mod, fn) => {
     expect(typeof resetOf(mod)).toBe("function");
     expect(jest.isMockFunction(fn)).toBe(true);

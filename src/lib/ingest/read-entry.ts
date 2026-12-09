@@ -13,7 +13,7 @@
  *   unreadHold       an entry EXTRACT could not read (a model failure): held in its table, every field empty
  */
 import type { Field } from "@/lib/db/schema";
-import { currencyName } from "@/lib/registry/fields";
+import { currencyName, isNoteLike } from "@/lib/registry/fields";
 import { monthFirst } from "@storelah/shared/capture/locale";
 import { UNREAD_NOTE } from "@storelah/shared/capture/held-reason";
 import { InvalidModelOutputError } from "@/lib/ai/model-output";
@@ -37,12 +37,15 @@ export type ExtractRequest = { system: string; prompt: string; schema: Record<st
  * A field as its schema property describes it to EXTRACT and CHANGE: its label, then its context. Round 93: a text
  * field's ends by saying its numbers are digits, as the model weighs these lines beside each value (a note kept "six
  * eight six six eight" in words while only the system prompt said so); a clock field's says its hours and minutes.
+ * Round 97: a note's says it may be laid out with the note's marks, its words kept (the system prompt's NOTE_MARKS).
  */
-export function fieldBrief(f: Pick<Field, "label" | "description" | "type" | "options">): string {
+export function fieldBrief(f: Pick<Field, "key" | "label" | "description" | "type" | "options">): string {
   const context = `${f.label}. ${f.description}`.trim();
   if (f.type !== "text") return context;
   const end = /[.!?]$/.test(context) ? "" : ".";
-  return `${context}${end} ${f.options.clock ? "The hour 00 to 23 and the minutes 00 to 59." : "Every number in it in digits, digit words said one by one written together as one number."}`;
+  if (f.options.clock) return `${context}${end} The hour 00 to 23 and the minutes 00 to 59.`;
+  const digits = "Every number in it in digits, digit words said one by one written together as one number.";
+  return `${context}${end} ${digits}${isNoteLike(f) ? " A note: the person's words, laid out with the note marks when they list or stress things, never a word added, dropped or moved." : ""}`;
 }
 
 /**

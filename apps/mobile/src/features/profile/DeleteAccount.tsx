@@ -11,7 +11,7 @@ import { Banner } from "@/ui/Banner";
 import { Button } from "@/ui/Button";
 import { Screen } from "@/ui/Screen";
 import { Text } from "@/ui/Text";
-import { FONTS, RADII, SPACE, TYPE, useInk, useTheme } from "@/ui/tokens";
+import { caretOf, FONTS, RADII, SPACE, TYPE, useInk, useTheme } from "@/ui/tokens";
 
 export const CONFIRM_WORD = "DELETE";
 const FAILED = "Your account wasn't deleted. Try again.";
@@ -153,6 +153,7 @@ export function DeleteAccount({ userId }: { userId: string }) {
         placeholder={CONFIRM_WORD}
         placeholderTextColor={theme.placeholder}
         keyboardAppearance={theme.keyboard}
+        {...caretOf(theme)}
         autoCapitalize="characters"
         autoCorrect={false}
         autoComplete="off"

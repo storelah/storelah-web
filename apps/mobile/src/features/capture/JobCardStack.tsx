@@ -10,8 +10,8 @@
 //
 // On Home's Shelf (board v92, round 69: Home glides to the app's poster once it is decided) the card doesn't move: a
 // chip with the entry's title lifts off it and is tossed into the poster (DropChip.tsx) while the card fades where it
-// is; the poster bounces as it lands and the new row leads Recently added, washed (store/recent-wash.ts). Under Reduce
-// Motion there is no toss and no bounce: the card fades and the row is washed.
+// is; the poster bounces as it lands and the new row leads Recently added, opening into place (store/row-in.ts, round
+// 94). Under Reduce Motion there is no toss and no bounce: the card fades and the row is just there.
 //
 // A card waiting to be sent says why (no connection, signed out), and a card that ended without a save reads as its
 // Notifications row does (unsavedOf), in place of the bar: amber when it waits on the person ("Choose where to save",
@@ -47,13 +47,13 @@ import { Icon, type IconName } from "@/ui/Icon";
 import { EASE_OUT, KEEP_UNDER_REDUCE_MOTION } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { CAPTURE_CARD, CAPTURE_CARD_SHADOW, FONTS, SPACE, useSchemed, useTheme, type Tone } from "@/ui/tokens";
+import { CAPTURE_CARD, captureCardShadow, FONTS, SPACE, useSchemed, useTheme, type Tone } from "@/ui/tokens";
 import { sheetToCome, useHeldSheetStore } from "@/features/capture/held/sheet-store";
 import { heldSaveLine, useHeldSaves } from "@/features/capture/held/saves";
 import { binTarget, remeasureBinTarget, type BinTarget } from "@/store/bin-targets";
 import { FAILED_STAY_MS, FILED_REST_MS } from "@/store/dock";
 import { homeListsApp, useHomeStore } from "@/store/home";
-import { washRows } from "@/store/recent-wash";
+import { openRows } from "@/store/row-in";
 import { landingRow, useLanding } from "@/store/landing";
 import type { WindowRect } from "@/ui/Menu";
 import { measureInWindow } from "@/ui/measure";
@@ -208,7 +208,7 @@ function QuotaCard({ refused, onUpgrade, onDone }: { refused: number; onUpgrade?
   }, []);
   return (
     <View
-      style={[styles.card, styles.quota, { backgroundColor: look.bg, boxShadow: cardShadow(look.edge) }]}
+      style={[styles.card, styles.quota, { backgroundColor: look.bg, boxShadow: captureCardShadow(look.edge) }]}
       testID="job-card-quota"
     >
       <Text style={[styles.said, { color: look.ink }]} accessibilityLiveRegion="polite">
@@ -462,7 +462,7 @@ const JobCard = memo(function JobCard({ card, onDismiss, reduced, stay = false }
       const ids = saved.result?.capture.recordIds ?? [];
       const leave = () => dismiss(card.key, latest.current);
       if (reduced) {
-        washRows(ids);
+        openRows(ids);
         return launch({ kind: "fade" }, null, leave);
       }
       const at = await measureInWindow(self.current);
@@ -479,7 +479,7 @@ const JobCard = memo(function JobCard({ card, onDismiss, reduced, stay = false }
         to: aim,
         onLand: () => {
           bounce(poster.pulse);
-          washRows(ids);
+          openRows(ids);
         },
       });
       launch({ kind: "drop" }, null, leave);
@@ -530,7 +530,7 @@ const JobCard = memo(function JobCard({ card, onDismiss, reduced, stay = false }
     <Animated.View
       ref={self}
       collapsable={false}
-      style={[styles.card, { backgroundColor: look.bg, boxShadow: cardShadow(look.edge) }, flying, settingDown]}
+      style={[styles.card, { backgroundColor: look.bg, boxShadow: captureCardShadow(look.edge) }, flying, settingDown]}
       testID={`job-card-${card.key}`}
     >
       <View
@@ -595,9 +595,6 @@ const JobCard = memo(function JobCard({ card, onDismiss, reduced, stay = false }
     </Animated.View>
   );
 });
-
-/** The card's lift, and its hairline edge drawn as a spread (`.mic-job`: `0 0 0 .5px var(--cj-edge)`). */
-const cardShadow = (edge: string) => `${CAPTURE_CARD_SHADOW}, 0 0 0 0.5px ${edge}`;
 
 const styles = StyleSheet.create({
   // `.mic-job`: at most 360 wide, 12 in from the screen's sides at least.

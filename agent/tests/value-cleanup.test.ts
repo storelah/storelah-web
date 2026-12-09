@@ -13,7 +13,9 @@ import type { Field, FieldOptions, FieldType } from "@/lib/db/schema";
 import { parseValues, type ParseContext } from "@/lib/ingest/parse";
 import { buildRecord, cleanTextSpan, cleanTextValue, type Clock } from "@/lib/ingest/record";
 import type { RecordTable } from "@/lib/ingest/types";
-import { extractSystemPrompt } from "@/prompts/PROMPTS-INGEST-DATA/EXTRACT/system";
+import { extractSystemPrompt, NOTE_MARKS } from "@/prompts/PROMPTS-INGEST-DATA/EXTRACT/system";
+import { fieldBrief } from "@/lib/ingest/read-entry";
+import { describeFields } from "@/lib/registry/fields";
 
 const clock: Clock = { today: "2026-10-06", now: "2026-10-06T12:00:00+08:00" };
 const ctx: ParseContext = { ...clock, timeZone: "Asia/Kuala_Lumpur", currency: "MYR", locale: "en-MY" };
@@ -202,4 +204,25 @@ test("the EXTRACT prompt reads the raw transcript: the field's context, misheard
   // General rules only: no app, currency or place named in the fixed wording.
   const fixed = prompt.replace(/Malaysian ringgits \(MYR\)|Asia\/Kuala_Lumpur/g, "");
   assert.doesNotMatch(fixed, /ringgit|nasi|lemak|RM\d|KLCC/i);
+});
+
+test("round 97: a note may be laid out with the note's marks, the person's words kept; no other field takes marks", () => {
+  const prompt = extractSystemPrompt(clock.now, { timeZone: "Asia/Kuala_Lumpur", currency: "MYR", currencyName: "Malaysian ringgits", monthFirst: false });
+  assert.ok(prompt.includes(NOTE_MARKS));
+  assert.match(prompt, /\*\*bold\*\* around a fact the person stresses/);
+  assert.match(prompt, /\*italic\* around the name of a document, a file or a title they refer to/);
+  assert.match(prompt, /<u>underline<\/u> only when they ask for it/);
+  assert.match(prompt, /Laying out is never rewording: never add, drop, reorder or reword a word for it, and its numbers stay in digits/);
+  assert.match(prompt, /A note with no list and nothing stressed has no marks/);
+  // Only a note's field says so: a name or a task's text never does.
+  const notes = field("notes", "Notes", "text");
+  const details = field("trip_details", "Trip details", "text");
+  const task = field("task", "Task", "text");
+  assert.match(fieldBrief(notes), /A note: the person's words, laid out with the note marks/);
+  assert.match(fieldBrief(details), /A note: the person's words/);
+  assert.doesNotMatch(fieldBrief(task), /note marks/);
+  assert.doesNotMatch(fieldBrief(field("at", "At", "text", { clock: true })), /note marks/);
+  const described = describeFields([task, notes]);
+  assert.match(described, /- notes \(text\): Notes\. A note: its words may carry the note marks/);
+  assert.doesNotMatch(described.split("\n")[0]!, /note marks/);
 });

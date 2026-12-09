@@ -1,7 +1,7 @@
-// "Edit by voice" on a row's preview (round 76; features/capture/ChangeByVoice.tsx) and the wash a change gives the
-// values it moved (features/capture/change-wash.tsx): the foot's first button, beside Edit (round 81), runs the dock's
-// own recording aimed at the entry, turning blue and reading "Send"; a second tap sends it with the entry, closing the
-// preview throws it away, and only what changed is washed. One owner at a time over the preview's Modal: recording, one
+// "Edit by voice" on a row's preview (round 76; features/capture/ChangeByVoice.tsx) and the roll a change gives the
+// values it moved (features/capture/change-wash.tsx, ui/RollText.tsx; round 94, no colour flash): the foot's first
+// button, beside Edit (round 81), runs the dock's own recording aimed at the entry, turning blue and reading "Send"; a
+// second tap sends it with the entry, closing the preview throws it away, and only what changed rolls. One owner at a time over the preview's Modal: recording, one
 // voice above the dock (never in the card, never again under the Modal) and the dock's mic sending too; sent, the
 // change's one card; refused, its words on that card.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -16,7 +16,7 @@ import { mixHex } from "@storelah/shared/theme/chart";
 
 import { useAimedPreviews } from "@/features/capture/aimed-previews";
 import { ChangeByVoiceLayer, useRecordingChange } from "@/features/capture/ChangeByVoice";
-import { changedSlots } from "@/features/capture/change-wash";
+import { changedSlots, previewRoll } from "@/features/capture/change-wash";
 import type { Usage } from "@/features/capture/quota";
 import { useUpgradeSheet } from "@/features/capture/UpgradeSheet";
 import { DockOrb, DockOverlay, DockProvider, type DockRecorder } from "@/features/capture/Dock";
@@ -63,11 +63,9 @@ const model: RowViewModel = {
   amount: "RM 15.00",
   done: null,
   rows: [],
-  badges: [
-    { label: "Category", text: "Food", late: false },
-    { label: "Day", text: "Today", late: false },
-  ],
-  more: [],
+  // Round 97: one badge, the category; the day is under View info.
+  badges: [{ label: "Category", text: "Food", late: false }],
+  more: [{ label: "Day", text: "Today", late: false }],
 };
 
 const recorder = () => ({ start: jest.fn(async () => {}), finish: jest.fn(async () => {}) }) satisfies DockRecorder;
@@ -139,6 +137,12 @@ describe("the preview's mic", () => {
     // Expand, 12 left of Close in the same grey square (round 93).
     expect(screen.getByRole("button", { name: "Open in Expenses" })).toHaveProp("testID", "row-preview-expand");
     expect(screen.getByTestId("row-preview-expand")).toHaveStyle({ width: 32, height: 32, borderRadius: 10 });
+    // Round 97 ("shouldnt view info be placed on the bottom right?"): View info ends the foot's row, the mic leading,
+    // both on the row's middle.
+    const foot = screen.getByTestId("row-preview-foot");
+    expect(foot).toHaveStyle({ flexDirection: "row", alignItems: "center" });
+    expect(within(foot).getByTestId("row-preview-voice")).toBeTruthy();
+    expect(within(foot).getByTestId("row-preview-more")).toHaveStyle({ marginLeft: "auto", alignSelf: "center" });
   });
 
   it("is hidden for a read-only session", () => {
@@ -251,35 +255,42 @@ describe("the preview's change layer", () => {
   });
 });
 
-describe("the wash of a change", () => {
-  it("washes only the values a change moved, once", () => {
+describe("the roll of a change (round 94: no colour flash)", () => {
+  it("rolls only the values a change moved, from what they read before, with no wash", () => {
     const before: RowViewModel = {
       ...model,
       amount: "RM 12.00",
-      badges: [
-        { label: "Category", text: "Food", late: false },
-        { label: "Day", text: "Yesterday", late: false },
-      ],
+      badges: [{ label: "Category", text: "Food", late: false }],
+      more: [{ label: "Day", text: "Yesterday", late: false }],
     };
+    // Round 97: what View info holds counts too (RowDrawer opens it to show the change).
     const slots = changedSlots(model, before);
-    expect([...slots].sort()).toEqual(["amount", "badge:Day"]);
+    expect([...slots].sort()).toEqual(["amount", "more:Day"]);
     render(
       <RowPreview
         model={model}
         app="Expenses"
         templateSlug="expenses"
-        more={false}
+        more
         onMore={() => {}}
         onClose={() => {}}
-        wash={{ slots, at: 1 }}
+        roll={previewRoll({ recordId: "rec-1", before: {}, at: 1 }, model, () => before)}
       />,
       {
         wrapper: Wrapper,
       },
     );
-    expect(screen.getByTestId("preview-wash-amount")).toBeOnTheScreen();
-    expect(screen.getByTestId("preview-wash-badge:Day")).toBeOnTheScreen();
-    expect(screen.queryByTestId("preview-wash-badge:Category")).toBeNull();
+    // The amount rolls (one box read as its new words, the digits that changed sliding: 12 to 15, only the 2 to 5).
+    const amount = screen.getByTestId("row-preview-amount");
+    expect(amount.props.accessibilityLabel).toBe("RM 15.00");
+    expect(within(amount).getByText("RM 1")).toBeTruthy();
+    expect(within(amount).getByText("5")).toBeTruthy();
+    expect(within(amount).getByText("2", { includeHiddenElements: true })).toBeTruthy();
+    // View info's day rolls its words, never its label.
+    expect(screen.getByTestId("preview-Day").props.accessibilityLabel).toBe("Day: Today");
+    // The badge that didn't change is plain words; nothing is washed.
+    expect(within(screen.getByTestId("preview-badge-Category")).getByText("Food")).toBeTruthy();
+    expect(screen.queryByTestId(/^preview-wash/)).toBeNull();
   });
 });
 
@@ -306,7 +317,7 @@ describe("the preview in each scheme (Settings › Appearance)", () => {
           more
           onMore={() => {}}
           onClose={() => {}}
-          expand={{ label: "Edit", onPress: () => {} }}
+          expand={{ label: "Open in To-do", onPress: () => {} }}
         />
       </ThemeInkProvider>,
       { wrapper: Wrapper },
@@ -331,7 +342,7 @@ describe("the preview's card (board v110, round 81)", () => {
   it("has the app's badge and Close on top, then the values; a row that can't be changed here has no foot", () => {
     render(
       <RowPreview
-        model={model}
+        model={{ ...model, more: [] }}
         app="Expenses"
         templateSlug="expenses"
         more={false}
@@ -353,6 +364,7 @@ describe("the preview's card (board v110, round 81)", () => {
     expect(screen.getByRole("button", { name: "Close" })).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Edit by voice" })).toBeNull();
+    expect(screen.queryByTestId("row-preview-foot")).toBeNull();
   });
 });
 

@@ -35,7 +35,7 @@ import { Icon } from "@/ui/Icon";
 import { FADE_IN, FADE_OUT } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
-import { controlInk, RADII, SPACE, TEXT, useInk, useTheme } from "@/ui/tokens";
+import { caretOf, controlInk, RADII, SPACE, TEXT, useInk, useTheme } from "@/ui/tokens";
 
 type AddForm = { title: string; config: FormConfig };
 
@@ -135,6 +135,7 @@ function CollectionTable({
               placeholder="Search"
               placeholderTextColor={theme.placeholder}
               keyboardAppearance={theme.keyboard}
+              {...caretOf(theme)}
               returnKeyType="search"
               clearButtonMode="while-editing"
               accessibilityLabel={label`Search ${col.label}`}

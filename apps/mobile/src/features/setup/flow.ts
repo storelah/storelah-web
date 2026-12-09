@@ -104,3 +104,18 @@ export function amountText(typed: string, decimal: boolean): string {
   const [whole, ...rest] = typed.replace(/[^0-9.]/g, "").split(".");
   return rest.length ? `${whole}.${rest.join("").slice(0, 2)}` : whole;
 }
+
+/**
+ * A step's name on the pipeline (board v127 R94_STEP): setup's steps and the change flow's screens of the same question
+ * ("amount" is the salary's, "day" the payday's). A step it doesn't know keeps its id.
+ */
+const PIPE_WORDS: Readonly<Record<string, string>> = {
+  salary: "Salary",
+  amount: "Salary",
+  payday: "Payday",
+  day: "Payday",
+  commits: "Commitments",
+  save: "Savings",
+  when: "Starts",
+};
+export const pipeWords = (ids: readonly string[]): string[] => ids.map((id) => PIPE_WORDS[id] ?? id);

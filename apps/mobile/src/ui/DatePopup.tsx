@@ -1,9 +1,11 @@
 // Pick a day (board v120 round 93, `.alert.n-pop` and `dpOpen`): the one control for picking a date, a month in a centred
 // popup in the alert's frame (radius 28 on the page's white, the dark page's raised grey in dark, over the scrim). It
 // opens on the day set (else today's month) and steps month by month with ‹ and › beside Close; the month is its title,
-// 600 17/22. Days run Monday first in 48 pt cells, the number in a 28 pt circle, a 5 pt dot under a day that has
-// something on it. Today is its number in 600 over a 2 pt line, 4 under its baseline; the day set sits on the soft
-// grey disc, its number in ink: no blue on a date (founder, 1 Dec). Days outside `min` and `max` are faint and take no
+// 600 17/22. Days run Monday first in 44 pt rows, each number centred on a 38 pt rounded square (radius 10, round 97).
+// A day with reminders has its square tinted by how many (round 97, "heatmap or activities. light blue to darker light
+// blue": one, two, three, four or more, PICK_HEAT), its number in the heat's ink; there is no dot. Today is its number
+// in 600 over a 2 pt line, 4 under its baseline; the day set sits on the soft grey square, its number in ink, in place
+// of any tint: no blue on a date's mark (founder, 1 Dec). Days outside `min` and `max` are faint and take no
 // tap. A tap on a day picks it and closes; a tap outside, Close or Android's back closes with nothing picked. Wheels stay
 // for a time, and a day of the month stays a number (not a date).
 //
@@ -19,7 +21,9 @@ import { Icon } from "./Icon";
 import { EASE_PAGER } from "./motion";
 import { PressableScale } from "./Pressable";
 import { CapTextScale, Text } from "./Text";
-import { DAY_FAINT, FONTS, TEXT, useSchemed, useTheme } from "./tokens";
+import { heatStep } from "@storelah/shared/notify/timeline";
+
+import { DAY_FAINT, FONTS, PICK_HEAT, PICKED_RADIUS, TEXT, useSchemed, useTheme } from "./tokens";
 import { Underline } from "./Underline";
 
 const WEEKDAY_HEAD = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -42,7 +46,7 @@ const MONTH_LONG = [
 /**
  * The popup's measures (`.alert.n-pop`, `.n-cal`): 345 wide (16 clear of a narrower screen's sides), radius 28, 14 over
  * and 16 round its content; the head 44 high, its 32 pt buttons radius 10, 8 apart, Close 16 further; the weekdays 12
- * under it; 48 pt cells, the number's 28 pt circle 4 down, the dot's 8 pt row 2 under it. The entrance (`alertin`).
+ * under it; 44 pt rows, each day's 38 pt square (radius 10) centred in its cell (round 97). The entrance (`alertin`).
  */
 export const DATE_POPUP = {
   width: 345,
@@ -53,9 +57,9 @@ export const DATE_POPUP = {
   head: 44,
   button: 32,
   buttonRadius: 10,
-  cell: 48,
-  circle: 28,
-  dot: 5,
+  cell: 44,
+  tile: 38,
+  tileRadius: PICKED_RADIUS,
   enterMs: 220,
   enterScale: 1.06,
 } as const;
@@ -77,15 +81,16 @@ function monthSpan(k: number): [Ymd, Ymd] {
   return [`${y}-${pad2(m)}-01`, `${y}-${pad2(m)}-${pad2(new Date(Date.UTC(y, m, 0)).getUTCDate())}`];
 }
 
-/** A day's spoken name: "Tuesday 24 November, today, has notifications". */
-export function dayCellLabel(day: Ymd, { today = false, dot }: { today?: boolean; dot?: string } = {}): string {
+/** A day's spoken name, as the board's (`n-date`): "Tuesday 24 November, today, 2 reminders". */
+export function dayCellLabel(day: Ymd, { today = false, count = 0 }: { today?: boolean; count?: number } = {}): string {
   const [y, m, d] = day.split("-").map(Number);
   const weekday = WEEKDAY_LONG[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
-  return `${weekday} ${d} ${MONTH_LONG[m - 1]}${today ? ", today" : ""}${dot ? `, ${dot}` : ""}`;
+  const held = count > 0 ? `, ${count} reminder${count > 1 ? "s" : ""}` : "";
+  return `${weekday} ${d} ${MONTH_LONG[m - 1]}${today ? ", today" : ""}${held}`;
 }
 
 export type DatePopupProps = {
-  /** The day set, or null: it sits on the grey disc. */
+  /** The day set, or null: it sits on the grey square. */
   value: Ymd | null;
   /** Today (the app's clock): its number underlined. */
   today: Ymd;
@@ -100,9 +105,8 @@ export type DatePopupProps = {
   /** The earliest and latest months ‹ and › reach (by default the months of `min` and `max`, else any). */
   first?: Ymd;
   last?: Ymd;
-  /** Days with something on them: a dot under each, and `dotSays` in its spoken name. */
-  dots?: readonly Ymd[];
-  dotSays?: string;
+  /** How many reminders each day holds (reminderCounts): its square tinted by the step, and the count in its name. */
+  counts?: Readonly<Record<Ymd, number>>;
   testID?: string;
 };
 
@@ -115,19 +119,18 @@ export function DatePopup({
   max,
   first = min,
   last = max,
-  dots,
-  dotSays,
+  counts,
   testID = "date-popup",
 }: DatePopupProps) {
   const theme = useTheme();
   const { ink } = theme;
   const faint = useSchemed(DAY_FAINT);
+  const heat = useSchemed(PICK_HEAT);
   const reduced = useReducedMotion();
   const { width } = useWindowDimensions();
   // Dark: the popup is the raised grey (as an alert is), so its buttons and the day set take the next grey up.
   const ground = theme.dark ? ink.surface : ink.bg;
   const raised = theme.dark ? ink.surface2 : ink.surface;
-  const marked = useMemo(() => new Set(dots), [dots]);
   const lo = first ? monthKey(first) : -Infinity;
   const hi = last ? monthKey(last) : Infinity;
   const [month, setMonth] = useState(() => Math.max(lo, Math.min(hi, monthKey(value ?? today))));
@@ -231,15 +234,12 @@ export function DatePopup({
                     const now = day === today;
                     const on = day === value;
                     const off = (!!min && day < min) || (!!max && day > max);
-                    const dot = marked.has(day);
+                    const count = counts?.[day] ?? 0;
+                    // The day set's grey in place of any tint (`.nh1:not(.on)`); a tinted day's number in the heat's ink.
+                    const step = on ? 0 : heatStep(count);
+                    const color = step ? heat.ink : off ? faint : ink.ink;
                     const number = (
-                      <Text
-                        tabular
-                        style={[
-                          styles.n,
-                          { color: off ? faint : ink.ink, fontFamily: now ? FONTS.semibold : FONTS.regular },
-                        ]}
-                      >
+                      <Text tabular style={[styles.n, { color, fontFamily: now ? FONTS.semibold : FONTS.regular }]}>
                         {String(Number(day.slice(8)))}
                       </Text>
                     );
@@ -252,32 +252,26 @@ export function DatePopup({
                         disabled={off}
                         feedback="opacity"
                         accessibilityRole="button"
-                        accessibilityLabel={dayCellLabel(day, { today: now, dot: dot ? dotSays : undefined })}
+                        accessibilityLabel={dayCellLabel(day, { today: now, count })}
                         accessibilityState={{ selected: on, disabled: off }}
                         testID={`${testID}-${day}`}
                         style={styles.cell}
                       >
                         <View
-                          style={[styles.circle, on ? { backgroundColor: raised } : null]}
-                          testID={on ? `${testID}-picked` : undefined}
+                          style={[
+                            styles.tile,
+                            on ? { backgroundColor: raised } : step ? { backgroundColor: heat.steps[step - 1] } : null,
+                          ]}
+                          testID={on ? `${testID}-picked` : step ? `${testID}-heat-${day}` : undefined}
                         >
                           {now ? (
-                            <Underline
-                              {...NUMBER}
-                              {...TODAY_LINE}
-                              color={off ? faint : ink.ink}
-                              testID={`${testID}-today`}
-                            >
+                            <Underline {...NUMBER} {...TODAY_LINE} color={color} testID={`${testID}-today`}>
                               {number}
                             </Underline>
                           ) : (
                             number
                           )}
                         </View>
-                        <View
-                          style={[styles.dot, dot ? { backgroundColor: faint } : null]}
-                          testID={dot ? `${testID}-dot-${day}` : undefined}
-                        />
                       </PressableScale>
                     );
                   })}
@@ -325,14 +319,15 @@ const styles = StyleSheet.create({
   weekday: { flex: 1, textAlign: "center", ...TEXT.caption },
   // A week: seven equal cells under the seven weekdays.
   week: { flexDirection: "row" },
-  cell: { flex: 1, height: DATE_POPUP.cell, paddingTop: 4, alignItems: "center", gap: 2 },
-  circle: {
-    width: DATE_POPUP.circle,
-    height: DATE_POPUP.circle,
-    borderRadius: DATE_POPUP.circle / 2,
+  // Round 97 (`.n-cal .cal-grid .cd`): a 44 pt row, the day's square centred in it.
+  cell: { flex: 1, height: DATE_POPUP.cell, alignItems: "center", justifyContent: "center" },
+  tile: {
+    width: DATE_POPUP.tile,
+    height: DATE_POPUP.tile,
+    borderRadius: DATE_POPUP.tileRadius,
+    borderCurve: "continuous",
     alignItems: "center",
     justifyContent: "center",
   },
   n: { ...NUMBER },
-  dot: { width: DATE_POPUP.dot, height: DATE_POPUP.dot, borderRadius: DATE_POPUP.dot / 2, marginTop: 1.5 },
 });

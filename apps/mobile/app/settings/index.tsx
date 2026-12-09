@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { TourSpot } from "@/features/onboarding/spots";
 import { ProfileCard } from "@/features/profile/ProfileCard";
 import { PageHead } from "@/features/shell/headers";
 import { UsageQuotas } from "@/features/profile/UsageQuotas";
@@ -35,7 +36,6 @@ function AppearanceRow() {
   return (
     <View ref={row} collapsable={false}>
       <ListRow
-        icon="palette"
         title="Appearance"
         value={shown}
         onPress={() => {
@@ -66,7 +66,8 @@ function AppearanceRow() {
  * Settings (web src/app/(app)/profile/page.tsx): who is signed in, this week's quota, Connected AIs and the template
  * gallery, Appearance, then the privacy policy, the licences and signing out. The gallery is native (app/templates/*),
  * since a browser sheet would not carry the app's session. There is no Admin row: the website and the app are kept
- * apart (founder, round 75), and Admin stays on the web.
+ * apart (founder, round 75), and Admin stays on the web. Drawn as the board's account Settings (v127 `SCREENS.acct`,
+ * `.acp`): grey grouped cards with no edge or shadow, rows with no icon, sections' titles in 600 20/26.
  */
 export default function SettingsScreen() {
   const router = useRouter();
@@ -99,30 +100,30 @@ export default function SettingsScreen() {
         <PageHead title="Settings" testID="settings-head" />
         {me ? <ProfileCard user={me.user} /> : <Skeleton height={96} radius={RADII.lg} />}
         <UsageQuotas usage={me?.usage ?? []} />
-        <ListSection>
+        <ListSection grouped>
+          {/* The first open's guide points at it: "Tap Connected AIs" (features/onboarding/spots.tsx). */}
+          <TourSpot key="connected-ais" name="cais">
+            <ListRow
+              title="Connected AIs"
+              subtitle="Ask Claude or ChatGPT about what you keep here"
+              onPress={() => router.push(LINKS.connectedAis)}
+              testID="settings-connected-ais"
+            />
+          </TourSpot>
           <ListRow
-            icon="ai"
-            title="Connected AIs"
-            subtitle="Let Claude, ChatGPT and others use your data"
-            onPress={() => router.push(LINKS.connectedAis)}
-            testID="settings-connected-ais"
-          />
-          <ListRow
-            icon="apps"
             title="Templates"
             subtitle="Whole apps to start from"
             onPress={() => router.push(LINKS.templates)}
             testID="settings-templates"
           />
         </ListSection>
-        <ListSection>
+        <ListSection grouped>
           <AppearanceRow />
         </ListSection>
-        <ListSection>
-          <ListRow icon="info" title="Privacy Policy" accessibilityRole="link" onPress={openPrivacyPolicy} />
-          <ListRow icon="text" title="Licences" onPress={() => router.push(LICENCES)} testID="settings-licences" />
+        <ListSection grouped>
+          <ListRow title="Privacy Policy" accessibilityRole="link" onPress={openPrivacyPolicy} />
+          <ListRow title="Licences" onPress={() => router.push(LICENCES)} testID="settings-licences" />
           <ListRow
-            icon="signOut"
             title="Sign Out"
             value={signingOut ? "Signing Out…" : undefined}
             accessory="none"
@@ -132,11 +133,12 @@ export default function SettingsScreen() {
           />
         </ListSection>
         {me && !me.readOnly ? (
-          <ListSection>
+          // Board v127: "Delete Account" alone in its grey card, plain red words, no chevron (acRow with no `.x`).
+          <ListSection grouped>
             <ListRow
-              icon="delete"
               title="Delete Account"
               destructive
+              accessory="none"
               onPress={() => router.push(DELETE_ACCOUNT)}
               testID="settings-delete-account"
             />
@@ -148,6 +150,7 @@ export default function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  // Its head 8 + 4 under the status bar, as Templates' (round 93).
-  content: { gap: SPACE.lg, paddingTop: SPACE.sm },
+  // Its head 4 under the status bar, PageHead's own 4 (board v127: `.tpl` starts at the bar's foot and `.topbar.tpl-hd`
+  // adds 4 down), so no top padding (Screen's content has 16 on every side); its cards 16 apart (`.acp` gap 16).
+  content: { gap: SPACE.md, paddingTop: 0 },
 });

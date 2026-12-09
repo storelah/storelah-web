@@ -21,6 +21,7 @@ import { MAX_ROWS_PER_TABLE } from "@/lib/limits";
 import type { PageFilter } from "@/lib/page-filters";
 import { isSeq, isTimestampText, isUuid } from "@/lib/route-checks";
 import { pickAmountFieldKey } from "@/lib/registry/fields";
+import { isNoteField } from "@storelah/shared/registry/fields";
 import type { CalendarConfig, ChartConfig, SummaryCardConfig, TableConfig } from "@/lib/registry/components";
 import type { TableData } from "@storelah/shared/templates/spec";
 import type { ResponseOf } from "@storelah/shared/api/contracts";
@@ -89,6 +90,8 @@ const placeText = (key: string) => sql`coalesce(${json(key)}->>'label', case whe
  * A field's value as text for grouping, sorting and comparing: a place by its words (placeText), never its stored JSON
  * with coordinates; every other type as data->>key. Use this, not text(), wherever the field's type is known.
  */
+/** A note's marks, `**`, `*` and `<u>`/`</u>`, as Postgres reads a regular expression (the search's plain words). */
+const NOTE_MARKS_RE = "\\*+|</?u>";
 const fieldText = (col: Pick<Col, "fields">, key: string) => (col.fields.find((f) => f.key === key)?.type === "location" ? placeText(key) : text(key));
 const num = (key: string) => sql`case when jsonb_typeof(${json(key)}) = 'number' then (${text(key)})::numeric end`;
 /**
@@ -1350,6 +1353,8 @@ function entryWhereSql(col: Col, w: EntryWhere): SQL {
     const like = `%${term.replace(/[%_\\]/g, (ch) => `\\${ch}`)}%`;
     const lower = term.toLowerCase();
     const matches = col.fields.flatMap((f) => {
+      // A note matches its plain words (round 97, notes/rich.ts notePlain): its marks don't stand between them.
+      if (isNoteField(f)) return [sql`regexp_replace(${fieldText(col, f.key)}, ${NOTE_MARKS_RE}, '', 'g') ilike ${like}`];
       if (f.type === "text" || f.type === "location") return [sql`${fieldText(col, f.key)} ilike ${like}`];
       if (f.type !== "select") return [];
       // A select stores the choice's value; the person (and the model) know it by its label. Both match: the labels

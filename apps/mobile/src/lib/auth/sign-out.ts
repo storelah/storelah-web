@@ -54,8 +54,8 @@ async function wipeOutbox(): Promise<boolean> {
 export async function endSession(queryClient: QueryClient): Promise<void> {
   const wiped = await wipeOutbox();
   // The session and the me cache go first. Withdrawing consent while me still holds the departing user would flip the
-  // session to needsConsent and show the consent screen for the whole sign-out round trip, where Agree would write the
-  // old user's consent back.
+  // session to needsConsent and show Sign in for the whole sign-out round trip, where Continue would write the old
+  // user's consent back. withdrawConsent also drops an agreement from Sign in still waiting for its account.
   await signOutAndReset(queryClient);
   withdrawConsent();
   // The Notifications store reads its kv key once at load; reset it too, or the next account starts from this one's

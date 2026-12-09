@@ -26,8 +26,9 @@
   --color-track: #f6f6f7;
   --color-track-ink: #52525b;
   --color-track-ink-hover: #0a0a0a;
-  /* Storelah's own blue (the sphere's lit band): its avatar and the verified badge on its official templates. */
-  --color-brand: #185aff;
+  /* Storelah's blue, Messenger blue since board round 96: its avatar, the verified badge on its official templates
+     and the app's accents. The logo's sphere and the wordmark keep their own #185aff. */
+  --color-brand: #0084ff;
   --color-ok: #16a34a;
   --color-warn: #d97706;
   --color-bad: #dc2626;
@@ -64,8 +65,6 @@
   --color-exp-3: #48cae4;
   --color-exp-4: #90e0ef;
   --color-exp-5: #caf0f8;
-  --color-new: #fff3cc;
-  --color-new-dark: #3a3114;
   /* The calendar's marks, Salary breakdown's bar and their keys: money in, commitments and spending. */
   --color-cal-in: #22a55a;
   --color-cal-commit: #e8590c;
@@ -75,8 +74,8 @@
   --color-fc-dark: #3e3e45;
   --color-over: #dc2626;
   --color-over-dark: #f87171;
-  --color-brand-tint: #e8efff;
-  --color-brand-tint-dark: #16234a;
+  --color-brand-tint: #e6f3ff;
+  --color-brand-tint-dark: #0e2c4a;
   /* An app's first and second list (To-do's Work and Personal, docs/design/todo-template): each list's colour, which
      tints its badges, and its ink, for their numbers and the key's dots. */
   --color-list-1: #2196f3;

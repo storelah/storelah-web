@@ -1,6 +1,7 @@
 /**
- * The words of the AI processing consent screen, which the Expo app (apps/mobile/app/(auth)/consent.tsx) and the web
- * (src/components/auth/ConsentGate.tsx) both show. Who processes what, by kind and job, with no vendor named
+ * The words of the AI processing consent screen, which the web (src/components/auth/ConsentGate.tsx) shows. The Expo
+ * app has no consent screen: Sign in's footnote ("By continuing, you agree to the Privacy Policy.") is its consent, and
+ * Continue records it (apps/mobile/src/lib/consent.ts). Who processes what, by kind and job, with no vendor named
  * (02-FEATURE-PARITY.md "AI consent"). Keep in step with the privacy policy (src/app/(marketing)/privacy/page.tsx);
  * which company does each job is in docs/agents/working-notes.md.
  */

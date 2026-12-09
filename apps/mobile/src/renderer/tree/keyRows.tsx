@@ -9,7 +9,7 @@ import { formatValue, holds, plainText, resolve, valueOf, type BindScope } from 
 import { currencyOf } from "@storelah/shared/money/currency";
 
 import { Text } from "@/ui/Text";
-import { FONTS, useCategoryScale, useLookInk, useTheme, useThemedStyles, type ThemeLook } from "@/ui/tokens";
+import { FONTS, useCategoryShades, useLookInk, useTheme, useThemedStyles, type ThemeLook } from "@/ui/tokens";
 
 import { useBound, useStateValue, useTree, type BlockProps } from "./bind";
 import { EyeButton } from "./hiddenAmount";
@@ -17,7 +17,7 @@ import { HiddenBar } from "./hiddenBar";
 import { Sign } from "./icons";
 import { toneColor, useCardText } from "./look";
 import { UNDER_GRID } from "./payCalendar";
-import { choiceLabels, shadeFor } from "./shades";
+import { categoryChoices, shadeFor } from "./shades";
 import { useTip } from "./Tip";
 
 type Row = {
@@ -161,18 +161,18 @@ function SwatchKeyRow({ row, scope }: { row: Row; scope: BindScope }) {
 
 function SeriesKey({ node, scope }: BlockProps & { scope: BindScope }) {
   const { col, config } = useTree();
-  const scale = useCategoryScale();
+  const shades = useCategoryShades();
   const t = useTheme();
   const themed = useThemedStyles(makeThemed);
   const points = resolve(String(node.items), scope);
   if (!Array.isArray(points) || points.length === 0) return null;
-  const labels = choiceLabels(col, config, String(node.items));
+  const choices = categoryChoices(col, config, String(node.items));
   return (
     <View style={styles.swatches} testID={node.id}>
       {(points as { label: string; value: number }[]).map(({ label, value: amount }) => (
         <SwatchRow
           key={label}
-          color={shadeFor(label, labels, scale, t.ink.ink3)}
+          color={shadeFor(label, choices, shades, t.ink.ink3)}
           label={<Text style={[styles.words, themed.words]}>{label}</Text>}
           figure={keyFigure(amount, (node.format as string) ?? "rmShort", scope.currency)}
         />

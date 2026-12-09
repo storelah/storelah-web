@@ -2,18 +2,21 @@
 // Commitments, To spend (opening to Already spent and Remaining free to spend, its part of the bar splitting in two) and
 // To save (board rounds 81b and 82), and no month header of its own: it follows the one pay month, as every card does.
 // Revision 10's card (packages/shared/test/expenses-r10.ts), which apps hold until upgraded, still draws Spent by
-// category. Spending breakdown's ring, its own card.
-import { act, fireEvent, screen } from "@testing-library/react-native";
+// category. Spending breakdown's ring, its own card: each category in its own shade by its value (board v127, round 97),
+// and with nothing spent a grey ring over every category at RM 0 (round 95).
+import { act, fireEvent, screen, within } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 import { Circle } from "react-native-svg";
 
 import {
   CALENDAR,
   DAILY_SPENDING,
+  EXPENSES_V2,
   PAY_MONTH,
   SALARY_BREAKDOWN,
   SPENDING_BREAKDOWN,
 } from "@storelah/shared/templates/expenses";
+import { previewCollection } from "@storelah/shared/templates/preview-data";
 
 import { mixHex } from "@storelah/shared/theme/chart";
 import { contrast } from "@storelah/shared/theme/palettes";
@@ -21,13 +24,17 @@ import { contrast } from "@storelah/shared/theme/palettes";
 import { qk } from "@/lib/api/queries/keys";
 import { topCategories } from "@/renderer/tree/breakdown";
 import { slices } from "@/renderer/tree/ring";
+import { shadeFor } from "@/renderer/tree/shades";
 import { treeStore } from "@/renderer/tree/store";
+import type { Collection } from "@/renderer/views";
 import { setAppearance, type Scheme } from "@/ui/appearance";
 import {
+  BLUE_LOOK,
   BREAKDOWN,
-  categoryScale,
+  CATEGORY_SHADES,
+  categoryShades,
+  CHART_EMPTY,
   COLORS,
-  EXPENSES_CATEGORIES_DARK,
   EXPENSES_LOOK,
   lookInk,
   PAGE_DARK_INK,
@@ -202,8 +209,8 @@ describe.each<Scheme>(["light", "dark"])("in %s", (scheme) => {
   // Expenses' chart scale in the scheme: turned round in dark (board `[data-look="cyan"]` dark `--b1` to `--b5`); what's
   // still free takes its spending colour.
   const chart = lookInk(EXPENSES_LOOK, scheme).scale;
-  // The categories' shades: the chart scale in light, the mid-tones in dark (round 80).
-  const scale = categoryScale(EXPENSES_LOOK, scheme);
+  // The categories' shades, each its own by its value (round 97).
+  const shades = categoryShades(EXPENSES_LOOK, scheme);
 
   test("To spend opened: its two rows with square swatches, and its part of the bar split in two blues", () => {
     act(() => setAppearance(scheme));
@@ -255,8 +262,8 @@ describe.each<Scheme>(["light", "dark"])("in %s", (scheme) => {
     act(() => setAppearance(scheme));
     drawR10();
     expect(screen.getByTestId("tree-part-Commitments")).toHaveStyle({ backgroundColor: BREAKDOWN[scheme].commit });
-    expect(screen.getByTestId("tree-part-Spent:Food")).toHaveStyle({ backgroundColor: scale[0] });
-    expect(screen.getByTestId("tree-part-Spent:Transport")).toHaveStyle({ backgroundColor: scale[1] });
+    expect(screen.getByTestId("tree-part-Spent:Food")).toHaveStyle({ backgroundColor: shades.food });
+    expect(screen.getByTestId("tree-part-Spent:Transport")).toHaveStyle({ backgroundColor: shades.transport });
     expect(screen.getByTestId("tree-part-Spent:Other")).toHaveStyle({ backgroundColor: t.ink.ink3 });
     expect(screen.getByTestId("tree-part-Still free to spend")).toHaveStyle({
       backgroundColor: mixHex(chart[1], t.ink.bg, 0.22),
@@ -282,44 +289,126 @@ describe.each<Scheme>(["light", "dark"])("in %s", (scheme) => {
     act(() => setAppearance(scheme));
     drawCards([{ id: "sb", config: SPENDING_BREAKDOWN.config, data: DATA }]);
     const strokes = screen.UNSAFE_getAllByType(Circle).map((c) => c.props.stroke);
-    expect(strokes.slice(0, 3)).toEqual([scale[0], scale[1], t.ink.ink3]);
+    expect(strokes.slice(0, 3)).toEqual([shades.food, shades.transport, t.ink.ink3]);
     expect(screen.getAllByText("Spent on")[0]).toHaveStyle({ color: t.secondaryText });
+  });
+
+  test("nothing spent: one grey ring, Spent on, and every category at RM 0 with a grey swatch in the quiet ink", () => {
+    act(() => setAppearance(scheme));
+    const none = { kind: "series", count: 0, sum: 0, points: [] };
+    const empty = { ...DATA, pages: { ...DATA.pages, "7": { ...DATA.pages["7"], reads: { cats: none } } } };
+    drawCards([{ id: "sb", config: SPENDING_BREAKDOWN.config, data: empty, table: SPENDING_TABLE }]);
+    expect(screen.queryByText("Nothing spent yet")).toBeNull();
+    const ring = screen.UNSAFE_getAllByType(Circle);
+    expect(ring).toHaveLength(1);
+    expect(ring[0].props).toMatchObject({ stroke: CHART_EMPTY[scheme], strokeWidth: 18, r: 47 });
+    expect(screen.getByLabelText("Nothing spent yet")).toBeTruthy();
+    expect(screen.getByText("Spent on")).toHaveStyle({ color: t.secondaryText });
+    const key = screen.getByTestId("ring-empty");
+    for (const name of CATEGORIES) expect(within(key).getByText(name)).toBeTruthy();
+    const zeros = within(key).getAllByText("RM 0");
+    expect(zeros).toHaveLength(CATEGORIES.length);
+    for (const zero of zeros) expect(zero).toHaveStyle({ color: t.secondaryText });
+    const swatches = key
+      .findAll((n) => typeof n.type === "string" && StyleSheet.flatten(n.props.style)?.width === 8)
+      .map((n) => StyleSheet.flatten(n.props.style).backgroundColor);
+    expect(swatches).toEqual(CATEGORIES.map(() => CHART_EMPTY[scheme]));
   });
 });
 
-// Round 80 (the founder's screenshot: a lone category drawn as a huge near-white #caf0f8 ring on the dark page).
-describe("Spending breakdown in dark: mid-tones in light's order", () => {
+/** Expenses' Spending table as the template makes it, with its eight categories (board v127 CATS). */
+const SPENDING_TABLE = previewCollection(
+  EXPENSES_V2.collections.find((c) => c.key === "expenses")!,
+) as unknown as Collection;
+const CATEGORIES = ["Food", "Transport", "Shopping", "Fun", "Groceries", "Personal care", "Health", "Other"];
+
+// Round 97 (the founder: "food should always be lightest blue, transport, shopping, etc... add 2 more fields"; round 96:
+// "this dark blue colour has to go").
+describe("each category's own shade (board v127 CAT_SHADE)", () => {
   afterEach(() => act(() => setAppearance("system")));
   const lone = { kind: "series", count: 1, sum: 22, points: [{ label: "Food", value: 22 }] };
   const loneData = { ...DATA, pages: { ...DATA.pages, "7": { ...DATA.pages["7"], reads: { cats: lone } } } };
+  const ORDER = ["food", "transport", "shopping", "groceries", "fun", "personal_care", "health"];
 
-  test("the shades lie between the template's #0077b6 and #90e0ef, strongest first as in light", () => {
-    expect(categoryScale(EXPENSES_LOOK, "dark")).toEqual(["#0077b6", "#0096c7", "#00b4d8", "#48cae4", "#90e0ef"]);
-    expect(categoryScale(EXPENSES_LOOK, "light")).toEqual(EXPENSES_LOOK.scale);
-    const onPage = EXPENSES_CATEGORIES_DARK.map((c) => contrast(c, PAGE_DARK_INK.bg));
-    // Each one more visible on the dark page than the one before, none past #90e0ef nor under #0077b6.
-    onPage.forEach((r, i) => i > 0 && expect(r).toBeGreaterThan(onPage[i - 1]));
-    expect(Math.min(...onPage)).toBeGreaterThanOrEqual(contrast("#0077b6", PAGE_DARK_INK.bg));
-    expect(Math.max(...onPage)).toBeLessThanOrEqual(contrast("#90e0ef", PAGE_DARK_INK.bg));
-    expect(EXPENSES_CATEGORIES_DARK).not.toContain(COLORS.exp5);
+  test("the board's shades, Food the lightest, then Transport, Shopping, Groceries, Fun, Personal care and Health", () => {
+    expect(CATEGORY_SHADES.light).toEqual({
+      food: "#9de3f1",
+      transport: "#6ad3e9",
+      shopping: "#34c1df",
+      groceries: "#00abd3",
+      fun: "#0094c6",
+      personal_care: "#007db9",
+      health: "#0067aa",
+    });
+    expect(CATEGORY_SHADES.dark).toEqual({
+      food: "#90e0ef",
+      transport: "#63d1e8",
+      shopping: "#34c1df",
+      groceries: "#00aed5",
+      fun: "#0099c9",
+      personal_care: "#0085be",
+      health: "#0071b2",
+    });
+    // Each a step deeper than the one before: on white each reads more, on the dark page each less, none past #90e0ef.
+    const onWhite = ORDER.map((v) => contrast(CATEGORY_SHADES.light[v], "#ffffff"));
+    onWhite.forEach((r, i) => i > 0 && expect(r).toBeGreaterThan(onWhite[i - 1]));
+    const onDark = ORDER.map((v) => contrast(CATEGORY_SHADES.dark[v], PAGE_DARK_INK.bg));
+    onDark.forEach((r, i) => i > 0 && expect(r).toBeLessThan(onDark[i - 1]));
+    expect(Math.max(...onDark)).toBeLessThanOrEqual(contrast("#90e0ef", PAGE_DARK_INK.bg));
+    // No navy.
+    for (const scheme of ["light", "dark"] as const)
+      expect(Object.values(CATEGORY_SHADES[scheme])).not.toContain("#03045e");
+    // Dark's only on Expenses' look, as the board's `[data-look="cyan"]`.
+    expect(categoryShades(EXPENSES_LOOK, "dark")).toBe(CATEGORY_SHADES.dark);
+    expect(categoryShades(EXPENSES_LOOK, "light")).toBe(CATEGORY_SHADES.light);
+    expect(categoryShades(BLUE_LOOK, "dark")).toBe(CATEGORY_SHADES.light);
   });
 
-  test("a lone Food ring, its swatch and Salary breakdown's bar all take the strongest, never #caf0f8", () => {
+  test("a shade follows the category's value, never its place among the choices; Other and the unknown are quiet", () => {
+    const choices = [
+      { value: "health", label: "Health" },
+      { value: "food", label: "Food" },
+      { value: "groceries", label: "Groceries" },
+      { value: "other", label: "Other" },
+    ];
+    const shades = CATEGORY_SHADES.light;
+    expect(shadeFor("Food", choices, shades, "quiet")).toBe("#9de3f1");
+    expect(shadeFor("Health", choices, shades, "quiet")).toBe("#0067aa");
+    expect(shadeFor("Groceries", choices, shades, "quiet")).toBe("#00abd3");
+    expect(shadeFor("Other", choices, shades, "quiet")).toBe("quiet");
+    expect(shadeFor("Bills", choices, shades, "quiet")).toBe("quiet");
+  });
+
+  test("Groceries and Personal care take their own shades in the ring and its key", () => {
+    act(() => setAppearance("light"));
+    const two = {
+      kind: "series",
+      count: 2,
+      sum: 100,
+      points: [
+        { label: "Personal care", value: 30 },
+        { label: "Groceries", value: 70 },
+      ],
+    };
+    const data = { ...DATA, pages: { ...DATA.pages, "7": { ...DATA.pages["7"], reads: { cats: two } } } };
+    drawCards([{ id: "sb", config: SPENDING_BREAKDOWN.config, data, table: SPENDING_TABLE }]);
+    expect(screen.UNSAFE_getAllByType(Circle).map((c) => c.props.stroke)).toEqual(["#00abd3", "#007db9"]);
+  });
+
+  test("a lone Food ring, its swatch and Salary breakdown's bar all take Food's shade in dark", () => {
     act(() => setAppearance("dark"));
     drawCards([
       { id: "sb", config: SPENDING_BREAKDOWN.config, data: loneData },
       { id: "s", config: R10.SALARY_BREAKDOWN.config, data: loneData },
     ]);
     const ring = screen.UNSAFE_getAllByType(Circle).map((c) => c.props.stroke);
-    expect(ring[0]).toBe("#0077b6");
-    expect(ring).not.toContain(COLORS.exp5);
-    expect(screen.getAllByTestId("tree-part-Spent:Food")[0]).toHaveStyle({ backgroundColor: "#0077b6" });
+    expect(ring[0]).toBe("#90e0ef");
+    expect(screen.getAllByTestId("tree-part-Spent:Food")[0]).toHaveStyle({ backgroundColor: "#90e0ef" });
     // The ring's key and the tree's Food row: an 8 pt swatch in the same shade.
     const swatches = screen.UNSAFE_root.findAll(
       (n) => typeof n.type === "string" && StyleSheet.flatten(n.props.style)?.width === 8,
     ).map((n) => StyleSheet.flatten(n.props.style).backgroundColor);
-    expect(swatches.filter((c) => c === "#0077b6").length).toBeGreaterThanOrEqual(2);
-    expect(swatches).not.toContain(COLORS.exp5);
+    expect(swatches.filter((c) => c === "#90e0ef").length).toBeGreaterThanOrEqual(2);
   });
 });
 

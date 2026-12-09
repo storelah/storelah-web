@@ -1,8 +1,10 @@
 // The step kinds (docs/architecture/template-foundation.md section 1, `poc.html` SCREENS): the screens setup and "Change
 // your numbers" both run. Their words come from config, and the flow around them says where the answer goes next.
-import { useEffect, useState } from "react";
-import { Keyboard, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Keyboard, Pressable, StyleSheet, TextInput, View } from "react-native";
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { scheduleOnRN } from "react-native-worklets";
 
 import { formatValue } from "@storelah/shared/blocks/bind";
 import { rmExact } from "@storelah/shared/money/values";
@@ -10,8 +12,10 @@ import { dayMonth, dayWord, type MonthDay, type Ymd } from "@storelah/shared/mon
 import { readyAmounts, type ListRow } from "@storelah/shared/templates/setup";
 import type { CurrencyCode } from "@storelah/shared/money/currency";
 
+import { UndoRing, useUndo } from "@/features/shell/UndoRing";
 import { useCurrency, useMoney } from "@/lib/currency";
-import { Icon } from "@/ui/Icon";
+import { PlusCircleGlyph, TrashGlyph } from "@/renderer/tree/icons";
+import { EASE_PAGER } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
 import { Text } from "@/ui/Text";
 import {
@@ -19,6 +23,7 @@ import {
   COLORS,
   FONTS,
   SUMMARY_BAR_DARK,
+  UNDO_RING,
   useLookInk,
   useSchemed,
   useTheme,
@@ -27,7 +32,7 @@ import {
 } from "@/ui/tokens";
 
 import { CurrencyPicker } from "./currency";
-import { AmountField, DateField, DayField, Drawer, Field } from "./Drawer";
+import { AmountField, DateField, DayField, Drawer, Field, FilledInput } from "./Drawer";
 import {
   addRowProblem,
   DAY_CHOICES,
@@ -38,7 +43,6 @@ import {
   editedAmount,
   onlyDigits,
   pressKey,
-  rowLine,
   rowsTotal,
   withCommas,
   type MoneyStep,
@@ -48,6 +52,7 @@ import {
   Cta,
   DottedTip,
   FlowScreen,
+  FOOT_PAD,
   Hint,
   Keypad,
   MoneyField,
@@ -63,7 +68,7 @@ const rm = (n: number) => formatValue(n, "number");
 /** A list's figures keep their sen, so a row says what it stores and the tally adds up to the sen. */
 const exact = (n: number) => rmExact(Math.round(n * 100));
 
-type Chrome = { onBack: () => void; step: number; total: number };
+type Chrome = { onBack: () => void; step: number; steps: readonly string[] };
 
 /** "What's your salary?": the amount on the number pad, checked as it's typed. */
 export function MoneyScreen({
@@ -149,52 +154,99 @@ export function DayScreen({
   );
 }
 
-/** Tapping a row: its Amount, On and Ends. */
+/**
+ * A commitment's drawer (board v127 SHEETS.commit): "Add a commitment" from the table's last row, with What, Amount and
+ * Due, or a row's own (its name the title) with its What, Amount, Due and Ends, Save, and Remove in red under it
+ * (`.btn-del`, removeCommit: at once, no Undo). Checked as Add or Save is pressed.
+ */
 function RowSheet({
   row,
+  rows,
+  noName,
   ends,
   around,
   floor,
   onSave,
+  onRemove,
   onClose,
 }: {
-  row: ListRow;
+  /** The row opened, or null to add one. */
+  row: ListRow | null;
+  /** The list as it stands: a new name may not be on it already. */
+  rows: readonly ListRow[];
+  noName: string;
   /** The list keeps end dates. */
   ends: boolean;
   around: Ymd;
   /** It can't end before this. */
   floor?: Ymd;
   onSave: (row: ListRow) => void;
+  /** Takes the opened row off the list. */
+  onRemove: () => void;
   onClose: () => void;
 }) {
-  const stored = Number(row.amount);
+  const stored = row ? Number(row.amount) : 0;
   // A stored amount with sen shows them, and is kept exactly unless it's edited.
   const sen = !Number.isInteger(stored);
-  const [digits, setDigits] = useState(amountDigits(stored));
-  const [day, setDay] = useState<MonthDay>(row.day as MonthDay);
-  const [until, setUntil] = useState<Ymd | null>(typeof row.until === "string" ? row.until : null);
+  const [what, setWhat] = useState(row ? String(row.what) : "");
+  const [digits, setDigits] = useState(row ? amountDigits(stored) : "");
+  const [day, setDay] = useState<MonthDay>(row ? (row.day as MonthDay) : 1);
+  const [until, setUntil] = useState<Ymd | null>(typeof row?.until === "string" ? row.until : null);
   const [problem, setProblem] = useState<{ field: string; text: string } | null>(null);
   const { unit } = useCurrency();
+  const themed = useThemedStyles(makeThemed);
   const save = () => {
-    if (digits === "" || Number(digits) < 1)
-      return setProblem({ field: "amount", text: `Enter an amount in ${unit}.` });
+    if (!row) {
+      const found = addRowProblem(rows, what, digits, noName, unit);
+      if (found) return setProblem(found);
+      return onSave({ what: what.trim(), amount: Number(digits), day });
+    }
+    // Its own name may stay; another row's may not be taken.
+    const found = addRowProblem(
+      rows.filter((r) => r !== row),
+      what,
+      digits,
+      noName,
+      unit,
+    );
+    if (found) return setProblem(found);
     if (until && floor && until < floor) return setProblem({ field: "until", text: "It can't end before it starts." });
     const { until: _gone, ...rest } = row;
-    onSave({ ...rest, amount: editedAmount(stored, digits), day, ...(until ? { until } : {}) });
+    onSave({ ...rest, what: what.trim(), amount: editedAmount(stored, digits), day, ...(until ? { until } : {}) });
   };
   return (
-    <Drawer title={String(row.what)} onClose={onClose} testID="row-sheet">
+    <Drawer title={row ? String(row.what) : "Add a commitment"} onClose={onClose} testID="row-sheet">
+      <Field label="What">
+        <FilledInput
+          value={what}
+          onChangeText={(text) => {
+            setWhat(text);
+            if (problem) setProblem(null);
+          }}
+          placeholder="Insurance"
+          maxLength={24}
+          autoComplete="off"
+          autoFocus={!row}
+          bad={problem?.field === "what"}
+          accessibilityLabel="What"
+          testID="row-what"
+        />
+      </Field>
       <Field label="Amount">
         <AmountField
           digits={digits}
-          onChange={setDigits}
+          onChange={(next) => {
+            setDigits(next);
+            if (problem) setProblem(null);
+          }}
           decimal={sen}
+          placeholder="0"
           bad={problem?.field === "amount"}
           testID="row-amount"
         />
       </Field>
-      <DayField label="On" day={day} onChange={setDay} testID="row-day" />
-      {ends ? (
+      <DayField label="Due" day={day} onChange={setDay} testID="row-day" />
+      {ends && row ? (
         <DateField
           label="Ends"
           value={until}
@@ -206,12 +258,95 @@ function RowSheet({
         />
       ) : null}
       <Hint text={problem?.text ?? ""} bad testID="row-hint" />
-      <Cta label="Save" paper onPress={save} testID="row-save" />
+      <Cta label={row ? "Save" : "Add"} paper onPress={save} testID="row-save" />
+      {row ? (
+        <Pressable
+          onPress={onRemove}
+          accessibilityRole="button"
+          accessibilityLabel="Remove"
+          style={({ pressed }) => [styles.remove, pressed ? themed.surface : null]}
+          testID="row-remove"
+        >
+          <Text style={[styles.removeWords, themed.over]}>Remove</Text>
+        </Pressable>
+      ) : null}
     </Drawer>
   );
 }
 
-/** "Your monthly commitments": the list, a row to add, and the tally down to Left. */
+/** The commitments table (board v127 `.ctab`): What takes the rest, then Amount, Due and the trash. */
+export const CTAB = { amount: 116, due: 96, trash: 44, head: 32, row: 48, add: 52, foldMs: 200 } as const;
+
+/** A row folding away (200 ms; at once under Reduce Motion), then `onFolded`. */
+function FoldRow({ folding, onFolded, children }: { folding: boolean; onFolded: () => void; children: ReactNode }) {
+  const reduced = useReducedMotion();
+  const open = useSharedValue(1);
+  useEffect(() => {
+    if (!folding) return;
+    if (reduced) return onFolded();
+    open.set(
+      withTiming(0, { duration: CTAB.foldMs, easing: EASE_PAGER }, (done) => {
+        if (done) scheduleOnRN(onFolded);
+      }),
+    );
+    // Once, as it starts folding.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [folding]);
+  const folded = useAnimatedStyle(() => ({ height: open.get() * CTAB.row, opacity: open.get() }));
+  return <Animated.View style={[styles.fold, folded]}>{children}</Animated.View>;
+}
+
+type TallyPart = { label: string; figure: string };
+
+/**
+ * Salary − Commitments = Balance, read across (board v127 `.ctally`), held over Next: short, the total says "Short by"
+ * in red.
+ */
+function CommitTally({ parts, bad }: { parts: readonly [TallyPart, TallyPart, TallyPart]; bad: boolean }) {
+  const themed = useThemedStyles(makeThemed);
+  const [first, out, total] = parts;
+  return (
+    <View
+      style={[styles.ctally, themed.surface]}
+      accessible
+      accessibilityLabel={`${first.label} ${first.figure}, ${out.label} ${out.figure}, ${total.label} ${total.figure}`}
+      testID="flow-tally"
+    >
+      {[first, null, out, null, total].map((part, k) =>
+        part ? (
+          <View key={k} style={[styles.ctallyPart, k === 4 ? styles.ctallyTotal : null]}>
+            <Text style={[styles.ctallyLabel, themed.secondary, k === 4 && bad ? themed.over : null]} numberOfLines={1}>
+              {part.label}
+            </Text>
+            <Text
+              style={[
+                styles.ctallyValue,
+                k === 4 ? styles.ctallyValueTotal : null,
+                themed.ink,
+                k === 4 && bad ? themed.over : null,
+              ]}
+              tabular
+              numberOfLines={1}
+            >
+              {part.figure}
+            </Text>
+          </View>
+        ) : (
+          <Text key={k} style={[styles.ctallySign, themed.secondary]}>
+            {k === 1 ? "−" : "="}
+          </Text>
+        ),
+      )}
+    </View>
+  );
+}
+
+/**
+ * "Your monthly commitments" (board v127 SCREENS.commits): a table of What, Amount and Due (as an ordinal: 1st, 5th, Last
+ * day), each row opening its drawer and its trash at the right; "+ Add a commitment" as the last row; the tally and Next
+ * at the foot. A trash folds the row away and offers Undo on the undo ring, lifted over the tally; opening a row or Add
+ * makes a delete still waiting for its Undo final, as leaving the screen does.
+ */
 export function ListScreen({
   chrome,
   title,
@@ -248,152 +383,164 @@ export function ListScreen({
   /** What the engine said about the last try. */
   error?: string;
 }) {
-  const [what, setWhat] = useState("");
-  const [digits, setDigits] = useState("");
-  const [day, setDay] = useState<MonthDay>(1);
-  const [picking, setPicking] = useState(false);
   const [editing, setEditing] = useState<number | null>(opened >= 0 ? opened : null);
-  const [problem, setProblem] = useState<{ field: "what" | "amount"; text: string } | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [folding, setFolding] = useState<string | null>(null);
+  const [footHeight, setFootHeight] = useState(0);
+  const { bottom } = useSafeAreaInsets();
   const out = rowsTotal(rows);
   const left = tally.from - out;
   const short = left <= 0;
   const currency = useCurrency();
-  const t = useTheme();
-  const flow = useFlowText();
   const themed = useThemedStyles(makeThemed);
-
-  const add = () => {
-    const found = addRowProblem(rows, what, digits, noName, currency.unit);
-    if (found) return setProblem(found);
-    onRows([...rows, { what: what.trim(), amount: Number(digits), day }]);
-    setWhat("");
-    setDigits("");
-    setProblem(null);
-    Keyboard.dismiss();
+  const t = useTheme();
+  const offerUndo = useUndo((s) => s.offerUndo);
+  // The rows as they stand, for an Undo taken after they changed.
+  const latest = useRef({ rows, onRows });
+  useLayoutEffect(() => {
+    latest.current = { rows, onRows };
+  });
+  // The Undo of the last delete, while its ring may still show.
+  const pending = useRef<(() => void) | null>(null);
+  const settle = () => {
+    if (pending.current) useUndo.getState().withdraw(pending.current);
+    pending.current = null;
   };
-  const lines: TallyRow[] = [
-    { label: tally.firstLabel, value: rm(tally.from) },
-    { label: "Commitments", value: `− ${exact(out)}` },
-    { label: short ? tally.shortLabel : tally.label, value: exact(Math.abs(left)), total: true },
-  ];
+  // Leaving the screen makes a delete final: the ring is this screen's.
+  useEffect(() => settle, []);
+
+  const money = (n: number) => `${currency.prefix}${exact(n)}`;
+  // A row is known by its name: names are unique on the list, and a change's rows are made afresh each time it draws.
+  const dropped = (row: ListRow) => {
+    setFolding(null);
+    const now = latest.current.rows;
+    const at = now.findIndex((r) => String(r.what) === String(row.what));
+    if (at < 0) return;
+    latest.current.onRows(now.filter((_, k) => k !== at));
+    const undo = () => {
+      pending.current = null;
+      const back = [...latest.current.rows];
+      back.splice(Math.min(at, back.length), 0, row);
+      latest.current.onRows(back);
+    };
+    pending.current = undo;
+    offerUndo(`${row.what} deleted`, undo);
+  };
+  const open = (i: number | "add") => {
+    settle();
+    if (i === "add") setAdding(true);
+    else setEditing(i);
+  };
+  const parts = [
+    { label: tally.firstLabel, figure: money(tally.from) },
+    { label: "Commitments", figure: money(out) },
+    { label: short ? tally.shortLabel : tally.label, figure: money(Math.abs(left)) },
+  ] as const;
+  // The ring's foot: 12 over the tally, which stands over Next in the foot (UndoRing adds its own 16).
+  const ringAbove = footHeight + Math.max(bottom, FOOT_PAD) - (UNDO_RING.lift - RING_OVER_TALLY);
   return (
     <FlowScreen
       {...chrome}
       scroll
-      endInSight
       testID="flow-list-screen"
-      foot={<Cta label="Next" disabled={short && !allowShort} loading={loading} onPress={onNext} testID="flow-next" />}
+      foot={
+        <>
+          <View
+            style={styles.footStack}
+            onLayout={(e) => setFootHeight(e.nativeEvent.layout.height)}
+            testID="flow-list-foot"
+          >
+            <CommitTally parts={parts} bad={short} />
+            <Cta label="Next" disabled={short && !allowShort} loading={loading} onPress={onNext} testID="flow-next" />
+          </View>
+          {footHeight ? <UndoRing above={ringAbove} /> : null}
+        </>
+      }
     >
       <Question title={title} sub={sub} />
-      <ScrollView style={[styles.list, themed.surface]} keyboardShouldPersistTaps="handled" testID="flow-list">
-        {rows.map((row, i) => (
-          <Pressable
-            key={String(row.what)}
-            onPress={() => setEditing(i)}
-            accessibilityRole="button"
-            accessibilityLabel={`${row.what}, ${currency.prefix}${exact(Number(row.amount))}`}
-            style={[styles.row, i === rows.length - 1 ? null : [styles.rowLine, themed.rowLine]]}
-            testID={`flow-row-${i}`}
-          >
-            <View style={styles.rowText}>
-              <Text style={flow.body} numberOfLines={1}>
-                {String(row.what)}
-              </Text>
-              <Text style={[styles.rowDay, themed.secondary]} numberOfLines={1}>
-                {rowLine(row.day as MonthDay, typeof row.until === "string" ? row.until : null)}
-              </Text>
-            </View>
-            <Text style={flow.body} tabular>
-              {exact(Number(row.amount))}
-            </Text>
-            <PressableScale
-              onPress={() => onRows(rows.filter((_, at) => at !== i))}
-              accessibilityRole="button"
-              accessibilityLabel={`Remove ${row.what}`}
-              style={styles.remove}
-              testID={`flow-row-${i}-remove`}
-            >
-              <Icon name="close" size={16} tone="ink3" />
-            </PressableScale>
-          </Pressable>
-        ))}
-      </ScrollView>
-      <View style={styles.addRow}>
-        <TextInput
-          value={what}
-          onChangeText={(t) => {
-            setWhat(t);
-            if (problem) setProblem(null);
-          }}
-          placeholder="What"
-          placeholderTextColor={t.secondaryText}
-          keyboardAppearance={t.keyboard}
-          maxLength={24}
-          accessibilityLabel="What"
-          style={[styles.addInput, themed.input, styles.addWhat, problem?.field === "what" ? themed.addBad : null]}
-          testID="flow-add-what"
-        />
-        <TextInput
-          value={withCommas(digits)}
-          onChangeText={(t) => {
-            setDigits(onlyDigits(t));
-            if (problem) setProblem(null);
-          }}
-          placeholder={currency.symbol}
-          placeholderTextColor={t.secondaryText}
-          keyboardAppearance={t.keyboard}
-          keyboardType="number-pad"
-          accessibilityLabel={`Amount in ${currency.unit}`}
-          style={[styles.addInput, themed.input, styles.addAmount, problem?.field === "amount" ? themed.addBad : null]}
-          testID="flow-add-amount"
-        />
-        <Pressable
-          onPress={() => setPicking(true)}
-          accessibilityRole="button"
-          accessibilityLabel={`Day of the month, ${dayWord(day)}`}
-          style={[styles.addInput, themed.input, styles.addDay]}
-          testID="flow-add-day"
-        >
-          <Text style={flow.body} numberOfLines={1}>
-            {dayWord(day)}
+      <View style={styles.ctab} testID="flow-list">
+        <View style={[styles.ctabHead, themed.surface, themed.rowLine]} accessibilityElementsHidden>
+          <Text style={[styles.headWords, styles.cellWhat, themed.secondary]} numberOfLines={1}>
+            What
           </Text>
-          <Icon name="chevronDown" size={14} tone="ink" />
-        </Pressable>
-        <PressableScale
-          onPress={add}
+          <Text style={[styles.headWords, styles.cellAmount, themed.secondary]} numberOfLines={1}>
+            {`Amount (${currency.symbol})`}
+          </Text>
+          <Text style={[styles.headWords, styles.cellDue, themed.secondary]} numberOfLines={1}>
+            Due
+          </Text>
+          <View style={styles.cellTrash} />
+        </View>
+        {rows.map((row, i) => {
+          const due = dayWord(row.day as MonthDay);
+          return (
+            <FoldRow key={String(row.what)} folding={folding === String(row.what)} onFolded={() => dropped(row)}>
+              <Pressable
+                onPress={() => open(i)}
+                accessibilityRole="button"
+                accessibilityLabel={`${row.what}, ${money(Number(row.amount))}, due on the ${due === "Last day" ? "last day" : due}`}
+                style={({ pressed }) => [styles.crow, themed.rowLine, pressed ? themed.surface : null]}
+                testID={`flow-row-${i}`}
+              >
+                <Text style={[styles.rowWords, styles.cellWhat, themed.ink]} numberOfLines={1}>
+                  {String(row.what)}
+                </Text>
+                <Text style={[styles.rowWords, styles.cellAmount, themed.ink2]} tabular numberOfLines={1}>
+                  {exact(Number(row.amount))}
+                </Text>
+                <Text
+                  style={[styles.rowWords, styles.cellDue, themed.ink2]}
+                  numberOfLines={1}
+                  testID={`flow-row-${i}-due`}
+                >
+                  {due}
+                </Text>
+                <View style={styles.cellTrash} />
+              </Pressable>
+              <Pressable
+                onPress={() => setFolding(String(row.what))}
+                disabled={folding !== null}
+                accessibilityRole="button"
+                accessibilityLabel={`Delete ${row.what}`}
+                style={({ pressed }) => [styles.trash, pressed ? themed.surface : null]}
+                testID={`flow-row-${i}-delete`}
+              >
+                <TrashGlyph size={20} color={t.ink.ink3} />
+              </Pressable>
+            </FoldRow>
+          );
+        })}
+        <Pressable
+          onPress={() => open("add")}
           accessibilityRole="button"
-          accessibilityLabel="Add"
-          style={styles.addGo}
+          accessibilityLabel="Add a commitment"
+          style={({ pressed }) => [styles.cadd, themed.rowLine, pressed ? themed.surface : null]}
           testID="flow-add"
         >
-          <Icon name="add" size={20} tone="onStrong" strokeWidth={2} />
-        </PressableScale>
+          <PlusCircleGlyph color={t.brandInk} />
+          <Text style={[styles.caddWords, { color: t.brandInk }]}>Add a commitment</Text>
+        </Pressable>
       </View>
-      <Hint text={problem?.text ?? error} bad={!!problem || !!error} testID="flow-add-hint" />
-      <View style={styles.tallyEnd}>
-        <Tally rows={lines} bad={short} testID="flow-tally" />
-      </View>
-      {picking ? (
-        <Drawer title="Day of the month" onClose={() => setPicking(false)} testID="day-sheet">
-          <Wheel
-            labels={DAY_LABELS}
-            start={dayIndex(day)}
-            onPick={(i) => setDay(DAY_CHOICES[i])}
-            label="Day of the month"
-            testID="wheel-add-day"
-          />
-          <Cta label="Done" paper onPress={() => setPicking(false)} testID="day-done" />
-        </Drawer>
-      ) : null}
-      {editing !== null && rows[editing] ? (
+      {error ? <Hint text={error} bad testID="flow-add-hint" /> : null}
+      {adding || (editing !== null && rows[editing]) ? (
         <RowSheet
-          row={rows[editing]}
+          row={adding ? null : rows[editing ?? -1]}
+          rows={rows}
+          noName={noName}
           ends={ends}
           around={around}
           floor={floor}
-          onClose={() => setEditing(null)}
+          onClose={() => {
+            setAdding(false);
+            setEditing(null);
+          }}
           onSave={(row) => {
-            onRows(rows.map((r, at) => (at === editing ? row : r)));
+            onRows(adding ? [...rows, row] : rows.map((r, at) => (at === editing ? row : r)));
+            setAdding(false);
+            setEditing(null);
+          }}
+          onRemove={() => {
+            onRows(rows.filter((_, at) => at !== editing));
             setEditing(null);
           }}
         />
@@ -401,6 +548,9 @@ export function ListScreen({
     </FlowScreen>
   );
 }
+
+/** The undo ring stands 12 over the tally (board v127 `--ur-lift`). */
+const RING_OVER_TALLY = 12;
 
 /** The save step's colours, from the theme (board `.amts`, `.money-field.other`, `.save-line`). */
 const makeSaveLook = (t: ThemeLook) => ({
@@ -421,9 +571,10 @@ const makeSaveLook = (t: ThemeLook) => ({
 
 /**
  * "How much do you want to save?" (board SCREENS.save, the founder's savings model): ready amounts from what is left
- * after commitments as radios, two to a row, or another typed in "Other amount"; under them its share of what is left and
- * what that leaves to spend, or in red that it is more than what is left. Next waits for an amount that fits. Never a
- * percentage to pick: the share is only said.
+ * after commitments as radios, two to a row, or another typed in "Other amount"; under them, only when it is more than
+ * what is left, a red line says so (round 95: no share line). Next waits for an amount that fits. Never a percentage.
+ * The Other amount field has no ring while typed in (round 97, the caret shows it); a typed amount rings it in brand
+ * blue (`.money-field.other.on`), red when it is too much.
  */
 export function SaveScreen({
   chrome,
@@ -458,14 +609,9 @@ export function SaveScreen({
   const ready = readyAmounts(left, shares);
   const typed = save !== null && !ready.includes(save);
   const [digits, setDigits] = useState(typed && save !== null ? String(save) : "");
-  const [focused, setFocused] = useState(false);
   const over = save !== null && save > left;
-  const line =
-    save === null
-      ? ""
-      : over
-        ? `More than the ${amount(left)} left after commitments.`
-        : `**${left > 0 ? Math.round((save / left) * 100) : 0}%** of what's left · **${amount(left - save)}** to spend`;
+  // Round 95 (the founder, on "26% of what's left · RM 2,570 to spend": "Not needed."): only the over-the-limit line.
+  const line = over ? `More than the ${amount(left)} left after commitments.` : "";
   return (
     <FlowScreen
       {...chrome}
@@ -501,7 +647,7 @@ export function SaveScreen({
           );
         })}
       </View>
-      <View style={[styles.other, look.other, over && typed ? look.otherBad : focused || typed ? look.otherOn : null]}>
+      <View style={[styles.other, look.other, over && typed ? look.otherBad : typed ? look.otherOn : null]}>
         {digits ? <Text style={[styles.otherSym, look.sym]}>{currency.prefix.trim()}</Text> : null}
         <TextInput
           value={withCommas(digits)}
@@ -510,10 +656,10 @@ export function SaveScreen({
             setDigits(next);
             onSave(next ? Number(next) : null);
           }}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
           placeholder="Other amount"
           placeholderTextColor={look.placeholder}
+          selectionColor={t.brandInk}
+          cursorColor={t.brandInk}
           keyboardAppearance={t.keyboard}
           keyboardType="number-pad"
           returnKeyType="done"
@@ -522,11 +668,9 @@ export function SaveScreen({
           testID="flow-save-other"
         />
       </View>
-      <BoldLine
-        text={line}
-        style={[styles.saveLine, over ? [styles.saveLineBad, look.lineBad] : look.line]}
-        testID="flow-save-line"
-      />
+      {line ? (
+        <BoldLine text={line} style={[styles.saveLine, styles.saveLineBad, look.lineBad]} testID="flow-save-line" />
+      ) : null}
     </FlowScreen>
   );
 }
@@ -678,7 +822,6 @@ export function NumbersScreen({
   parts,
   say,
   sub,
-  calc,
   lead,
   figure,
   unit,
@@ -694,7 +837,6 @@ export function NumbersScreen({
   parts: readonly NumbersPart[];
   say: string;
   sub: string;
-  calc: string;
   lead: string;
   figure: string;
   unit?: string;
@@ -774,9 +916,6 @@ export function NumbersScreen({
         <Text style={[styles.when, themed.secondary]} tabular>
           {sub}
         </Text>
-        <Text style={[styles.calc, themed.calc]} tabular>
-          {calc}
-        </Text>
       </View>
       <View style={styles.rate}>
         <Text style={flow.sub}>{lead}</Text>
@@ -796,34 +935,58 @@ export const rangeWords = (from: Ymd, to: Ymd, days: number) => `${dayMonth(from
 const styles = StyleSheet.create({
   grow: { flex: 1 },
   picked: { textAlign: "center", paddingHorizontal: 12 },
-  list: {
-    flexGrow: 0,
-    flexShrink: 1,
-    minHeight: 120,
-    maxHeight: 300,
+  // `.ctab`: the page's full width, a 32 grey header strip, 48 rows on hairlines.
+  ctab: { marginHorizontal: -16 },
+  ctabHead: { flexDirection: "row", alignItems: "center", height: CTAB.head, borderBottomWidth: 1 },
+  headWords: { fontFamily: FONTS.medium, fontSize: 15, lineHeight: 20 },
+  cellWhat: { flex: 1, minWidth: 0, paddingLeft: 16, paddingRight: 12 },
+  cellAmount: { width: CTAB.amount, paddingHorizontal: 12, textAlign: "right" },
+  cellDue: { width: CTAB.due, paddingHorizontal: 12 },
+  cellTrash: { width: CTAB.trash },
+  fold: { height: CTAB.row, overflow: "hidden" },
+  crow: { flexDirection: "row", alignItems: "center", height: CTAB.row, borderBottomWidth: 1 },
+  rowWords: { fontFamily: FONTS.regular, fontSize: 18, lineHeight: 24 },
+  // `.cdel`: a 44 target over the fourth column, 4 in from the right, Lucide's trash-2 in the quiet ink.
+  trash: {
+    position: "absolute",
+    top: 0,
+    right: 4,
+    width: CTAB.trash,
+    height: CTAB.row - 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  // `.cadd`: the last row, 52 high, a plus-circle 10 before its words in the brand's blue.
+  cadd: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    height: CTAB.add,
+    paddingHorizontal: 16,
+    borderBottomWidth: 1,
+  },
+  caddWords: { fontFamily: FONTS.medium, fontSize: 18, lineHeight: 24 },
+  // A row's Remove (board `.btn-del`): 44 tall, a pill, 500 18 in the over red.
+  remove: { height: 44, borderRadius: 999, alignItems: "center", justifyContent: "center" },
+  removeWords: { fontFamily: FONTS.medium, fontSize: 18, lineHeight: 24 },
+  // The foot's tally over Next, 12 apart (`.foot` gap).
+  footStack: { gap: 12 },
+  // `.ctally`: read across, 12 by 16 in, round 20 on the soft grey; each part its label over its figure.
+  ctally: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    justifyContent: "space-between",
+    gap: 8,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
     borderRadius: 20,
   },
-  row: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 6, paddingLeft: 16, paddingRight: 6 },
-  rowLine: { borderBottomWidth: 1 },
-  rowText: { flex: 1, minWidth: 0 },
-  rowDay: { fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18 },
-  remove: { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center" },
-  addRow: { flexDirection: "row", gap: 6 },
-  addInput: {
-    minHeight: 42,
-    justifyContent: "center",
-    borderRadius: 10,
-    paddingVertical: 9,
-    paddingHorizontal: 10,
-    fontFamily: FONTS.regular,
-    fontSize: 18,
-    lineHeight: 24,
-  },
-  addWhat: { flex: 1.4, minWidth: 0 },
-  addAmount: { flex: 1, minWidth: 0 },
-  addDay: { width: 70, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingRight: 6 },
-  addGo: { width: 40, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.brand },
-  tallyEnd: { marginTop: "auto" },
+  ctallyPart: { gap: 2, minWidth: 0, flexShrink: 1 },
+  ctallyTotal: { alignItems: "flex-end" },
+  ctallyLabel: { fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18 },
+  ctallyValue: { fontFamily: FONTS.medium, fontSize: 18, lineHeight: 24 },
+  ctallyValueTotal: { fontFamily: FONTS.semibold },
+  ctallySign: { fontFamily: FONTS.regular, fontSize: 18, lineHeight: 24 },
   // `.amts`: two to a row, 8 apart; each 60 high, round 16, 600 20/26.
   amounts: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   amount: {
@@ -894,17 +1057,9 @@ const styles = StyleSheet.create({
   salarySwatch: { width: 10, height: 10, borderRadius: 3 },
   salaryLabel: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22 },
   salaryValue: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22 },
-  // `.spm`: what the pay month has, its dates 2 under it, then the sum under a hairline 12 below.
+  // `.spm`: what the pay month has, and its dates 2 under it (board v127: no "÷ days" sum under them).
   say: { fontFamily: FONTS.regular, fontSize: 20, lineHeight: 26, fontVariant: ["tabular-nums"] },
   when: { marginTop: 2, fontFamily: FONTS.regular, fontSize: 14, lineHeight: 18 },
-  calc: {
-    marginTop: 12,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    fontFamily: FONTS.regular,
-    fontSize: 16,
-    lineHeight: 22,
-  },
   // `.srate`: 28 under the cards (inside the screen's gap of 16), centred: the label, the rate, "a day".
   rate: { alignItems: "center", gap: 2, paddingTop: 28, paddingBottom: 4 },
   big: { fontFamily: FONTS.semibold, fontSize: 64, lineHeight: 70, letterSpacing: -2 },
@@ -916,11 +1071,9 @@ const makeThemed = (t: ThemeLook) =>
   StyleSheet.create({
     surface: { backgroundColor: t.ink.surface },
     rowLine: { borderBottomColor: t.ink.line },
-    input: { color: t.ink.ink, backgroundColor: t.ink.surface },
-    addBad: { borderWidth: 1.5, borderColor: t.over },
+    over: { color: t.over },
     ink: { color: t.ink.ink },
     ink2: { color: t.ink.ink2 },
     secondary: { color: t.secondaryText },
     spanLine: { borderColor: t.ink.lineStrong },
-    calc: { borderTopColor: t.ink.line, color: t.ink.ink2 },
   });

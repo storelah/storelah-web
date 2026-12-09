@@ -12,18 +12,15 @@
  *                  never a locked one
  */
 import type { WritePolicy } from "@storelah/shared/domain/enums";
+import { isNoteLike } from "@storelah/shared/registry/fields";
 import type { Field } from "@/lib/db/schema";
 import { cleanTextSpan, fieldUnit } from "./record";
 import type { CaptureConfig } from "./config";
 import { canonicalUnit, looksLikeIngest, singular } from "./parse";
 import type { Candidate, JevAnswer, ParsedValues } from "./types";
 
-const NOTE_LIKE = /\b(note|notes|description|details?|remarks?|memo|comments?|content|body|journal|summary|reason|log)\b/i;
-
-/** A text field that takes free prose (notes, description) rather than a short name (item, title, client). */
-export function isNoteLike(f: Pick<Field, "key" | "label">): boolean {
-  return NOTE_LIKE.test(f.key.replace(/_/g, " ")) || NOTE_LIKE.test(f.label);
-}
+/** A text field that takes free prose (notes, description) rather than a short name: in shared, for the web's display too. */
+export { isNoteLike };
 
 /** Option key meaning "no table fits", offered on the routing question (re-exported by DECIDE/questions.ts as NONE). */
 export const NONE_KEY = "none_of_these";

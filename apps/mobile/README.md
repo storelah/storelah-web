@@ -47,7 +47,7 @@ Another simulator: `IOS_DEVICE="iPhone 18 Pro Max" pnpm mobile`. Build log: `ios
   with `xcodebuild … CODE_SIGNING_ALLOWED=NO` and install with `xcrun simctl install`.
 - Deep links (`storelah://…`): `xcrun simctl openurl` stops at an "Open in Storelah?" alert it cannot tap. Pass the
   URL to `xcrun simctl launch booted com.storelah.app --initialUrl <url>`, or use the Maestro sign-in flow.
-- Sign in with Google, enter the invite code, accept consent, record one clip.
+- Sign in with Google (its footnote is the consent), enter the invite code, record one clip.
 
 ### 4. Physical iPhone
 

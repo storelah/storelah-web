@@ -46,6 +46,9 @@ export const FONTS = {
   semibold: "Geist-SemiBold",
   /** Page titles and an app band's name only (board round 60 S7: "700 only on the two title roles"). */
   bold: "Geist-Bold",
+  /** A note's italic (round 97), and its bold italic (a note's bold is SemiBold, `.sv-note strong`). */
+  italic: "Geist-Italic",
+  semiboldItalic: "Geist-SemiBoldItalic",
   mono: "GeistMono-Regular",
   monoMedium: "GeistMono-Medium",
 } as const;
@@ -467,6 +470,7 @@ export const SAVED_GREEN: Schemed<{ fill: string; ink: string }> = {
  */
 export const CAPTURE_CARD: Schemed<{
   bg: string;
+  /** Its 1 px grey outline (round 96, `--line-strong`), in every state: working, saved and refused. */
   edge: string;
   track: string;
   a: string;
@@ -480,10 +484,10 @@ export const CAPTURE_CARD: Schemed<{
 }> = {
   light: {
     bg: "#ffffff",
-    edge: "rgba(0, 0, 0, 0.06)",
+    edge: "#d4d4d8",
     track: "#ececf0",
-    a: "#185aff",
-    b: "#6b97ff",
+    a: "#0084ff",
+    b: "#5cb0ff",
     // Apple's system green once saved (round 44), its words in the darker green that reads 4.5:1 on white.
     ok: SAVED_GREEN.light.fill,
     okInk: SAVED_GREEN.light.ink,
@@ -493,10 +497,10 @@ export const CAPTURE_CARD: Schemed<{
   },
   dark: {
     bg: "#1f1f22",
-    edge: "rgba(255, 255, 255, 0.08)",
+    edge: "#3d3d43",
     track: "#34343b",
-    a: "#6b97ff",
-    b: "#9db9ff",
+    a: "#5cb0ff",
+    b: "#93cbff",
     ok: SAVED_GREEN.dark.fill,
     okInk: SAVED_GREEN.dark.ink,
     ink: "#f4f4f5",
@@ -504,8 +508,14 @@ export const CAPTURE_CARD: Schemed<{
     tick: "#ffffff",
   },
 };
-/** The card's lift, and its hairline edge as a spread of its own (`.mic-job` box-shadow). */
+/** The card's lift (`.mic-job` box-shadow); its outline is a spread of its own (captureCardShadow). */
 export const CAPTURE_CARD_SHADOW = "0 16px 40px rgba(0, 0, 0, 0.14)";
+
+/**
+ * The capture card's and its drop chip's shadow (round 96: "it should have an outline"): the soft lift, then a 1 px
+ * outline in `edge` drawn as a spread (`.mic-job { box-shadow: 0 16px 40px rgba(0, 0, 0, .14), 0 0 0 1px var(--line-strong) }`).
+ */
+export const captureCardShadow = (edge: string) => `${CAPTURE_CARD_SHADOW}, 0 0 0 1px ${edge}`;
 
 /**
  * The drawer that rises from the mic while it is held (`poc.html` v70 .mic-drawer, .mic-dim): the page's own ground over
@@ -594,6 +604,38 @@ export const LOGO_STOPS = [
   ["0.62", "#043ecd"],
   ["1", "#0432aa"],
 ] as const;
+
+/**
+ * Sign in (board v127 round 94 `.au-wel`, round 96 `r96Picture`), the same in both themes: the mesh (the Expenses
+ * palette's navy to cyan, two lights over it and a navy veil at the top), the picture's white cards lifted in a deep
+ * shade of the brand blue, the still week's floor, and Google's own button and G.
+ */
+export const SIGN_IN = {
+  mesh: {
+    ground: ["#03045e", "#0077b6", "#00b4d8"],
+    low: ["#00b4d8", "rgba(0, 180, 216, 0)"],
+    high: ["#90e0ef", "rgba(144, 224, 239, 0)"],
+    veil: ["rgba(3, 4, 94, 0.55)", "rgba(3, 4, 94, 0)"],
+  },
+  /** The cards, the bars' white and the sticker's rim. */
+  white: "#ffffff",
+  /** The deep shade of the brand blue every shadow in the picture is cast in. */
+  shade: "#003a70",
+  cardShadow: "0 1px 2px rgba(0, 58, 112, 0.12), 0 12px 32px -8px rgba(0, 58, 112, 0.34)",
+  questionShadow: "0 10px 24px -10px rgba(0, 58, 112, 0.55)",
+  floor: "#f4f7fb",
+  /**
+   * The week in 3D (round 96 `r96Three`): the rest of each day's bar, the cool light from behind, and the mesh's blue
+   * bounced up into the bars' sides. The food is Expenses' own colour; the key light, the floor and the rims are white.
+   */
+  scene: { bar: "#f7f9fc", rimLight: "#c8eeff", bounce: "#0a63b0" },
+  google: {
+    fill: "#ffffff",
+    edge: "#747775",
+    ink: "#1f1f1f",
+    g: { blue: "#4285F4", green: "#34A853", yellow: "#FBBC05", red: "#EA4335" },
+  },
+} as const;
 
 /** A light page's white faded in behind the dock (FloatingTabBar): clear at its top, the page's white at the foot. */
 export const PAGE_DOCK_FADE = "linear-gradient(to bottom, rgba(255, 255, 255, 0) 0%, #ffffff 100%)";
@@ -957,7 +999,7 @@ export const SHELF_LIGHT: ShelfInk = {
   add: "#f3f3f6",
   addLine: "#c4c6cf",
   dot: "#c4c6cf",
-  dotOn: "#185aff",
+  dotOn: "#0084ff",
   tick: "#d4d4d8",
   linkInk: "#0b3fc4",
   lateInk: "#b22020",
@@ -977,7 +1019,7 @@ export const SHELF_DARK: ShelfInk = {
   add: "#1b1b1e",
   addLine: "#3d3d43",
   dot: "#3d3d43",
-  dotOn: "#7ea2ff",
+  dotOn: "#5cb0ff",
   tick: "#47474e",
   linkInk: "#b9ccff",
   lateInk: "#f87171",
@@ -993,10 +1035,27 @@ export function useShelfInk(): ShelfInk {
 /**
  * How a date is marked (founder, 1 Dec; board v120 round 93), in every calendar and Pick a day: today is its number in
  * 600 over a 2 pt underline 4 under its baseline, in the number's colour (ui/Underline.tsx); a day picked sits on a
- * grey disc with its number in ink (a month's grid and Pick a day the soft grey, `surface`; To-do's week strip the
- * second grey, `surface2`). No blue or accent on a date. Notifications' date rail keeps its own tiles (TIMELINE_FOCUS).
+ * grey rounded square (PICKED_RADIUS, round 97) with its number in ink: a month's grid a 30 pt one in the soft grey
+ * (`surface`), Pick a day a 38 pt tile (DATE_POPUP), To-do's week strip a box round its weekday and number. No blue or
+ * accent on a date. Notifications' date rail keeps its own tiles (TIMELINE_FOCUS).
  */
 export const PICKED_DISC = 30;
+
+/**
+ * The picked day's corners (board round 97, "make it well padded square grey box instead"): a rounded square, radius 10
+ * (Notifications' picked tile's), in the month calendars, Pick a day and To-do's week strip; sizes and greys unchanged.
+ */
+export const PICKED_RADIUS = 10;
+
+/**
+ * Pick a day's heatmap (board round 97, "heatmap or activities. light blue to darker light blue", `--nh1` to `--nh4`):
+ * a day's tile tinted by how many reminders it holds, one, two, three, four or more, in tints of the brand blue (light:
+ * 10, 20, 32 and 45% over white; dark: 20, 32, 44 and 56% of the dark brand ink over the popup), its number in `ink`.
+ */
+export const PICK_HEAT: Schemed<{ steps: readonly [string, string, string, string]; ink: string }> = {
+  light: { steps: ["#e6f3ff", "#cce6ff", "#add8ff", "#8cc8ff"], ink: "#0a0a0a" },
+  dark: { steps: ["#2b3c4e", "#334d69", "#3a5f83", "#41709e"], ink: "#ffffff" },
+};
 
 /**
  * Notifications' date rail (board v110, rounds 81 and 83): which of the page's line tokens it takes. The 1 pt line down
@@ -1050,8 +1109,8 @@ export const TBADGE_WORDS = { fontFamily: FONTS.medium, fontSize: 13, lineHeight
  * (sparkles, ticks, the dashed "+"), light and dark; and the fixed colours the pictures' apps and sun are drawn in.
  */
 export type ArtInk = { blob: string; card: string; line: string; accent: string };
-export const ART_LIGHT: ArtInk = { blob: "#e8efff", card: "#ffffff", line: "#c6d6ff", accent: "#185aff" };
-export const ART_DARK: ArtInk = { blob: "#1a2346", card: "#26262b", line: "#3a4a7a", accent: "#6b97ff" };
+export const ART_LIGHT: ArtInk = { blob: "#e6f3ff", card: "#ffffff", line: "#c6d6ff", accent: "#0084ff" };
+export const ART_DARK: ArtInk = { blob: "#0e2c4a", card: "#26262b", line: "#3a4a7a", accent: "#5cb0ff" };
 export const ART_FIXED = {
   white: "#ffffff",
   expenses: EXPENSES_PALETTE.steps[0],
@@ -1404,6 +1463,27 @@ export const YELLOW_9 = "#ffe629";
 /** White on the brand blue (board `--on-brand`), in both themes: the brand marks. */
 export const ON_BRAND = "#ffffff";
 
+/**
+ * The first open's guide (board v127 rounds 94-95, `.onb`): its own heavier scrim (`--onb-scrim`, .66 light, .74 dark),
+ * the Messenger-blue bubble's lift (`.gc`) and Skip's (`.gskip`, in the page's colours).
+ */
+export const GUIDE_LOOK: Schemed<{ scrim: string }> = {
+  light: { scrim: "rgba(10, 10, 12, 0.66)" },
+  dark: { scrim: "rgba(0, 0, 0, 0.74)" },
+};
+export const GUIDE_SHADOW = {
+  bubble: "0 1px 2px rgba(17, 17, 26, 0.10), 0 4px 12px rgba(0, 132, 255, 0.25)",
+  skip: "0 1px 2px rgba(17, 17, 26, 0.08), 0 2px 8px rgba(17, 17, 26, 0.10)",
+} as const;
+
+/**
+ * A text field's caret and selection (board round 97: `caret-color: var(--brand-ink)`, and "no ring on a field; the
+ * caret shows it"): the brand's text blue in the page's scheme, spread onto every text input. No field draws a focus ring.
+ */
+export function caretOf(t: Pick<ThemeLook, "brandInk">): { selectionColor: string; cursorColor: string } {
+  return { selectionColor: t.brandInk, cursorColor: t.brandInk };
+}
+
 /** Apple's systemGray3 (HIG Color, iOS), light and dark: lighter than any words' grey, for a picture that says nothing. */
 export const SYSTEM_GRAY_3: Schemed<string> = { light: "#c7c7cc", dark: "#48484a" };
 
@@ -1517,14 +1597,7 @@ export const PREVIEW_CARD = {
 } as const;
 
 /** Data's "+" and pencil (board v103 `.addfab`): lifted on a soft shadow in the brand's blue. */
-export const DATA_ADD_SHADOW = "0 2px 8px rgba(24, 90, 255, 0.22)";
-
-/**
- * The wash a row gets as it lands or changes (board `.spot`): the look's colour at 18%, held for 40% of 2.1 s, then
- * faded; 1.6 s still under Reduce Motion. Recently added's new row (features/home/RecentlyAdded.tsx) and a spoken
- * change's values (features/capture/change-wash.tsx) both wash this way.
- */
-export const ROW_WASH = { share: 0.18, ms: 2_100, hold: 0.4, reducedMs: 1_600 } as const;
+export const DATA_ADD_SHADOW = "0 2px 8px rgba(0, 132, 255, 0.22)";
 
 // v102 port: b4
 // Dark mode (board v103's dark `:root`, picked in Settings › Appearance, ui/appearance.ts). The page's neutrals in dark,
@@ -1574,7 +1647,7 @@ export type ThemeLook = {
   placeholder: string;
   /** The brand fill (`--brand`), the same in both. */
   brand: string;
-  /** Brand-coloured words and links (`--brand-ink`): #185aff is 3.5:1 on the dark page, so dark lifts it. */
+  /** Brand-coloured words and links (`--brand-ink`): Messenger blue in light, its lighter #5cb0ff in dark (board round 96). */
   brandInk: string;
   /** `--brand-tint` */
   brandTint: string;
@@ -1588,8 +1661,6 @@ export type ThemeLook = {
   barGlass: string;
   /** The template page's little phone (`--frame`): PREVIEW_FRAME in light. */
   frame: string;
-  /** The wash on something new (`--new`). */
-  newWash: string;
   /** A skeleton's block and its moving light (`--sk`, `--sk-hi`). */
   skeleton: { fill: string; hi: string };
   /** An empty tick's ring (`--tick-ring`): TICK_RING in light. */
@@ -1623,7 +1694,6 @@ export const THEME: Schemed<ThemeLook> = {
     scrim: SCRIM,
     barGlass: BAR_GLASS,
     frame: PREVIEW_FRAME,
-    newWash: COLORS.new,
     skeleton: { fill: "#ececef", hi: "#f7f7f9" },
     tickRing: TICK_RING,
     glassFill: "rgba(118, 118, 128, 0.12)",
@@ -1640,14 +1710,13 @@ export const THEME: Schemed<ThemeLook> = {
     secondaryText: "#93939c",
     placeholder: "#93939c",
     brand: COLORS.brand,
-    brandInk: "#6b97ff",
-    brandTint: "#16234a",
+    brandInk: "#5cb0ff",
+    brandTint: "#0e2c4a",
     over: "#f87171",
     left: "#22b582",
     scrim: "rgba(0, 0, 0, 0.55)",
     barGlass: "rgba(18, 18, 20, 0.86)",
     frame: "#2a2a2f",
-    newWash: "#3a3114",
     skeleton: { fill: "#34343a", hi: "#414148" },
     tickRing: "#5a5a63",
     glassFill: "rgba(118, 118, 128, 0.24)",
@@ -1805,24 +1874,61 @@ const STATUS_DARK: Record<StatusTone, BadgeLook> = {
   neutral: { bg: PAGE_DARK_INK.surface, text: PAGE_DARK_INK.ink2 },
 };
 
-// v102 port: r80
+// v127 port: d
 
 /**
- * Expenses' category shades in dark (renderer/tree/ring.tsx, breakdown.tsx and keyRows.tsx through shades.ts; round 80,
- * the founder's screenshot of a lone category drawn as a huge near-white #caf0f8 ring on the dark page): mid-tones that
- * sit calmly on #121214, none lighter than the template's #90e0ef and none darker than its #0077b6, in light mode's
- * order, the strongest first (Food, Transport, Shopping, Fun, Health; light's own scale starts at its deepest, #03045e).
- * Four are the template's cyans (board `[data-look="cyan"]`: #0077b6, #00b4d8, #48cae4, #90e0ef); the fifth, #0096c7,
- * is the midpoint of #0077b6 and #00b4d8. On #121214 they read 3.84, 5.51, 7.59, 9.66 and 12.56 to 1.
+ * Each spending category's own shade, keyed by the category's value (renderer/tree/ring.tsx, breakdown.tsx and
+ * keyRows.tsx through shades.ts; board v127 CAT_SHADE, `--cat1` to `--cat7`, round 97, the founder: "food should always
+ * be lightest blue, transport, shopping, etc..."; round 96: "this dark blue colour has to go"): Food the lightest, then
+ * Transport, Shopping, Groceries, Fun, Personal care and Health, each a step deeper, and no navy. The template's cyan
+ * ramp read at even lightness: on white 1.43 to 5.96:1; in dark (Expenses' look) none lighter than #90e0ef, on #121214
+ * 12.56 to 3.57:1. Other, and any category not here, takes the icons' grey (`--ink-3i`, the theme's ink3).
  */
-export const EXPENSES_CATEGORIES_DARK = ["#0077b6", "#0096c7", "#00b4d8", "#48cae4", "#90e0ef"] as const;
+export type CategoryShades = Readonly<Record<string, string>>;
+export const CATEGORY_SHADES: Schemed<CategoryShades> = {
+  light: {
+    food: "#9de3f1",
+    transport: "#6ad3e9",
+    shopping: "#34c1df",
+    groceries: "#00abd3",
+    fun: "#0094c6",
+    personal_care: "#007db9",
+    health: "#0067aa",
+  },
+  dark: {
+    food: "#90e0ef",
+    transport: "#63d1e8",
+    shopping: "#34c1df",
+    groceries: "#00aed5",
+    fun: "#0099c9",
+    personal_care: "#0085be",
+    health: "#0071b2",
+  },
+};
 
-/** A look's category shades in `scheme`: its chart scale, but Expenses' mid-tones in dark (EXPENSES_CATEGORIES_DARK). */
-export function categoryScale(look: AppLook, scheme: Scheme): readonly string[] {
-  return scheme === "dark" && look === EXPENSES_LOOK ? EXPENSES_CATEGORIES_DARK : lookInk(look, scheme).scale;
+/** The category shades in `scheme`: dark's only on Expenses' look, as the board's `[data-look="cyan"]` has them. */
+export function categoryShades(look: AppLook, scheme: Scheme): CategoryShades {
+  return scheme === "dark" && look === EXPENSES_LOOK ? CATEGORY_SHADES.dark : CATEGORY_SHADES.light;
 }
 
 /** The category shades of the app being drawn, in the app's scheme. */
-export function useCategoryScale(): readonly string[] {
-  return categoryScale(useLook(), useScheme());
+export function useCategoryShades(): CategoryShades {
+  return categoryShades(useLook(), useScheme());
 }
+
+/**
+ * A chart with nothing in it yet (board `--fc`, round 95): Spending breakdown's ring and its key's swatches with nothing
+ * spent. The hairline grey in light; #34343a in dark, 1.5:1 on the page.
+ */
+export const CHART_EMPTY: Schemed<string> = { light: COLORS.line, dark: "#34343a" };
+
+// v127 port: b
+
+/**
+ * The setup's pipeline (board v127 `.pipe`, round 96, the founder: "lighter alive grass green"): its own green, Apple's
+ * system green as the saved green's fill (#34C759 light, #30D158 dark), white digits on it in light and dark ones in dark.
+ */
+export const PIPELINE: Schemed<{ ok: string; okInk: string }> = {
+  light: { ok: SAVED_GREEN.light.fill, okInk: "#ffffff" },
+  dark: { ok: SAVED_GREEN.dark.fill, okInk: "#0a0a0a" },
+};

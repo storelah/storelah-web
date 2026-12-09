@@ -1,11 +1,14 @@
 import { useEffect, useState } from "react";
 import { Linking, StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import type { Connection, ConnectionActivity } from "@storelah/shared/api/contracts";
 import { formatDateTime } from "@storelah/shared/format";
 import { activityApp, claudeConnectUrl, CONNECT_COPY, connectionWhen } from "@storelah/shared/mcp/connected-ais";
 import { mcpResourceUrl } from "@storelah/shared/mcp/scopes";
 
+import { TourSpot } from "@/features/onboarding/spots";
+import { PageHead } from "@/features/shell/headers";
 import { useApps } from "@/lib/api/queries/apps";
 import { useClearActivity, useConnections, useDisconnect } from "@/lib/api/queries/connections";
 import { API_URL, failureText } from "@/lib/api/client";
@@ -15,7 +18,7 @@ import { Button } from "@/ui/Button";
 import { Card } from "@/ui/Card";
 import { Chip } from "@/ui/Chip";
 import { label } from "@/ui/copy";
-import { ListDivider } from "@/ui/ListRow";
+import { GROUPED_TYPE, ListDivider } from "@/ui/ListRow";
 import { Screen } from "@/ui/Screen";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
@@ -36,14 +39,26 @@ export const COPIED_MS = 1500;
  * now with Disconnect, and their recent activity with Clear. The link is the one of the server this build talks to
  * (MCP_URL), so a local build shows the local server's. Connect Claude opens Claude on the web: the Claude phone app uses a custom
  * connector but cannot add one. A read-only session sees everything and changes nothing.
+ * Drawn as the board's (v127 `SCREENS.cais`, `.acp`): the page's own head (the round Back and the large title, as
+ * Settings'; the stack draws no bar), grey grouped cards with no edge or shadow, Connect Claude in the brand blue, and
+ * "Connected Now" in the sections' 600 20/26.
  */
 export function ConnectedAis({ readOnly }: { readOnly: boolean }) {
+  const insets = useSafeAreaInsets();
   const { data, error, isPending, refetch } = useConnections();
   const { data: apps } = useApps();
   const names = new Map((apps?.apps ?? []).map((a) => [a.slug, a.name]));
 
   return (
-    <Screen contentContainerStyle={styles.content} testID="connected-ais-screen">
+    // The page starts at the status bar's foot and draws its own head, as Settings' first screen does (app/settings).
+    <Screen
+      contentInsetAdjustmentBehavior="never"
+      style={{ marginTop: insets.top }}
+      contentContainerStyle={[styles.content, { paddingBottom: SPACE.md + insets.bottom }]}
+      scrollIndicatorInsets={{ bottom: insets.bottom }}
+      testID="connected-ais-screen"
+    >
+      <PageHead title={label("Connected AIs")} testID="connected-ais-head" />
       <Text tone="ink2">{CONNECT_COPY.intro}</Text>
       {isPending ? (
         <View style={styles.section} testID="connected-ais-loading">
@@ -73,29 +88,40 @@ export function ConnectedAis({ readOnly }: { readOnly: boolean }) {
 function ConnectWays({ mcpUrl }: { mcpUrl: string }) {
   return (
     <>
-      <Card style={styles.block}>
-        <Text variant="body">Claude</Text>
-        <Text variant="caption" tone="ink2">
-          {CONNECT_COPY.claudePhone}
-        </Text>
-        <Button
-          label="Connect Claude"
-          accessibilityHint="Opens Claude on the web"
-          onPress={() => void Linking.openURL(claudeConnectUrl(mcpUrl)).catch(() => {})}
-          testID="connect-claude"
-        />
-      </Card>
-      <Card style={styles.block}>
-        <Text variant="body">ChatGPT</Text>
-        <Text variant="caption" tone="ink2">
-          {CONNECT_COPY.chatgpt}
-        </Text>
-        <Text variant="body">{label("Other Apps")}</Text>
-        <Text variant="caption" tone="ink2">
-          {CONNECT_COPY.otherApps}
-        </Text>
-        <CopyLink url={mcpUrl} />
-      </Card>
+      {/* The first open's last bubble lights both cards: "Connect Claude or ChatGPT here anytime." */}
+      <TourSpot name="connect:claude">
+        <Card grouped style={styles.block}>
+          <Text variant="body">Claude</Text>
+          <Text variant="caption" tone="ink2" style={GROUPED_TYPE.small}>
+            {CONNECT_COPY.claudePhone}
+          </Text>
+          {/* `.btn.ac-btn`: the brand blue with white words, 48 high, 4 more above it. */}
+          <Button
+            label="Connect Claude"
+            variant="brand"
+            style={styles.connect}
+            accessibilityHint="Opens Claude on the web"
+            onPress={() => void Linking.openURL(claudeConnectUrl(mcpUrl)).catch(() => {})}
+            testID="connect-claude"
+          />
+        </Card>
+      </TourSpot>
+      <TourSpot name="connect:chatgpt">
+        <Card grouped style={styles.block}>
+          <Text variant="body">ChatGPT</Text>
+          <Text variant="caption" tone="ink2" style={GROUPED_TYPE.small}>
+            {CONNECT_COPY.chatgpt}
+          </Text>
+          {/* `.ac-way small + b`: 8 more above Other Apps. */}
+          <Text variant="body" style={styles.nextWay}>
+            {label("Other Apps")}
+          </Text>
+          <Text variant="caption" tone="ink2" style={GROUPED_TYPE.small}>
+            {CONNECT_COPY.otherApps}
+          </Text>
+          <CopyLink url={mcpUrl} />
+        </Card>
+      </TourSpot>
     </>
   );
 }
@@ -112,13 +138,22 @@ export function CopyLink({ url }: { url: string }) {
   return (
     <View style={styles.link}>
       <View style={[styles.url, { backgroundColor: ink.surface2 }]}>
-        <Text variant="mono" numberOfLines={1} ellipsizeMode="middle" selectable testID="connect-url">
+        <Text
+          variant="mono"
+          style={styles.urlWords}
+          numberOfLines={1}
+          ellipsizeMode="middle"
+          selectable
+          testID="connect-url"
+        >
           {url}
         </Text>
       </View>
+      {/* `.btn2.ac-2`: a grey pill on the card, 40 high, no edge. */}
       <Button
         label={copied ? "Copied" : "Copy"}
-        variant="secondary"
+        variant="soft"
+        style={[styles.quiet, { backgroundColor: ink.surface2 }]}
         accessibilityLabel="Copy link"
         haptic="success"
         onPress={() => setCopied(copyText(url))}
@@ -131,18 +166,20 @@ export function CopyLink({ url }: { url: string }) {
 function Connections({ connections, readOnly }: { connections: Connection[]; readOnly: boolean }) {
   return (
     <View style={styles.section}>
-      <Text variant="heading">{label("Connected Now")}</Text>
+      <Text variant="heading" style={GROUPED_TYPE.head}>
+        {label("Connected Now")}
+      </Text>
       {connections.length === 0 ? (
-        <Card testID="connections-empty">
+        <Card grouped testID="connections-empty">
           <Text variant="body" tone="ink3">
             {CONNECT_COPY.none}
           </Text>
         </Card>
       ) : (
-        <Card padded={false}>
+        <Card grouped padded={false}>
           {connections.map((c, i) => (
             <View key={c.clientId}>
-              {i > 0 ? <ListDivider icons={false} /> : null}
+              {i > 0 ? <ListDivider icons={false} grouped /> : null}
               <ConnectionRow connection={c} readOnly={readOnly} />
             </View>
           ))}
@@ -154,6 +191,7 @@ function Connections({ connections, readOnly }: { connections: Connection[]; rea
 
 /** One connected app: name and host, what it may do, its dates, and Disconnect, which asks once in place. */
 function ConnectionRow({ connection: c, readOnly }: { connection: Connection; readOnly: boolean }) {
+  const ink = useInk();
   const disconnect = useDisconnect();
   const [confirming, setConfirming] = useState(false);
   return (
@@ -199,7 +237,13 @@ function ConnectionRow({ connection: c, readOnly }: { connection: Connection; re
       ) : (
         <View style={styles.actions}>
           <View style={styles.grow} />
-          <Button label="Disconnect" variant="secondary" onPress={() => setConfirming(true)} testID="disconnect" />
+          <Button
+            label="Disconnect"
+            variant="soft"
+            style={[styles.quiet, { backgroundColor: ink.surface2 }]}
+            onPress={() => setConfirming(true)}
+            testID="disconnect"
+          />
         </View>
       )}
     </View>
@@ -220,7 +264,7 @@ function Activity({
   return (
     <View style={styles.section}>
       <View style={styles.head}>
-        <Text variant="heading" style={styles.grow}>
+        <Text variant="heading" style={[GROUPED_TYPE.head, styles.grow]}>
           {label("Recent Activity")}
         </Text>
         {readOnly ? null : confirming || clear.isPending ? (
@@ -254,12 +298,12 @@ function Activity({
         </Text>
       ) : null}
       <Text variant="caption">{CONNECT_COPY.activityNote}</Text>
-      <Card padded={false}>
+      <Card grouped padded={false}>
         {rows.map((a, i) => {
           const app = activityApp(a.appSlug, names);
           return (
             <View key={a.id}>
-              {i > 0 ? <ListDivider icons={false} /> : null}
+              {i > 0 ? <ListDivider icons={false} grouped /> : null}
               <View style={styles.activity} testID={`activity-${a.id}`}>
                 <View style={styles.grow}>
                   <Text variant="label" tone="ink" numberOfLines={1}>
@@ -284,18 +328,25 @@ function Activity({
 }
 
 const styles = StyleSheet.create({
-  content: { gap: SPACE.lg },
+  // Its head 4 under the status bar, as Settings' (PageHead's own 4, none of Screen's 16 on top); its blocks 16 apart
+  // (board v127 `.acp` gap 16).
+  content: { gap: SPACE.md, paddingTop: 0 },
   section: { gap: SPACE.sm },
   block: { gap: SPACE.sm },
+  connect: { minHeight: 48, marginTop: SPACE.xs },
+  nextWay: { marginTop: SPACE.sm },
   link: { flexDirection: "row", alignItems: "center", gap: SPACE.sm, marginTop: SPACE.xs },
+  // `.ac-url`: 10 by 12 in, 12 corners, the link in mono 13/18.
   url: {
     flex: 1,
-    minHeight: 44,
     justifyContent: "center",
+    paddingVertical: 10,
     paddingHorizontal: SPACE.sm + SPACE.xs,
-    borderRadius: RADII.md,
+    borderRadius: 12,
     borderCurve: "continuous",
   },
+  urlWords: { fontSize: 13, lineHeight: 18 },
+  quiet: { minHeight: 40, borderRadius: RADII.pill },
   row: { padding: SPACE.md, gap: SPACE.sm },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: SPACE.xs },
   actions: { flexDirection: "row", alignItems: "center", gap: SPACE.sm },

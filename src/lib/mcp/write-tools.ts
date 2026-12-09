@@ -36,7 +36,13 @@ const CHANGE: ToolAnnotations = { readOnlyHint: false, destructiveHint: true, id
 /** How every write tool's source reads in records.source and the app. */
 export const MCP_SOURCE = "mcp";
 
-const valuesArg = z.record(z.string(), z.unknown()).describe("Values by field key (from describe_app). A select takes the choice's value or label; a date YYYY-MM-DD; a date-time an ISO time (without a zone it is read in Asia/Kuala_Lumpur).");
+// Round 97: a note is kept as small readable text (packages/shared/src/notes/rich.ts) the app draws formatted, so an AI
+// may write one with the same marks; the app's 400 counts its words, the stored text may run to MAX_FIELD_TEXT.
+const valuesArg = z
+  .record(z.string(), z.unknown())
+  .describe(
+    "Values by field key (from describe_app). A select takes the choice's value or label; a date YYYY-MM-DD; a date-time an ISO time (without a zone it is read in Asia/Kuala_Lumpur). A note (a notes or details field) may use **bold**, *italic*, <u>underline</u>, lines starting \"- \" for bullets and \"1. \" for numbers; keep its words within 400 characters, not counting the marks.",
+  );
 const looseResult = z.looseObject({});
 
 /**

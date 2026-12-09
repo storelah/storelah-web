@@ -1,5 +1,7 @@
 // The session gate (03-ARCHITECTURE.md "Root"): one state, derived from GET /api/me and this user's consent, that
-// app/index.tsx redirects on. A 401 anywhere clears the stored cookie and drops the user back to sign-in.
+// app/index.tsx redirects on. A 401 anywhere clears the stored cookie and drops the user back to sign-in. Consent is
+// Sign in's footnote: Continue with Google agrees before the browser opens (lib/consent.ts), and the first answer naming
+// a user gives that agreement to them.
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from "react";
 
@@ -9,7 +11,7 @@ import { ApiFailure, onAuthLost } from "../api/client";
 import { clearPersistedQueryCache } from "../api/persister";
 import { useMe } from "../api/queries/me";
 import { qk } from "../api/queries/keys";
-import { sendConsent, useConsent } from "../consent";
+import { claimPendingConsent, sendConsent, useConsent, usePendingConsent } from "../consent";
 import { authClient } from "./client";
 
 export type SessionState = "loading" | "signedOut" | "needsCode" | "needsConsent" | "ready" | "readOnly";
@@ -17,10 +19,13 @@ export type SessionState = "loading" | "signedOut" | "needsCode" | "needsConsent
 export type SessionInput = { me?: MeResponse; error?: unknown };
 
 /**
- * Pure: the gate state for what /api/me answered and whether the signed-in user consented on this device. A read-only session cannot
- * run AI work, so it skips consent. A failure that is not about auth (offline, 5xx) keeps the last answer, else loads.
+ * Pure: the gate state for what /api/me answered, whether the signed-in user consented on this device, and whether
+ * Continue with Google was just pressed (`agreedBeforeSignIn`: an agreement this answer's user is about to be given, so
+ * the gate never flashes Sign in between the answer and that). A read-only session cannot run AI work, so it skips
+ * consent. A failure that is not about auth (offline, 5xx) keeps the last answer, else loads. "needsConsent" (signed
+ * in, no consent anywhere: rare) goes back to Sign in, where Continue agrees.
  */
-export function sessionState({ me, error }: SessionInput, consent: boolean): SessionState {
+export function sessionState({ me, error }: SessionInput, consent: boolean, agreedBeforeSignIn = false): SessionState {
   if (!me) {
     if (error instanceof ApiFailure) {
       if (error.action === "signIn") return "signedOut";
@@ -31,7 +36,7 @@ export function sessionState({ me, error }: SessionInput, consent: boolean): Ses
   }
   if (me.gate && !me.admitted) return "needsCode";
   if (me.readOnly) return "readOnly";
-  if (!consent && !me.aiConsentAt) return "needsConsent";
+  if (!consent && !agreedBeforeSignIn && !me.aiConsentAt) return "needsConsent";
   return "ready";
 }
 
@@ -70,12 +75,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const { data: me, error, refetch } = useMe();
   const consent = useConsent(me?.user.id);
+  const pending = usePendingConsent();
 
   useEffect(() => onAuthLost(() => void signOutAndReset(queryClient)), [queryClient]);
 
+  // The agreement Continue with Google made before anyone was signed in goes to the first user /api/me names after it
+  // (admitted or not; the effect below sends it once the account is admitted).
+  const userId = me?.user.id;
+  useEffect(() => {
+    if (pending && userId) claimPendingConsent(userId);
+  }, [pending, userId]);
+
   // Consent given on this device but not yet on the account (just agreed, or agreed offline): record it on the server,
   // then refetch me so aiConsentAt comes back. A read-only (simulated) session never writes.
-  const userId = me?.user.id;
   const sendable = !!me && consent && me.admitted && !me.readOnly && !me.aiConsentAt;
   useEffect(() => {
     if (!sendable || !userId) return;
@@ -84,7 +96,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     });
   }, [sendable, userId, queryClient]);
 
-  const state = sessionState({ me, error }, consent);
+  const state = sessionState({ me, error }, consent, pending);
   const value = useMemo<Session>(
     () => ({ state, me, error, refetch: () => void refetch() }),
     [state, me, error, refetch],

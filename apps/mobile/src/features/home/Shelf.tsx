@@ -36,6 +36,7 @@ import { useHomeStore } from "@/store/home";
 import { iconStroke } from "@/ui/Icon";
 import { PaletteRings } from "@/ui/PaletteRings";
 import { PressableScale } from "@/ui/Pressable";
+import { RollText } from "@/ui/RollText";
 import { Skeleton } from "@/ui/Skeleton";
 import { Text } from "@/ui/Text";
 import { FONTS, lookOf, ON_POSTER, POSTER_RINGS_AT, RINGS, useShelfInk, type Poster, type ShelfInk } from "@/ui/tokens";
@@ -104,6 +105,63 @@ export function Glyph({
 export const posterLabel = (app: ShelfApp): string =>
   [`Open ${app.name}`, [app.figure, app.caption].filter(Boolean).join(" ")].filter(Boolean).join(", ");
 
+/**
+ * A poster's face: its rings (outermost first, kept from the centre outwards), its name on the dark pill, its figure
+ * over its label at the foot. The shelf's poster draws it as one button; the "Set up Expenses" sheet as an example
+ * (features/onboarding/ExpensesOffer.tsx), with its rings further out (`ringsAt`).
+ */
+export function PosterFace({
+  app,
+  waiting = false,
+  figureRef,
+  ringsAt = POSTER_RINGS_AT,
+}: {
+  app: ShelfApp;
+  waiting?: boolean;
+  /** Where a capture's chip is aimed: the figure and its label. */
+  figureRef?: React.RefObject<View | null>;
+  ringsAt?: { right: number; top: number };
+}) {
+  const poster: Poster = lookOf(app.templateSlug).poster;
+  const long = (app.figure?.length ?? 0) > LONG_FIGURE;
+  return (
+    <>
+      <PaletteRings colors={[...poster.rings].reverse()} radii={RINGS.poster} at={ringsAt} />
+      {/* The poster's button names the app: the pill isn't read twice. */}
+      <View
+        style={[styles.pill, { backgroundColor: poster.chip }]}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        <Text variant="badge" style={{ color: poster.chipInk }} numberOfLines={1}>
+          {app.name}
+        </Text>
+      </View>
+      <View ref={figureRef} collapsable={false} style={styles.figureBox}>
+        {app.figure ? (
+          // Round 94: a new figure slides only the digits that changed (`poc.html` r94Roll on `.po-big`).
+          <RollText
+            value={app.figure}
+            follow
+            variant={long ? "heroLong" : "hero"}
+            style={{ color: poster.ink }}
+            numberOfLines={1}
+            tabular
+            testID={`home-poster-figure-${app.slug}`}
+          />
+        ) : waiting ? (
+          <View style={styles.figureWait} testID={`home-poster-figure-wait-${app.slug}`} />
+        ) : null}
+        {app.caption ? (
+          <Text style={[styles.label, { color: poster.ink }]} numberOfLines={1}>
+            {app.caption}
+          </Text>
+        ) : null}
+      </View>
+    </>
+  );
+}
+
 /** One app's poster: the poster one button, its "+" its own over it. */
 const PosterCard = memo(function PosterCard({
   app,
@@ -116,7 +174,6 @@ const PosterCard = memo(function PosterCard({
   onOpen: (slug: string) => void;
 }) {
   const poster: Poster = lookOf(app.templateSlug).poster;
-  const long = (app.figure?.length ?? 0) > LONG_FIGURE;
   const action = app.action;
   // Where a capture's chip is aimed: the figure and its label.
   const figure = useRef<View>(null);
@@ -130,38 +187,7 @@ const PosterCard = memo(function PosterCard({
         style={[styles.poster, { backgroundColor: poster.bg }]}
         testID={`home-poster-${app.slug}`}
       >
-        {/* Outermost first: the rings are kept from the centre outwards. */}
-        <PaletteRings colors={[...poster.rings].reverse()} radii={RINGS.poster} at={POSTER_RINGS_AT} />
-        {/* The poster's button names the app: the pill isn't read twice. */}
-        <View
-          style={[styles.pill, { backgroundColor: poster.chip }]}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        >
-          <Text variant="badge" style={{ color: poster.chipInk }} numberOfLines={1}>
-            {app.name}
-          </Text>
-        </View>
-        <View ref={figure} collapsable={false} style={styles.figureBox}>
-          {app.figure ? (
-            <Text
-              variant={long ? "heroLong" : "hero"}
-              style={{ color: poster.ink }}
-              numberOfLines={1}
-              tabular
-              testID={`home-poster-figure-${app.slug}`}
-            >
-              {app.figure}
-            </Text>
-          ) : waiting ? (
-            <View style={styles.figureWait} testID={`home-poster-figure-wait-${app.slug}`} />
-          ) : null}
-          {app.caption ? (
-            <Text style={[styles.label, { color: poster.ink }]} numberOfLines={1}>
-              {app.caption}
-            </Text>
-          ) : null}
-        </View>
+        <PosterFace app={app} waiting={waiting} figureRef={figure} />
       </PressableScale>
       {action?.kind === "add" ? (
         <PressableScale

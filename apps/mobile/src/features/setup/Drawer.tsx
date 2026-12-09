@@ -33,7 +33,14 @@ import {
   type ViewStyle,
 } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
-import Animated, { FadeIn, SlideInDown, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, {
+  FadeIn,
+  Keyframe,
+  SlideInDown,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 
@@ -45,6 +52,8 @@ import { useCurrency } from "@/lib/currency";
 import { DatePopup } from "@/ui/DatePopup";
 import { DRAWER_SWIPE, FloatCard, useFloatCard, useSwipeDown } from "@/ui/FloatCard";
 import { Icon } from "@/ui/Icon";
+import { NoteEditor, putKeyboardAway } from "@/ui/NoteEditor";
+import type { EnrichedInputStyle } from "react-native-enriched-html";
 import { PickMenu, type PickOption, type WindowRect } from "@/ui/Menu";
 import { EASE_OUT, EASE_PAGER } from "@/ui/motion";
 import { PortalScope } from "@/ui/Portal";
@@ -67,10 +76,20 @@ const InShell = createContext(false);
  * Turning `card` off (the preview's Edit) brings the drawer up from the bottom in its place, over the same scrim, and
  * turning it back on brings the card back.
  */
+/**
+ * A row's page coming in (board round 96 svPage, "as a pushed page comes in"): from 28 pt to the right, fading in, over
+ * 220 ms on the pager's curve. Reanimated skips it under Reduce Motion, so the page just appears.
+ */
+const PAGE_IN = new Keyframe({
+  0: { opacity: 0, transform: [{ translateX: 28 }] },
+  100: { opacity: 1, transform: [{ translateX: 0 }], easing: EASE_PAGER },
+}).duration(220);
+
 export function DrawerShell({
   onClose,
   children,
   card = false,
+  page = false,
   held = false,
   veiled = false,
   over,
@@ -81,6 +100,12 @@ export function DrawerShell({
   children: ReactNode;
   /** A floating card rather than a drawer from the bottom. */
   card?: boolean;
+  /**
+   * A page over the whole screen (round 96, a row's Expand: "a full width and full height page"): square, in the page's
+   * colour under the status bar, no dimmed screen and no swipe; the screen under it is never touched, so closing it
+   * lands exactly where it was opened. Over `card`.
+   */
+  page?: boolean;
   /** A row edited in place in its card (rounds 47 and 48): neither the dimmed page nor a swipe down closes it. */
   held?: boolean;
   /**
@@ -92,7 +117,7 @@ export function DrawerShell({
   over?: ReactNode;
   testID: string;
 }) {
-  const { bottom } = useSafeAreaInsets();
+  const { top, bottom } = useSafeAreaInsets();
   const themed = useThemedStyles(makeThemed);
   const dim = useSharedValue(veiled ? 0 : 1);
   useEffect(() => {
@@ -103,7 +128,7 @@ export function DrawerShell({
   const tall = useSharedValue(0);
   const { pan, drag } = useSwipeDown({
     testID: `${testID}-sheet`,
-    enabled: !card && !held && !veiled,
+    enabled: !card && !page && !held && !veiled,
     onClose,
     height: tall,
     from: DRAWER_SWIPE.reach,
@@ -113,18 +138,30 @@ export function DrawerShell({
     <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent>
       <PortalScope>
         <KeyboardAvoidingView behavior="padding" style={styles.root}>
-          <Animated.View entering={FadeIn.duration(260)} style={StyleSheet.absoluteFill}>
-            <Animated.View style={[StyleSheet.absoluteFill, dimStyle]} testID={`${testID}-dim`}>
-              <Pressable
-                style={[styles.scrim, themed.scrim]}
-                onPress={held || veiled ? undefined : onClose}
-                accessibilityRole="button"
-                accessibilityLabel="Close"
-                testID={`${testID}-scrim`}
-              />
+          {page ? null : (
+            <Animated.View entering={FadeIn.duration(260)} style={StyleSheet.absoluteFill}>
+              <Animated.View style={[StyleSheet.absoluteFill, dimStyle]} testID={`${testID}-dim`}>
+                <Pressable
+                  style={[styles.scrim, themed.scrim]}
+                  onPress={held || veiled ? undefined : onClose}
+                  accessibilityRole="button"
+                  accessibilityLabel="Close"
+                  testID={`${testID}-scrim`}
+                />
+              </Animated.View>
             </Animated.View>
-          </Animated.View>
-          {card ? (
+          )}
+          {page ? (
+            <Animated.View
+              key="page"
+              entering={PAGE_IN}
+              style={[styles.page, themed.page, { paddingTop: top, paddingBottom: Math.max(bottom, 34) }]}
+              accessibilityViewIsModal
+              testID={`${testID}-page`}
+            >
+              <InShell.Provider value>{children}</InShell.Provider>
+            </Animated.View>
+          ) : card ? (
             <FloatCard key="card" onClose={onClose} swipes={!held} testID={testID}>
               <InShell.Provider value>{children}</InShell.Provider>
             </FloatCard>
@@ -305,7 +342,8 @@ export function Field({
 const SLIDE_MS = 260;
 
 /**
- * A filled text field: it darkens while typed in, and only an error rings it. `autoFocus` waits for the sheet to arrive,
+ * A filled text field: it darkens while typed in, and only an error rings it; its caret and selection are the brand's
+ * (board v127 round 97: no ring on a field, the caret shows it). `autoFocus` waits for the sheet to arrive,
  * as a keyboard asked for while a Modal is still appearing leaves the sheet under it.
  */
 export function FilledInput({ bad = false, style, autoFocus = false, ...rest }: TextInputProps & { bad?: boolean }) {
@@ -334,6 +372,8 @@ export function FilledInput({ bad = false, style, autoFocus = false, ...rest }: 
       }}
       placeholderTextColor={t.placeholder}
       keyboardAppearance={t.keyboard}
+      selectionColor={t.brandInk}
+      cursorColor={t.brandInk}
       style={[styles.input, themed.input, focused ? themed.typing : null, bad ? themed.bad : null, style]}
     />
   );
@@ -345,16 +385,47 @@ const NOTE_PAD = 18;
 
 /**
  * A note (R44 §4, `board-v60` `.note-field`): a filled field of several lines that grows from one to `lines` as it's
- * typed in, then scrolls. It may be left empty.
+ * typed in, then scrolls. It may be left empty. Round 97 (`.sheet-up .rt-field`): rich text, as the in-place editor's
+ * note (ui/NoteEditor.tsx), keeping the field's look; it darkens while typed in, with no ring, the caret showing it.
  */
-export function NoteField({ lines, style, ...rest }: TextInputProps & { lines: number }) {
+export function NoteField({
+  value,
+  onChangeText,
+  lines,
+  maxLength,
+  placeholder,
+  accessibilityLabel,
+  testID,
+}: {
+  value: string;
+  onChangeText: (note: string) => void;
+  lines: number;
+  /** The most words it takes, its marks not counted. */
+  maxLength: number;
+  placeholder?: string;
+  accessibilityLabel: string;
+  testID: string;
+}) {
+  const [focused, setFocused] = useState(false);
+  const t = useTheme();
   return (
-    <FilledInput
-      {...rest}
-      multiline
-      scrollEnabled
-      textAlignVertical="top"
-      style={[{ maxHeight: lines * NOTE_LINE + NOTE_PAD }, style]}
+    <NoteEditor
+      value={value}
+      onChange={onChangeText}
+      max={maxLength}
+      placeholder={placeholder}
+      accessibilityLabel={accessibilityLabel}
+      grows={false}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      style={{
+        // A filled input's own look (`styles.input`).
+        ...(StyleSheet.flatten(styles.input) as EnrichedInputStyle),
+        color: t.ink.ink,
+        backgroundColor: focused ? t.ink.surface2 : t.ink.surface,
+        maxHeight: lines * NOTE_LINE + NOTE_PAD,
+      }}
+      testID={testID}
     />
   );
 }
@@ -441,7 +512,7 @@ export function SelectField(props: SelectProps) {
           };
           const hidden = Keyboard.addListener("keyboardDidHide", once);
           const late = setTimeout(once, KEYBOARD_GONE_MS);
-          Keyboard.dismiss();
+          putKeyboardAway();
         }}
         accessibilityRole="button"
         accessibilityLabel={`${label}, ${shown}`}
@@ -534,6 +605,8 @@ export function AmountField({
         placeholder={placeholder}
         placeholderTextColor={t.placeholder}
         keyboardAppearance={t.keyboard}
+        selectionColor={t.brandInk}
+        cursorColor={t.brandInk}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         style={[styles.amountInput, themed.ink]}
@@ -575,7 +648,7 @@ function PickField({
   );
 }
 
-/** "On": a day of the month, or the last day, on a wheel in place (a day of the month is a number, not a date). */
+/** "Due" (a commitment) or "On" (money every month): a day of the month, or the last day, on a wheel in place (a day of the month is a number, not a date). */
 export function DayField({
   label,
   day,
@@ -1020,6 +1093,8 @@ export function DateField({
 
 const styles = StyleSheet.create({
   root: { flex: 1, justifyContent: "flex-end" },
+  // A row's page: the whole screen, shrunk by the keyboard as the sheet is (the root's padding).
+  page: { flex: 1 },
   scrim: { flex: 1 },
   // The slide up is the frame's, the swipe's follow the sheet's own, so the two never write one transform.
   sheetFrame: { maxHeight: "92%" },

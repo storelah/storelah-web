@@ -32,6 +32,7 @@ const MOCKED_MODULES = [
   "expo-haptics",
   "expo-apple-authentication",
   "@shopify/react-native-skia",
+  "expo-gl",
 ];
 
 afterEach(() => {

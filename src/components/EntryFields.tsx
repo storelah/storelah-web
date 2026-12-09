@@ -18,7 +18,8 @@ import { LocationInput } from "@/components/LocationInput";
 import type { Field } from "@/lib/db/schema";
 import { APP_TZ, formatValue } from "@/lib/format";
 import { localIso, zonedInstant } from "@/lib/ingest/clock";
-import { MAX_FIELD_TEXT } from "@storelah/shared/registry/fields";
+import { notePlain } from "@storelah/shared/notes/rich";
+import { isNoteField, MAX_FIELD_TEXT } from "@storelah/shared/registry/fields";
 
 type Column = Pick<Field, "key" | "label" | "type" | "options">;
 
@@ -77,7 +78,8 @@ export function EntryFields({
 /** A value as the list shows it ("Empty", in grey italics, when empty); tapped (when editable) it becomes its input until it loses focus. */
 function Value({ field, value, editable, onChange }: { field: Column; value: unknown; editable: boolean; onChange: (v: unknown) => void }) {
   const [editing, setEditing] = useState(false);
-  const text = formatValue(value, field);
+  // A note shows its plain words, a line each (round 97); its input still edits the text as stored, marks and all.
+  const text = isNoteField(field) ? notePlain(typeof value === "string" ? value : "", true).trim() : formatValue(value, field);
   if (!editable) return <FieldValue field={field} value={value} empty={<em className="text-ink-3">Empty</em>} />;
   if (!editing) {
     return (

@@ -87,6 +87,12 @@ describe("the Data page's columns", () => {
     assert.equal(cells[0][3], "Yes");
   });
 
+  test("round 97: a note's cell is its plain words on one line, never its ** marks or bullets", () => {
+    const fields = [{ key: "what", label: "What", type: "text", options: {} }, { key: "notes", label: "Notes", type: "text", options: {} }];
+    const cells = dataCells(fields, null, [{ id: "a", seq: 1, source: "form", data: { what: "Plan the **offsite**", notes: "- Book the venue\n- Lunch for **12 people**" } }], null);
+    assert.deepEqual(cells[0], ["Plan the **offsite**", "Book the venue · Lunch for 12 people"]);
+  });
+
   test("a template's columns keep its words; When orders by its day, computed and Added by by nothing", () => {
     const data = {
       sort: [{ by: "date", dir: "desc" }],

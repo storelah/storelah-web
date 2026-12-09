@@ -2,7 +2,15 @@ import type { MeResponse } from "@storelah/shared/api/contracts";
 
 import { ApiFailure } from "@/lib/api/client";
 import { sessionState } from "@/lib/auth/session";
-import { consentGivenAt, giveConsent, withdrawConsent } from "@/lib/consent";
+import {
+  agreeBeforeSignIn,
+  claimPendingConsent,
+  clearPendingConsent,
+  consentGivenAt,
+  giveConsent,
+  pendingConsentAt,
+  withdrawConsent,
+} from "@/lib/consent";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: {} }));
 
@@ -58,5 +66,52 @@ describe("sessionState", () => {
 
   it("keeps the last answer when a refetch fails", () => {
     expect(sessionState({ me: me(), error: new TypeError("offline") }, true)).toBe("ready");
+  });
+
+  it("lets the user in on an agreement from Sign in that is about to be given to them", () => {
+    expect(sessionState({ me: me() }, false, true)).toBe("ready");
+    expect(sessionState({ me: me() }, false, false)).toBe("needsConsent");
+  });
+
+  it("an agreement from Sign in never lets anyone past the code or into a signed-out session", () => {
+    expect(sessionState({ me: me({ admitted: false }) }, false, true)).toBe("needsCode");
+    expect(sessionState({ error: new ApiFailure(401, "signIn", "Sign in") }, false, true)).toBe("signedOut");
+    expect(sessionState({}, false, true)).toBe("loading");
+  });
+});
+
+describe("the agreement from Sign in", () => {
+  beforeEach(() => withdrawConsent());
+
+  it("waits on the device with no user until /api/me names one, who takes it at the time Continue was pressed", () => {
+    agreeBeforeSignIn(new Date("2026-12-09T03:00:00.000Z"));
+    expect(pendingConsentAt()).toBe("2026-12-09T03:00:00.000Z");
+    expect(consentGivenAt("u1")).toBeNull();
+    expect(claimPendingConsent("u1")).toBe(true);
+    expect(consentGivenAt("u1")).toBe("2026-12-09T03:00:00.000Z");
+    expect(pendingConsentAt()).toBeNull();
+    // Given once: the next answer finds nothing to claim, and another user gets nothing from it.
+    expect(claimPendingConsent("u2")).toBe(false);
+    expect(consentGivenAt("u2")).toBeNull();
+  });
+
+  it("keeps the time this user already agreed at on this device", () => {
+    giveConsent("u1", new Date("2026-11-01T00:00:00.000Z"));
+    agreeBeforeSignIn(new Date("2026-12-09T03:00:00.000Z"));
+    expect(claimPendingConsent("u1")).toBe(true);
+    expect(consentGivenAt("u1")).toBe("2026-11-01T00:00:00.000Z");
+    expect(pendingConsentAt()).toBeNull();
+  });
+
+  it("goes when the sign-in it was for did not happen, and on sign-out", () => {
+    agreeBeforeSignIn();
+    clearPendingConsent();
+    expect(pendingConsentAt()).toBeNull();
+    expect(claimPendingConsent("u1")).toBe(false);
+    agreeBeforeSignIn();
+    giveConsent("u1");
+    withdrawConsent();
+    expect(pendingConsentAt()).toBeNull();
+    expect(consentGivenAt("u1")).toBeNull();
   });
 });

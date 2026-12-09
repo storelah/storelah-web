@@ -93,8 +93,6 @@ function Loading() {
   );
 }
 
-/** A page shown with no push to end (no transitionEnd) counts as landed after this long. */
-const LAND_FALLBACK_MS = 800;
 /** Once shown, a page's skeleton stays at least this long (React's own anti-flicker hold for a fallback). */
 export const SKELETON_HOLD_MS = 300;
 /** How long the content fading in over the skeleton's place takes. */
@@ -248,12 +246,6 @@ export function AppPage({
   const batch = useOverviewData(slug, f, { enabled: view === "overview" && cards > 0 });
   const ready = !!bundle && (view !== "overview" || cards === 0 || batch.data !== undefined || batch.isError);
   const [moving, setMoving] = useState(false);
-  // Landed: its push has ended (or none came: LAND_FALLBACK_MS), so an Expand's row form may open over Data.
-  const [landed, setLanded] = useState(false);
-  useEffect(() => {
-    const t = setTimeout(() => setLanded(true), LAND_FALLBACK_MS);
-    return () => clearTimeout(t);
-  }, []);
   const skeleton = usePageSkeleton(ready || !kind, moving);
   const topInset = fixed ? barHeight : 0;
   const scrollY = useSharedValue(0);
@@ -305,7 +297,6 @@ export function AppPage({
     const ended = navigation.addListener("transitionEnd" as never, (e: { data?: { closing?: boolean } }) => {
       setMoving(false);
       if (e.data?.closing) return;
-      setLanded(true);
       standing.set(true);
       homeShown.set(0);
     });
@@ -468,7 +459,6 @@ export function AppPage({
                     refreshing={refreshing}
                     onRefresh={onRefresh}
                     onSettings={toSettings}
-                    landed={landed}
                   />
                 </Animated.View>
               ) : (
@@ -480,9 +470,15 @@ export function AppPage({
                   keyboardShouldPersistTaps="handled"
                   // A form's multiline field has no return key to close the keyboard: dragging the page does.
                   keyboardDismissMode="interactive"
+                  // The pull's spinner shows under the band (board `.ptr`: its edge is `.abar`'s foot), as Home's shows
+                  // under the status bar's strip (a9ccdcc2): iOS draws it at the scroll view's top and didn't move it by
+                  // progressViewOffset, so from behind the band it never showed. A fixed app's scroll view starts at the
+                  // band's foot instead of being padded under it, and draws past its top (overflow visible) so the
+                  // band's glass still has the page under it as it scrolls.
+                  style={topInset ? { marginTop: topInset, overflow: "visible" } : undefined}
                   contentInsetAdjustmentBehavior={fixed ? "never" : "automatic"}
-                  contentContainerStyle={{ paddingTop: topInset, paddingBottom: tabBarInset }}
-                  scrollIndicatorInsets={{ top: topInset, bottom: tabBarInset }}
+                  contentContainerStyle={{ paddingBottom: tabBarInset }}
+                  scrollIndicatorInsets={{ bottom: tabBarInset }}
                   onScroll={fixed ? onPageScroll : undefined}
                   scrollEventThrottle={fixed ? 16 : undefined}
                   scrollEnabled={!dragging}
@@ -497,7 +493,6 @@ export function AppPage({
                       <RefreshControl
                         refreshing={refreshing}
                         onRefresh={onRefresh}
-                        progressViewOffset={topInset}
                         // No tint (round 93): the system's spinner keeps its haptic (RN #43388), one look everywhere.
                       />
                     ) : undefined
