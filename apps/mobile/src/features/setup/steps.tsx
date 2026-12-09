@@ -156,7 +156,8 @@ export function DayScreen({
 
 /**
  * A commitment's drawer (board v127 SHEETS.commit): "Add a commitment" from the table's last row, with What, Amount and
- * Due, or a row's own (its name the title) with its Amount, Due and Ends. Checked as Add or Save is pressed.
+ * Due, or a row's own (its name the title) with its What, Amount, Due and Ends, Save, and Remove in red under it
+ * (`.btn-del`, removeCommit: at once, no Undo). Checked as Add or Save is pressed.
  */
 function RowSheet({
   row,
@@ -166,6 +167,7 @@ function RowSheet({
   around,
   floor,
   onSave,
+  onRemove,
   onClose,
 }: {
   /** The row opened, or null to add one. */
@@ -179,49 +181,57 @@ function RowSheet({
   /** It can't end before this. */
   floor?: Ymd;
   onSave: (row: ListRow) => void;
+  /** Takes the opened row off the list. */
+  onRemove: () => void;
   onClose: () => void;
 }) {
   const stored = row ? Number(row.amount) : 0;
   // A stored amount with sen shows them, and is kept exactly unless it's edited.
   const sen = !Number.isInteger(stored);
-  const [what, setWhat] = useState("");
+  const [what, setWhat] = useState(row ? String(row.what) : "");
   const [digits, setDigits] = useState(row ? amountDigits(stored) : "");
   const [day, setDay] = useState<MonthDay>(row ? (row.day as MonthDay) : 1);
   const [until, setUntil] = useState<Ymd | null>(typeof row?.until === "string" ? row.until : null);
   const [problem, setProblem] = useState<{ field: string; text: string } | null>(null);
   const { unit } = useCurrency();
+  const themed = useThemedStyles(makeThemed);
   const save = () => {
     if (!row) {
       const found = addRowProblem(rows, what, digits, noName, unit);
       if (found) return setProblem(found);
       return onSave({ what: what.trim(), amount: Number(digits), day });
     }
-    if (digits === "" || Number(digits) < 1)
-      return setProblem({ field: "amount", text: `Enter an amount in ${unit}.` });
+    // Its own name may stay; another row's may not be taken.
+    const found = addRowProblem(
+      rows.filter((r) => r !== row),
+      what,
+      digits,
+      noName,
+      unit,
+    );
+    if (found) return setProblem(found);
     if (until && floor && until < floor) return setProblem({ field: "until", text: "It can't end before it starts." });
     const { until: _gone, ...rest } = row;
-    onSave({ ...rest, amount: editedAmount(stored, digits), day, ...(until ? { until } : {}) });
+    onSave({ ...rest, what: what.trim(), amount: editedAmount(stored, digits), day, ...(until ? { until } : {}) });
   };
   return (
     <Drawer title={row ? String(row.what) : "Add a commitment"} onClose={onClose} testID="row-sheet">
-      {row ? null : (
-        <Field label="What">
-          <FilledInput
-            value={what}
-            onChangeText={(text) => {
-              setWhat(text);
-              if (problem) setProblem(null);
-            }}
-            placeholder="Insurance"
-            maxLength={24}
-            autoComplete="off"
-            autoFocus
-            bad={problem?.field === "what"}
-            accessibilityLabel="What"
-            testID="row-what"
-          />
-        </Field>
-      )}
+      <Field label="What">
+        <FilledInput
+          value={what}
+          onChangeText={(text) => {
+            setWhat(text);
+            if (problem) setProblem(null);
+          }}
+          placeholder="Insurance"
+          maxLength={24}
+          autoComplete="off"
+          autoFocus={!row}
+          bad={problem?.field === "what"}
+          accessibilityLabel="What"
+          testID="row-what"
+        />
+      </Field>
       <Field label="Amount">
         <AmountField
           digits={digits}
@@ -249,6 +259,17 @@ function RowSheet({
       ) : null}
       <Hint text={problem?.text ?? ""} bad testID="row-hint" />
       <Cta label={row ? "Save" : "Add"} paper onPress={save} testID="row-save" />
+      {row ? (
+        <Pressable
+          onPress={onRemove}
+          accessibilityRole="button"
+          accessibilityLabel="Remove"
+          style={({ pressed }) => [styles.remove, pressed ? themed.surface : null]}
+          testID="row-remove"
+        >
+          <Text style={[styles.removeWords, themed.over]}>Remove</Text>
+        </Pressable>
+      ) : null}
     </Drawer>
   );
 }
@@ -516,6 +537,10 @@ export function ListScreen({
           onSave={(row) => {
             onRows(adding ? [...rows, row] : rows.map((r, at) => (at === editing ? row : r)));
             setAdding(false);
+            setEditing(null);
+          }}
+          onRemove={() => {
+            onRows(rows.filter((_, at) => at !== editing));
             setEditing(null);
           }}
         />
@@ -948,6 +973,9 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
   },
   caddWords: { fontFamily: FONTS.medium, fontSize: 18, lineHeight: 24 },
+  // A row's Remove (board `.btn-del`): 44 tall, a pill, 500 18 in the over red.
+  remove: { height: 44, borderRadius: 999, alignItems: "center", justifyContent: "center" },
+  removeWords: { fontFamily: FONTS.medium, fontSize: 18, lineHeight: 24 },
   // The foot's tally over Next, 12 apart (`.foot` gap).
   footStack: { gap: 12 },
   // `.ctally`: read across, 12 by 16 in, round 20 on the soft grey; each part its label over its figure.

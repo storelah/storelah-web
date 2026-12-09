@@ -348,10 +348,12 @@ describe("setup", () => {
       { what: "Gym", amount: 120, day: 1 },
     ]);
     expect(screen.getByTestId("flow-row-1-due")).toHaveTextContent("1st");
-    // A row opens its own drawer: no What field, its Due.
+    // A row opens its own drawer (board v127 SHEETS.commit): its name the title and in What, and Remove under Save.
     fireEvent.press(screen.getByTestId("flow-row-0"));
     expect(within(screen.getByTestId("row-sheet")).getByText("Car loan")).toBeTruthy();
-    expect(screen.queryByTestId("row-what")).toBeNull();
+    expect(screen.getByTestId("row-what").props.value).toBe("Car loan");
+    fireEvent.press(screen.getByTestId("row-remove"));
+    expect(useSetupDraft.getState().answers.commitments).toEqual([{ what: "Gym", amount: 120, day: 1 }]);
   });
 
   it("short of the salary, the total says Short by and Next waits", async () => {

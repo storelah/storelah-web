@@ -422,6 +422,24 @@ describe("My commitments", () => {
     expect(useNumbersDraft.getState().commits[0].amount).toBe(18050);
   });
 
+  it("a row's sheet renames it, refuses another row's name, and Remove takes it off at once (board v127)", async () => {
+    await list();
+    const [first, second] = useNumbersDraft.getState().commits;
+    const count = useNumbersDraft.getState().commits.length;
+    fireEvent.press(screen.getByTestId("flow-row-0"));
+    expect(screen.getByTestId("row-what").props.value).toBe(first.what);
+    fireEvent.changeText(screen.getByTestId("row-what"), second.what);
+    fireEvent.press(screen.getByTestId("row-save"));
+    expect(screen.getByTestId("row-hint")).toHaveTextContent(`${second.what} is already on the list.`);
+    fireEvent.changeText(screen.getByTestId("row-what"), "Phone bill");
+    fireEvent.press(screen.getByTestId("row-save"));
+    expect(useNumbersDraft.getState().commits[0].what).toBe("Phone bill");
+    fireEvent.press(screen.getByTestId("flow-row-0"));
+    fireEvent.press(screen.getByTestId("row-remove"));
+    expect(useNumbersDraft.getState().commits.map((c) => c.what)).not.toContain("Phone bill");
+    expect(useNumbersDraft.getState().commits).toHaveLength(count - 1);
+  });
+
   it("a row with sen takes a new amount when it is edited", async () => {
     await list();
     act(() => {
