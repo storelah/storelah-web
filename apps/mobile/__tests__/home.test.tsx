@@ -22,7 +22,7 @@ describe("Home redirects by session state", () => {
   it.each([
     ["signedOut", "/sign-in"],
     ["needsCode", "/invite"],
-    ["needsConsent", "/consent"],
+    ["needsConsent", "/sign-in"],
     ["ready", "/apps"],
     ["readOnly", "/apps"],
   ] as const)("%s goes to %s", (state, href) => {

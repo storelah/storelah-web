@@ -602,6 +602,33 @@ export const LOGO_STOPS = [
   ["1", "#0432aa"],
 ] as const;
 
+/**
+ * Sign in (board v127 round 94 `.au-wel`, round 96 `r96Picture`), the same in both themes: the mesh (the Expenses
+ * palette's navy to cyan, two lights over it and a navy veil at the top), the picture's white cards lifted in a deep
+ * shade of the brand blue, the still week's floor, and Google's own button and G.
+ */
+export const SIGN_IN = {
+  mesh: {
+    ground: ["#03045e", "#0077b6", "#00b4d8"],
+    low: ["#00b4d8", "rgba(0, 180, 216, 0)"],
+    high: ["#90e0ef", "rgba(144, 224, 239, 0)"],
+    veil: ["rgba(3, 4, 94, 0.55)", "rgba(3, 4, 94, 0)"],
+  },
+  /** The cards, the bars' white and the sticker's rim. */
+  white: "#ffffff",
+  /** The deep shade of the brand blue every shadow in the picture is cast in. */
+  shade: "#003a70",
+  cardShadow: "0 1px 2px rgba(0, 58, 112, 0.12), 0 12px 32px -8px rgba(0, 58, 112, 0.34)",
+  questionShadow: "0 10px 24px -10px rgba(0, 58, 112, 0.55)",
+  floor: "#f4f7fb",
+  google: {
+    fill: "#ffffff",
+    edge: "#747775",
+    ink: "#1f1f1f",
+    g: { blue: "#4285F4", green: "#34A853", yellow: "#FBBC05", red: "#EA4335" },
+  },
+} as const;
+
 /** A light page's white faded in behind the dock (FloatingTabBar): clear at its top, the page's white at the foot. */
 export const PAGE_DOCK_FADE = "linear-gradient(to bottom, rgba(255, 255, 255, 0) 0%, #ffffff 100%)";
 /** HOME.edge on a light page (Notifications in light mode, TabBarEdge `light`): the same curve into the page's white. */

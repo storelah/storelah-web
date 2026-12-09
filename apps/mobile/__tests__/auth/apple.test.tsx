@@ -1,17 +1,10 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+// Sign in with Apple's helpers (lib/auth/apple.ts). Sign in offers Google only (round 94); these stay for an account
+// that already signs in with Apple, to confirm deleting it (features/profile/DeleteAccount.tsx).
 import * as AppleAuthentication from "expo-apple-authentication";
-import { Platform, StyleSheet, View } from "react-native";
+import { Platform } from "react-native";
 
-import SignIn from "../../app/(auth)/sign-in";
-import type { MeResponse } from "@storelah/shared/api/contracts";
-
-import { qk } from "@/lib/api/queries/keys";
-import { SessionProvider } from "@/lib/auth/session";
 import { appleSignInEnabled, signInWithApple } from "@/lib/auth/apple";
 import { authClient } from "@/lib/auth/client";
-import { setAppearance } from "@/ui/appearance";
-import { THEME, ThemeInkProvider } from "@/ui/tokens";
 
 // Node's crypto, typed here because the app's tsconfig has no Node types.
 type NodeCrypto = {
@@ -35,56 +28,14 @@ jest.mock("expo-crypto", () => {
     digestStringAsync: async (_alg: string, data: string) => nodeCrypto.createHash("sha256").update(data).digest("hex"),
   };
 });
-const mockReplace = jest.fn();
-jest.mock("expo-router", () => ({ useRouter: () => ({ replace: mockReplace }) }));
-
-const me: MeResponse = {
-  signedIn: true,
-  admitted: true,
-  gate: true,
-  user: { id: "u1", name: "u1", email: "u1@example.com", image: null, role: "user" },
-  readOnly: false,
-  usage: [],
-};
-// GET /api/me answers 401 until a sign-in succeeds, then the signed-in user.
-let signedIn = false;
-const fetchMock = jest.fn(async () =>
-  signedIn
-    ? new Response(JSON.stringify(me), { status: 200 })
-    : new Response(JSON.stringify({ error: "Sign in" }), { status: 401 }),
-);
-globalThis.fetch = fetchMock as unknown as typeof fetch;
 
 const social = authClient.signIn.social as jest.Mock;
 const signInAsync = AppleAuthentication.signInAsync as jest.Mock;
-const isAvailableAsync = AppleAuthentication.isAvailableAsync as jest.Mock;
 const ORIGINAL_FLAG = process.env.EXPO_PUBLIC_APPLE_SIGNIN;
 
-let client: QueryClient;
-// Waits for GET /api/me to settle so no query update lands after the test ends.
-const meSettled = () => waitFor(() => expect(client.getQueryState(qk.me)?.status).not.toBe("pending"));
-
-function renderSignIn() {
-  client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <SessionProvider>
-        <ThemeInkProvider>
-          <SignIn />
-        </ThemeInkProvider>
-      </SessionProvider>
-    </QueryClientProvider>,
-  );
-}
-
 beforeEach(() => {
-  signedIn = false;
   social.mockClear();
-  social.mockImplementation(async () => {
-    signedIn = true;
-    return { data: { token: "t" }, error: null };
-  });
-  mockReplace.mockClear();
+  social.mockImplementation(async () => ({ data: { token: "t" }, error: null }));
   process.env.EXPO_PUBLIC_APPLE_SIGNIN = "1";
 });
 afterEach(() => {
@@ -175,72 +126,4 @@ describe("signInWithApple", () => {
     social.mockResolvedValueOnce({ data: null, error: { message: "Invalid token" } });
     await expect(signInWithApple()).rejects.toThrow("Invalid token");
   });
-});
-
-describe("Sign-in screen Apple button", () => {
-  it("is hidden when EXPO_PUBLIC_APPLE_SIGNIN is off", async () => {
-    process.env.EXPO_PUBLIC_APPLE_SIGNIN = "";
-    renderSignIn();
-    expect(screen.getByRole("button", { name: "Continue with Google" })).toBeOnTheScreen();
-    await meSettled();
-    expect(screen.queryByTestId("apple-sign-in")).toBeNull();
-    expect(isAvailableAsync).not.toHaveBeenCalled();
-  });
-
-  it("is hidden when the device can't sign in with Apple", async () => {
-    isAvailableAsync.mockResolvedValueOnce(false);
-    renderSignIn();
-    await waitFor(() => expect(isAvailableAsync).toHaveBeenCalled());
-    await meSettled();
-    expect(screen.queryByTestId("apple-sign-in")).toBeNull();
-  });
-
-  it("shows with the Hide My Email note and signs in with the identity token", async () => {
-    renderSignIn();
-    const button = await screen.findByTestId("apple-sign-in");
-    expect(screen.getByText(/Hide My Email/)).toBeOnTheScreen();
-    fireEvent.press(button);
-    await waitFor(() =>
-      expect(social).toHaveBeenCalledWith({
-        provider: "apple",
-        idToken: { token: "mock-identity-token", nonce: expect.any(String) },
-      }),
-    );
-    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/"));
-  });
-
-  it("stays put without an error when the sheet is closed", async () => {
-    signInAsync.mockRejectedValueOnce(Object.assign(new Error("canceled"), { code: "ERR_REQUEST_CANCELED" }));
-    renderSignIn();
-    fireEvent.press(await screen.findByTestId("apple-sign-in"));
-    await waitFor(() => expect(signInAsync).toHaveBeenCalled());
-    expect(social).not.toHaveBeenCalled();
-    expect(screen.queryByText("Couldn't sign in")).toBeNull();
-    await meSettled();
-    expect(mockReplace).not.toHaveBeenCalled();
-  });
-});
-
-describe("Sign-in screen in either scheme", () => {
-  afterEach(() => act(() => setAppearance("system")));
-
-  it.each(["light", "dark"] as const)(
-    "draws on the %s page with Apple's button in its matching style",
-    async (scheme) => {
-      act(() => setAppearance(scheme));
-      renderSignIn();
-      const button = await screen.findByTestId("apple-sign-in");
-      await meSettled();
-      expect(button.props.buttonStyle).toBe(
-        scheme === "dark"
-          ? AppleAuthentication.AppleAuthenticationButtonStyle.WHITE
-          : AppleAuthentication.AppleAuthenticationButtonStyle.BLACK,
-      );
-      const grounds = screen
-        .UNSAFE_queryAllByType(View)
-        .map((v) => StyleSheet.flatten(v.props.style)?.backgroundColor)
-        .filter(Boolean);
-      expect(grounds).toContain(THEME[scheme].ink.bg);
-    },
-  );
 });

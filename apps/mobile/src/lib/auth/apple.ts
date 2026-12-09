@@ -1,9 +1,10 @@
 // Sign in with Apple (01-BACKEND-CONTRACT.md "Apple"): the native sheet hands back an identity token, which goes to
 // better-auth's idToken branch of signIn.social. The server verifies it against Apple's keys with the app's bundle id
-// as audience and checks the nonce, so a token minted for another request can't be replayed here.
+// as audience and checks the nonce, so a token minted for another request can't be replayed here. Sign in offers
+// Google only (founder, round 94); this stays for an account that already signs in with Apple, to confirm deleting it
+// (features/profile/DeleteAccount.tsx).
 import * as AppleAuthentication from "expo-apple-authentication";
 import * as Crypto from "expo-crypto";
-import { useEffect, useState } from "react";
 import { Platform } from "react-native";
 
 import { authClient } from "./client";
@@ -26,22 +27,6 @@ export async function appleSignInAvailable(): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-/** Whether to draw the Apple button: the flag is on and the device supports it (false until the check resolves). */
-export function useAppleSignInAvailable(): boolean {
-  const [available, setAvailable] = useState(false);
-  useEffect(() => {
-    if (!appleSignInEnabled()) return;
-    let live = true;
-    void appleSignInAvailable().then((ok) => {
-      if (live) setAvailable(ok);
-    });
-    return () => {
-      live = false;
-    };
-  }, []);
-  return available;
 }
 
 export type AppleSignInResult = { status: "signed-in" } | { status: "cancelled" };

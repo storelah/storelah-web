@@ -2,16 +2,17 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import * as WebBrowser from "expo-web-browser";
 import type { ReactElement } from "react";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 
-import Consent from "../../app/(auth)/consent";
 import Invite from "../../app/(auth)/invite";
 import SignIn from "../../app/(auth)/sign-in";
 import type { MeResponse } from "@storelah/shared/api/contracts";
 
+import { GOOGLE_BUTTON } from "@/features/sign-in/GoogleButton";
 import { qk } from "@/lib/api/queries/keys";
 import { authClient } from "@/lib/auth/client";
 import { SessionProvider } from "@/lib/auth/session";
-import { consentGivenAt, withdrawConsent } from "@/lib/consent";
+import { consentGivenAt, pendingConsentAt, withdrawConsent } from "@/lib/consent";
 import { setAppearance } from "@/ui/appearance";
 import { COLORS, PAGE_DARK_INK, THEME, ThemeInkProvider } from "@/ui/tokens";
 
@@ -60,14 +61,24 @@ const me = (id: string, admitted = true): MeResponse => ({
 function renderWithQuery(ui: ReactElement, client = newClient()) {
   return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
 }
-const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
+// gcTime Infinity: no 5-minute collection timer outlives a test and keeps jest from exiting.
+const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+const METRICS = { frame: { x: 0, y: 0, width: 402, height: 874 }, insets: { top: 62, bottom: 34, left: 0, right: 0 } };
 const withSession = (ui: ReactElement, client: QueryClient) => (
-  <QueryClientProvider client={client}>
-    <SessionProvider>{ui}</SessionProvider>
-  </QueryClientProvider>
+  <SafeAreaProvider initialMetrics={METRICS}>
+    <QueryClientProvider client={client}>
+      <SessionProvider>
+        <ThemeInkProvider>{ui}</ThemeInkProvider>
+      </SessionProvider>
+    </QueryClientProvider>
+  </SafeAreaProvider>
 );
+const social = authClient.signIn.social as jest.Mock;
+const signedOut = () => json(401, { error: "Sign in" });
+const consentPosts = () => postCalls().filter(([url]) => /\/api\/me\/consent$/.test(url));
 
 beforeEach(() => {
+  social.mockClear();
   fetchMock.mockClear();
   queued.length = 0;
   mockReplace.mockClear();
@@ -77,17 +88,127 @@ beforeEach(() => {
 });
 
 describe("Sign-in", () => {
-  it("starts Google sign-in back to the app root", async () => {
-    renderWithQuery(<SignIn />);
-    fireEvent.press(screen.getByRole("button", { name: "Continue with Google" }));
-    await waitFor(() =>
-      expect(authClient.signIn.social).toHaveBeenCalledWith({ provider: "google", callbackURL: "/" }),
-    );
+  afterEach(() => act(() => setAppearance("system")));
+
+  it("draws the board's welcome: the mesh, the picture, the words, Google's button and the footnote", async () => {
+    meReply = signedOut;
+    const client = newClient();
+    render(withSession(<SignIn />, client));
+    await waitFor(() => expect(client.getQueryState(qk.me)?.status).toBe("error"));
+    expect(screen.getByLabelText("storelah")).toBeOnTheScreen();
+    expect(screen.getByLabelText(/^A reminder: Call the dentist, today at 4 pm\./)).toBeOnTheScreen();
+    expect(screen.getByTestId("week-still")).toBeOnTheScreen();
+    expect(screen.getByText("Say it. It’s saved.")).toBeOnTheScreen();
+    expect(screen.getByText("Then ask any AI about it.")).toBeOnTheScreen();
+    expect(screen.getByTestId("sign-in-footnote")).toHaveTextContent("By continuing, you agree to the Privacy Policy.");
+    // Google only: no Apple button.
+    expect(screen.queryByText(/Apple/)).toBeNull();
+    expect(screen.queryByTestId("apple-sign-in")).toBeNull();
   });
 
-  it("links the privacy policy", () => {
-    renderWithQuery(<SignIn />);
-    fireEvent.press(screen.getByRole("button", { name: "Privacy Policy" }));
+  it.each(["light", "dark"] as const)(
+    "draws Google's own button, white with its grey edge, in the %s theme",
+    (scheme) => {
+      meReply = signedOut;
+      act(() => setAppearance(scheme));
+      render(withSession(<SignIn />, newClient()));
+      expect(screen.getByTestId("google-sign-in")).toHaveStyle({
+        height: 52,
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: GOOGLE_BUTTON.edge,
+        backgroundColor: GOOGLE_BUTTON.fill,
+      });
+      expect(screen.getByTestId("sign-in-screen")).toHaveStyle({ backgroundColor: THEME[scheme].ink.bg });
+    },
+  );
+
+  it("agrees before the browser opens, and the account that signs in takes the agreement", async () => {
+    meReply = signedOut;
+    const client = newClient();
+    render(withSession(<SignIn />, client));
+    await waitFor(() => expect(client.getQueryState(qk.me)?.status).toBe("error"));
+    let pendingWhenOpened: string | null = null;
+    social.mockImplementationOnce(async () => {
+      pendingWhenOpened = pendingConsentAt();
+      meReply = () => json(200, me("userA"));
+      return { data: { redirect: true }, error: null };
+    });
+    respond(200, { ok: true });
+    fireEvent.press(screen.getByRole("button", { name: "Continue with Google" }));
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/"));
+    expect(social).toHaveBeenCalledWith({ provider: "google", callbackURL: "/" });
+    expect(pendingWhenOpened).not.toBeNull();
+    await waitFor(() => expect(consentGivenAt("userA")).toBe(pendingWhenOpened));
+    expect(pendingConsentAt()).toBeNull();
+    // Recorded on the account once, so another device does not ask again.
+    await waitFor(() => expect(consentPosts()).toHaveLength(1));
+    expect(consentPosts()[0][1].method).toBe("POST");
+  });
+
+  it("forgets the agreement when the browser is closed without signing in", async () => {
+    meReply = signedOut;
+    const client = newClient();
+    render(withSession(<SignIn />, client));
+    await waitFor(() => expect(client.getQueryState(qk.me)?.status).toBe("error"));
+    social.mockImplementationOnce(async () => ({ data: null, error: null }));
+    fireEvent.press(screen.getByRole("button", { name: "Continue with Google" }));
+    await waitFor(() => expect(social).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Continue with Google" })).toBeEnabled());
+    expect(pendingConsentAt()).toBeNull();
+    expect(screen.queryByText("Couldn't sign in")).toBeNull();
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
+  it("shows the error and forgets the agreement when Google sign-in fails", async () => {
+    meReply = signedOut;
+    render(withSession(<SignIn />, newClient()));
+    social.mockImplementationOnce(async () => ({ data: null, error: { message: "Google said no" } }));
+    fireEvent.press(screen.getByRole("button", { name: "Continue with Google" }));
+    expect(await screen.findByText("Google said no")).toBeOnTheScreen();
+    expect(screen.getByText("Couldn't sign in")).toBeOnTheScreen();
+    expect(pendingConsentAt()).toBeNull();
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
+  it("gives an account not yet admitted the agreement at once, and sends it once the account is admitted", async () => {
+    meReply = signedOut;
+    const client = newClient();
+    render(withSession(<SignIn />, client));
+    await waitFor(() => expect(client.getQueryState(qk.me)?.status).toBe("error"));
+    social.mockImplementationOnce(async () => {
+      meReply = () => json(200, me("userA", false));
+      return { data: { redirect: true }, error: null };
+    });
+    fireEvent.press(screen.getByRole("button", { name: "Continue with Google" }));
+    await waitFor(() => expect(consentGivenAt("userA")).not.toBeNull());
+    expect(pendingConsentAt()).toBeNull();
+    expect(consentPosts()).toHaveLength(0);
+
+    meReply = () => json(200, me("userA"));
+    respond(200, { ok: true });
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: qk.me });
+    });
+    await waitFor(() => expect(consentPosts()).toHaveLength(1));
+  });
+
+  it("signed in without consent anywhere: Continue agrees for the account and goes on, with no trip to Google", async () => {
+    const client = newClient();
+    render(withSession(<SignIn />, client));
+    await waitFor(() => expect(client.getQueryState(qk.me)?.status).toBe("success"));
+    respond(200, { ok: true });
+    fireEvent.press(screen.getByRole("button", { name: "Continue with Google" }));
+    expect(consentGivenAt("userA")).not.toBeNull();
+    expect(mockReplace).toHaveBeenCalledWith("/");
+    expect(social).not.toHaveBeenCalled();
+    await waitFor(() => expect(consentPosts()).toHaveLength(1));
+  });
+
+  it("links the privacy policy from the footnote", () => {
+    meReply = signedOut;
+    render(withSession(<SignIn />, newClient()));
+    fireEvent.press(screen.getByRole("link", { name: "Privacy Policy" }));
     expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith(expect.stringMatching(/\/privacy$/));
   });
 });
@@ -162,49 +283,5 @@ describe("Invite", () => {
     fireEvent.press(screen.getByRole("button", { name: "Continue with Google" }));
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/"));
     expect(client.getQueryData<MeResponse>(qk.me)?.user.id).toBe("userB");
-  });
-});
-
-describe("Consent", () => {
-  it("names every AI processor by its kind and job, no vendor, and stores consent for the signed-in user on agree", async () => {
-    render(withSession(<Consent />, newClient()));
-    expect(screen.getByText(/sends what you record and type to these outside AI services/)).toBeOnTheScreen();
-    expect(screen.queryByText(/Grok|OpenRouter|Qwen|DashScope|Alibaba|Jev|TypeSafe|builds your apps/)).toBeNull();
-    for (const name of ["An AI speech-to-text service", "An AI language service", "An AI routing service"]) {
-      expect(screen.getByText(name)).toBeOnTheScreen();
-    }
-    const agree = screen.getByTestId("consent-agree");
-    await waitFor(() => expect(agree).toBeEnabled());
-    expect(consentGivenAt("userA")).toBeNull();
-    expect(postCalls()).toHaveLength(0);
-    respond(200, { ok: true });
-    fireEvent.press(agree);
-    expect(consentGivenAt("userA")).not.toBeNull();
-    expect(consentGivenAt("userB")).toBeNull();
-    expect(mockReplace).toHaveBeenCalledWith("/");
-    // Also recorded on the account, so another device does not ask again; then me is fetched again.
-    await waitFor(() =>
-      expect(postCalls().map(([url]) => url)).toEqual([expect.stringMatching(/\/api\/me\/consent$/)]),
-    );
-    expect(postCalls()[0][1].method).toBe("POST");
-  });
-
-  it("does not send consent the account already has", async () => {
-    meReply = () => json(200, { ...me("userA"), aiConsentAt: "2026-10-16T01:00:00.000Z" });
-    render(withSession(<Consent />, newClient()));
-    const agree = screen.getByTestId("consent-agree");
-    await waitFor(() => expect(agree).toBeEnabled());
-    fireEvent.press(agree);
-    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/"));
-    expect(postCalls()).toHaveLength(0);
-  });
-
-  it("lets the user leave without agreeing", async () => {
-    render(withSession(<Consent />, newClient()));
-    meReply = () => json(401, { error: "Sign in" });
-    fireEvent.press(screen.getByRole("button", { name: "Use Another Account" }));
-    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/sign-in"));
-    expect(authClient.signOut).toHaveBeenCalled();
-    expect(consentGivenAt("userA")).toBeNull();
   });
 });
