@@ -35,6 +35,7 @@ import { useFloatCard } from "@/ui/FloatCard";
 import { EASE_OUT } from "@/ui/motion";
 import { PressableScale } from "@/ui/Pressable";
 import { ShimmerBar, useShimmer } from "@/ui/SkeletonCard";
+import { NoteText } from "@/ui/NoteText";
 import { Text } from "@/ui/Text";
 import {
   FONTS,
@@ -321,14 +322,15 @@ export function RowPreview({
           </Washed>
         ) : null}
       </View>
+      {/* Round 97: a note drawn in full, its marks, bullets and numbers formatted (board noteHtml). */}
       {model.rows.map((line) => (
-        <Text
+        <NoteText
           key={line.label}
+          note={line.text}
           style={[styles.words, themed.ink2, line.late ? themed.late : null]}
+          containerStyle={styles.wordsAt}
           testID={`preview-${line.label}`}
-        >
-          {line.text}
-        </Text>
+        />
       ))}
       {model.badges.length ? (
         <View style={styles.badges} testID={`${testID}-badges`}>
@@ -464,7 +466,8 @@ const styles = StyleSheet.create({
   // `.tick[aria-pressed="true"]`: filled in `--c-spent`, To-do's orange under `.td-theme`, with a white tick.
   tickDone: { backgroundColor: TICK_FILL, borderColor: TICK_FILL },
   // `.sv-note`: plain words 16/22, 10 under the title (the grid's 14, 4 back).
-  words: { marginTop: -4, fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22 },
+  words: { fontFamily: FONTS.regular, fontSize: 16, lineHeight: 22 },
+  wordsAt: { marginTop: -4 },
   // `.sv-badges`: 14 under what's above, 6 apart, wrapping.
   badges: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   badge: PREVIEW_BADGE.pill,

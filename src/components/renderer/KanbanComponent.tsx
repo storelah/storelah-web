@@ -3,6 +3,8 @@ import { formatValue, shortNumber, shortValue } from "@/lib/format";
 import type { RowGroup } from "@/lib/records";
 import { CardTitle, cx, Empty } from "@/components/ui";
 import { ColorCard } from "./color-card";
+import { notePlain } from "@storelah/shared/notes/rich";
+import { isNoteField } from "@storelah/shared/registry/fields";
 import { Short } from "@/components/ui/Short";
 import { kanbanDate as shortDate, kanbanTotal } from "@storelah/shared/render/kanban";
 
@@ -57,7 +59,12 @@ export function KanbanComponent({
               </header>
               <ul className="space-y-1.5">
                 {g.rows.map((r) => {
-                  const sub = subtitleField ? formatValue(r.data[subtitleField.key], subtitleField) : "";
+                  // A note under the title is its plain words (round 97).
+                  const sub = !subtitleField
+                    ? ""
+                    : isNoteField(subtitleField)
+                      ? notePlain(typeof r.data[subtitleField.key] === "string" ? (r.data[subtitleField.key] as string) : "")
+                      : formatValue(r.data[subtitleField.key], subtitleField);
                   const amount = amountField ? r.data[amountField.key] : undefined;
                   const date = dateField ? shortDate(r.data[dateField.key], dateField) : "";
                   return (

@@ -33,6 +33,15 @@ export const NUMBERS_AS_DIGITS = `- Numbers as digits in every field, text inclu
 - Letters spelled out one at a time ("T P I", "A. B. C.") are one word or code, written together in capitals (TPI).
 - Two digit words said together right before a unit, a currency or the things counted ("two three" of them, or with a hyphen between) are a range or two numbers, never one number: never join them.`;
 
+/**
+ * A note's layout (round 97, the Templates board's voice sample: a list said in a note becomes "- " lines, a stressed
+ * fact bold, a document's name italic). A note is kept as small readable text any AI reads plainly
+ * (packages/shared/src/notes/rich.ts) and the phone draws it formatted. The model only lays out the person's own words:
+ * it never adds, drops, reorders or rewords one (the board's sample added "people"; the rule doesn't). Only a note takes
+ * marks. EXTRACT and CHANGE both send it.
+ */
+export const NOTE_MARKS = `- A note (a text field for notes or details) may lay out the person's own words with these marks only: a list said in it (things named one after another, or first, then, and then) as one line per thing starting "- ", or "1. ", "2. " when the person counts them; **bold** around a fact the person stresses or that matters most (a count, an amount, a day); *italic* around the name of a document, a file or a title they refer to; <u>underline</u> only when they ask for it. The commas and the "and" that join the listed things become the line breaks, and each line starts with a capital letter. Laying out is never rewording: never add, drop, reorder or reword a word for it, and its numbers stay in digits. A note with no list and nothing stressed has no marks. Only a note takes marks: never a name, a title or any other field.`;
+
 export const extractSystemPrompt = (now: string, locale: ExtractLocale) => {
   const offset = /([+-]\d{2}:\d{2}|Z)$/.exec(now)?.[1] ?? "Z";
   const money = locale.currencyName && locale.currencyName !== locale.currency ? `${locale.currencyName} (${locale.currency})` : locale.currency;
@@ -56,6 +65,7 @@ ${NUMBERS_AS_DIGITS}
 - Text: the person's own words for the thing (never translated or paraphrased), with every number in them in digits: keeping words never keeps a number word, without what is not part of it: hesitations and filler words, discourse words ("I said", "I mean", "you know"), what the person says they did to or about the thing (whoever did it, any verb in any language, tense or form, with the preposition that ties it to the thing: the words before the thing's name that say what was done are not part of the name), the field's values said elsewhere in the row, and time words ("just now", "earlier") when they only say when. Keep every word of the name itself.
 - A text field whose label or description names a thing or a person (not a task, an activity or notes) holds only the noun phrase that names it: no verb said about it, no article or quantifier in front ("all", "some", "the"), nothing said after it about something else. A person field holds the person's name only.
 - A text field whose label or description says what to do or what was done (a task, a job, a reminder, a to-do, "what needs doing"), or that is the only text of a table with no number or money field, holds the action with its verb, in the person's words with its numbers in digits ("<verb> the <thing>" stays whole), without a reminder's opening words ("don't forget to", "remember to", or the same in another language).
+${NOTE_MARKS}
 - Choice: one of the allowed values, or null.
 - A day of the month said as an ordinal ("by the <Nth>", "on the <Nth>") is a date in this or the next month (the next one for a deadline), never a number.
 - Dates and times: ISO 8601 (date: YYYY-MM-DD, datetime: YYYY-MM-DDTHH:mm:ss${offset}), resolved relative to now = ${now}, already local time in ${locale.timeZone}; relative words in any language (yesterday, tomorrow, earlier today, last Monday) count from now. If the entry does not say when, return null for date fields (the system fills in now). A time field holds a time of day only when the entry says one (an hour with at, o'clock, am or pm, morning or evening, or HH:MM), as 24-hour HH:MM with the hour 00 to 23 and the minutes 00 to 59. A time is an hour with at most its minutes after it; more digit words than that, said one by one, are a code or a number and never a time, even after "at". A time that cannot be on a clock is null. A numeric date with the day and month both written as numbers (3/4, 3.4) is ${locale.monthFirst ? "month first: 3/4 is the 4th of March" : "day first: 3/4 is the 3rd of April"}.

@@ -292,6 +292,29 @@ describe("Coming up", () => {
   });
 });
 
+describe("a note on a card (round 97)", () => {
+  test("is one line of plain words, its marks and bullets gone", () => {
+    const rows = [
+      row("offsite", "2026-11-17", null, "- Book the venue\n- Lunch for **12 people**\n- Share the *Offsite plan*"),
+    ];
+    const [card] = upCards([{ appSlug: "todo", appName: "To-do", rows }], [], TODAY);
+    assert.equal(card!.note, "Book the venue · Lunch for 12 people · Share the Offsite plan");
+    assert.equal(
+      cardLabel(card!, TODAY).endsWith("offsite, Book the venue · Lunch for 12 people · Share the Offsite plan"),
+      true,
+    );
+  });
+
+  test("a note of marks alone is none", () => {
+    const [card] = upCards(
+      [{ appSlug: "todo", appName: "To-do", rows: [row("x", "2026-11-17", null, "- ")] }],
+      [],
+      TODAY,
+    );
+    assert.equal(card!.note, null);
+  });
+});
+
 describe("month rows and words", () => {
   test("a month row where a date's month differs from the date before, the first against today's month", () => {
     const cards = [card("a", "2026-11-30"), card("b", "2026-12-01"), card("c", "2027-01-02")];

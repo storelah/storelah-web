@@ -10,6 +10,8 @@ const FONTS = [
   "Geist-Medium",
   "Geist-SemiBold",
   "Geist-Bold",
+  "Geist-Italic",
+  "Geist-SemiBoldItalic",
   "GeistMono-Regular",
   "GeistMono-Medium",
 ].map((name) => `./assets/fonts/${name}.ttf`);

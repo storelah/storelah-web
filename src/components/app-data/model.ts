@@ -5,6 +5,8 @@
  * (formatValue). Pure and client-safe.
  */
 import { formatValue } from "@storelah/shared/format";
+import { notePlain } from "@storelah/shared/notes/rich";
+import { isNoteField } from "@storelah/shared/registry/fields";
 import { tableModel, type TableField } from "@storelah/shared/templates/data-view";
 import type { CommandFacts } from "@storelah/shared/money/commands";
 import type { TableData } from "@storelah/shared/templates/spec";
@@ -49,7 +51,10 @@ export function dataCells(fields: readonly TableField[], data: TableData | null,
   if (data) return tableModel(fields, { ...data, sort: [] }, rows, facts).rows.map((r) => r.cells);
   const shown = shownFields(fields);
   // A table's fields are the stored ones (a FieldLike's type); TableField only spells the type as a string.
-  return rows.map((r) => shown.map((f) => (f.type === "boolean" ? (r.data[f.key] === true ? "Yes" : "") : formatValue(r.data[f.key], f as Parameters<typeof formatValue>[1]))));
+  // A note is its plain words on the row's line (round 97): never its ** marks.
+  const cell = (f: TableField, v: unknown) =>
+    f.type === "boolean" ? (v === true ? "Yes" : "") : isNoteField(f) ? notePlain(typeof v === "string" ? v : "") : formatValue(v, f as Parameters<typeof formatValue>[1]);
+  return rows.map((r) => shown.map((f) => cell(f, r.data[f.key])));
 }
 
 /** A column's first order when picked: figures and days biggest or newest first, words A to Z. */

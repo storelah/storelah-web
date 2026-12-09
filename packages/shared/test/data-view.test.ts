@@ -65,6 +65,30 @@ test("a table's columns, order and cells come from its data config", () => {
   assert.equal(spending.rows[1].said, "Kopi, Amount (RM) 4.50, Category Food, Date 14 Nov 2026");
 });
 
+test("a note in a column is one line of its plain words (round 97)", () => {
+  const spends = { ...data.expenses, columns: [...data.expenses.columns, { field: "notes" }] };
+  const model = tableModel(
+    columns("expenses"),
+    spends,
+    [
+      {
+        id: "a",
+        seq: 1,
+        source: "form",
+        data: {
+          item: "Lunch",
+          amount: 12,
+          category: "food",
+          date: "2026-11-14",
+          notes: "- With **Wei**\n- *Paid* back",
+        },
+      },
+    ],
+    null,
+  );
+  assert.equal(model.rows[0].cells.at(-1), "With Wei · Paid back");
+});
+
 test("Money in says who added a row, and its minus", () => {
   assert.equal(addedByWord("app"), "App");
   assert.equal(addedByWord("form"), "You");

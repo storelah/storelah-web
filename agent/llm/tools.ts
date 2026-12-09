@@ -16,6 +16,8 @@ import { withTenant } from "@/lib/db/client";
 import type { Field } from "@/lib/db/schema";
 import { bucketValueSql, yesSql } from "@/lib/records";
 import { placeWords } from "@storelah/shared/location";
+import { notePlain } from "@storelah/shared/notes/rich";
+import { isNoteLike } from "@storelah/shared/registry/fields";
 import { isYes } from "@storelah/shared/records/filters";
 import type { SchemaSnapshot, TableCtx } from "../contracts";
 import { addDays, localDate } from "../session/clock";
@@ -153,6 +155,8 @@ export function speakValue(field: Field, v: unknown): string {
   if (field.type === "boolean") return isYes(v) ? "yes" : "no";
   // Its words only: a place with no name is never read out as coordinates.
   if (field.type === "location") return placeWords(v).slice(0, 80);
+  // A note's plain words on the row's one line (round 97): its marks and list lines are the app's layout, never read out.
+  if (field.type === "text" && isNoteLike(field)) return notePlain(String(v)).slice(0, 80);
   return String(v).slice(0, 80);
 }
 
