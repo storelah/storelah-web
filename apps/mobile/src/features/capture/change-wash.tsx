@@ -57,12 +57,15 @@ function slotsOf(model: RowViewModel): Map<string, string> {
   return slots;
 }
 
-/** The slots whose words differ between the preview now and as it read before the change (its folded times aside). */
+/**
+ * The slots whose words differ between the preview now and as it read before the change. Round 97: View info's too (a
+ * to-do's priority lives there now), so the preview opens it to show the change (RowDrawer); its times never differ,
+ * as `then` is drawn with the row's own times.
+ */
 export function changedSlots(now: RowViewModel, then: RowViewModel): ReadonlySet<string> {
   const before = slotsOf(then);
   const out = new Set<string>();
-  for (const [key, text] of slotsOf(now))
-    if (!key.startsWith("more:") && text && before.get(key) !== text) out.add(key);
+  for (const [key, text] of slotsOf(now)) if (text && before.get(key) !== text) out.add(key);
   return out;
 }
 

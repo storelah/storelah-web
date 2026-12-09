@@ -620,9 +620,9 @@ export const EXPENSES_V2: TemplateSpec = {
             { field: "category", default: "food" },
           ],
         },
-        // `poc.html` entry-view (round 45): what and how much under Expenses' band, its note, then its category and when
-        // as badges; "View info" folds when it was last edited.
-        view: { title: "item", amount: "amount", rows: [{ field: "notes", label: "Note" }], badges: [{ field: "category" }, { logged: "date", label: "When" }], more: [{ meta: "edited", label: "Last edited" }] },
+        // `poc.html` entry-view (round 45): what and how much under Expenses' band, its note, then one badge, its category
+        // (round 97, founder: "Expenses: the category of spending"); "View info" folds its day and when it was last edited.
+        view: { title: "item", amount: "amount", rows: [{ field: "notes", label: "Note" }], badges: [{ field: "category" }], more: [{ logged: "date", label: "Day" }, { meta: "edited", label: "Last edited" }] },
       },
     },
     {
@@ -640,8 +640,9 @@ export const EXPENSES_V2: TemplateSpec = {
         sort: [{ by: "date", dir: "desc" }, { by: "entry", dir: "desc" }],
         columns: [{ field: "source", label: "What" }, { field: "amount", label: "Amount (RM)" }, { field: "date" }, { meta: "added_by", label: "Added by" }],
         add: { title: "Additional income", editTitle: "Edit additional income", fields: [{ field: "source", label: "What", placeholder: "Bonus" }, { field: "amount", int: true, min: 1, max: 100000 }, { field: "date", default: "today", max: "today" }] },
-        // Its day as a badge, as a spend's (`poc.html` entry-view dayWordY: "Tue 10 Nov"), then who added it and when.
-        view: { title: "source", amount: "amount", rows: [], badges: [{ logged: "date", label: "Date" }], more: [{ meta: "added_by", label: "Added by" }, { meta: "edited", label: "Last edited" }] },
+        // One badge (round 97): money in has no category, so it says what it is, its table's name "Money in"; "View info"
+        // folds its day (`poc.html` entry-view dayWordY: "Tue 10 Nov"), who added it and when.
+        view: { title: "source", amount: "amount", rows: [], badges: [{ meta: "table", label: "Money in" }], more: [{ logged: "date", label: "Day" }, { meta: "added_by", label: "Added by" }, { meta: "edited", label: "Last edited" }] },
       },
     },
     {

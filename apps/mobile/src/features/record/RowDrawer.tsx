@@ -5,10 +5,12 @@
 //
 // A typed row of a table with a `data.view` opens as its preview first (`poc.html` v70 viewSheet, RowPreview), the same
 // in every template. The preview floats (round 46b): a card grown out of the row that was tapped (DrawerShell `card`,
-// ui/FloatCard.tsx). Its Expand (round 93, ./expand.ts) turns that card into its form in place on the row's own app
-// page (board v110, rounds 47, 48, 58 and 81), its foot's two buttons then Cancel and Done, and either comes back to
-// the preview; elsewhere it opens the row in its app with that form open. The dimmed background closes the preview,
-// never the form being edited. A to-do's tick on the preview ticks it. A row the app added and a locked row stay
+// ui/FloatCard.tsx). Its Expand (rounds 93 and 96, ./expand.ts) opens the row's page over the screen it was on, its
+// form laid out as a page (DrawerShell `page`, InPlaceEdit `page`): full width and height, Back and the app's name on
+// top, Cancel and Done at the foot. Back, Cancel, Done and the trash each close it onto exactly where it was opened (the
+// screen under it is never touched). Data's row opened with `edit` turns the card into its form in place (board v110,
+// rounds 47, 48, 58 and 81), and Cancel comes back to the preview. The dimmed background closes the preview, never the
+// form being edited. A to-do's tick on the preview ticks it. A row the app added and a locked row stay
 // drawers. Round 93 (one behaviour for one job): every change made here ends in the undo ring, as a voice change does:
 // a tick on the preview says "Done", a hand edit saved from the form "Changed", each with Undo.
 import { useRouter } from "expo-router";
@@ -70,7 +72,6 @@ import { EASE_OUT, KEEP_UNDER_REDUCE_MOTION } from "@/ui/motion";
 import { ShimmerBar, useShimmer } from "@/ui/SkeletonCard";
 import { useUpNextInk } from "@/ui/tokens";
 
-import { useExpand } from "./expand";
 import { InPlaceEdit, loggedKeys } from "./InPlaceEdit";
 import { rowView, type ViewLine } from "./preview";
 import { PreviewSkeleton, RowPreview } from "./RowPreview";
@@ -378,8 +379,13 @@ function RowSheet({
     setEditing(on);
   };
   const [more, setMore] = useState(false);
+  // Its page (round 96): Expand's, over the screen the preview was opened on.
+  const [page, setPage] = useState(false);
   // What a spoken change of this entry just moved, washed once on its preview (B3).
   const changeMark = useChangeMark(id);
+  // A spoken change of something View info holds (a to-do's priority, round 97) opens it, so the change shows; once
+  // for each change.
+  const [shownFor, setShownFor] = useState<number | null>(null);
   // Its change being recorded: the veil stands in for the dim, and the voice is drawn over the card (ChangeByVoice.tsx).
   const changing = useRecordingChange(id);
   // Stepped aside for the upgrade sheet (its "Edit by voice" at the week's limit): no two Modals at once.
@@ -388,7 +394,6 @@ function RowSheet({
   const view = locked ? undefined : data.view;
   const tick = useToggleDone(col, view?.tick, onDone);
   const now = useNowAt(today);
-  const expand = useExpand({ slug, table: col.key, id, app, edit: () => edit(true), close: onClose });
   // Until the row is found it says why it can't open yet: a card opens an entry its table's pages may not hold yet. A
   // locked row also waits for the app's numbers.
   if (!row || (locked && !facts)) {
@@ -479,9 +484,38 @@ function RowSheet({
         ),
       )
     : undefined;
+  if (wash && wash.at !== shownFor && [...wash.slots].some((slot) => slot.startsWith("more:"))) {
+    setShownFor(wash.at);
+    setMore(true);
+  }
   // The preview floats, a card grown out of the row that was tapped; Edit turns that card into its form in place, fading
   // in (board v93, rounds 47, 48 and 58: no drawer), and while it's edited neither the dimmed page nor a swipe closes it.
+  // Expand opens it as its page instead, which closes onto where the preview was opened.
   if (aside) return null;
+  if (page)
+    return (
+      <DrawerShell onClose={onClose} page held over={<FlowToast over ring={{}} />} testID="row-sheet">
+        <InPlaceSheet
+          slug={slug}
+          col={col}
+          data={data}
+          row={row}
+          today={today}
+          facts={facts}
+          lists={lists}
+          app={app}
+          templateSlug={templateSlug}
+          view={view}
+          badgeLines={model.badges}
+          more={model.more}
+          moreOpen={more}
+          onMore={() => setMore(!more)}
+          onClose={onClose}
+          onBack={() => onClose()}
+          page
+        />
+      </DrawerShell>
+    );
   return (
     <DrawerShell
       onClose={onClose}
@@ -510,6 +544,7 @@ function RowSheet({
             app={app}
             templateSlug={templateSlug}
             view={view}
+            badgeLines={model.badges}
             more={model.more}
             moreOpen={more}
             onMore={() => setMore(!more)}
@@ -526,7 +561,7 @@ function RowSheet({
             more={more}
             onMore={() => setMore(!more)}
             onClose={onClose}
-            expand={canEdit ? { label: expand.label, onPress: expand.go } : undefined}
+            expand={canEdit ? { label: `Open in ${app}`, onPress: () => setPage(true) } : undefined}
             onTick={canEdit && view.tick ? () => tick(row) : undefined}
             voice={canEdit && col.key !== config?.engine?.tables.moneyIn ? row.id : undefined}
             wash={wash}
@@ -538,26 +573,30 @@ function RowSheet({
 }
 
 /**
- * The preview's card edited in place (board v103 `ipCard`; ./InPlaceEdit.tsx): the row's form held by useEntryForm,
- * with the day its preview's badge shows (a spend's) editable too, and Delete.
+ * The preview's card edited in place, or its page (board v127 `ipCard`; ./InPlaceEdit.tsx): the row's form held by
+ * useEntryForm, with the day its preview's View info shows (a spend's) editable too, and the trash.
  */
 function InPlaceSheet({
   app,
   templateSlug,
   view,
+  badgeLines,
   more,
   moreOpen,
   onMore,
+  page = false,
   ...props
 }: EntryFormProps & {
   row: TableRow;
   app: string;
   templateSlug: string | null | undefined;
   view: TableView;
+  badgeLines: readonly ViewLine[];
   more: readonly ViewLine[];
   moreOpen: boolean;
   onMore: () => void;
   onBack: (moved?: Moved) => void;
+  page?: boolean;
 }) {
   const extra = useMemo(() => loggedKeys(view, props.data.add?.fields ?? []), [view, props.data.add]);
   const form = useEntryForm({ ...props, extra });
@@ -572,9 +611,11 @@ function InPlaceSheet({
       row={props.row}
       today={props.today}
       lists={props.lists}
+      badgeLines={badgeLines}
       more={more}
       moreOpen={moreOpen}
       onMore={onMore}
+      page={page}
       onCancel={() => props.onBack()}
       onDelete={() => {
         props.onClose();

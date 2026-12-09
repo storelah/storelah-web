@@ -330,20 +330,22 @@ const drawer = (...fields: { field: string; default?: string }[]) => ({
 });
 /**
  * A to-do's preview (`poc.html` tdView, round 45): its tick and title under To-do's badge, then its notes (nothing when
- * empty), then badges: when it's due ("Due today, 8 pm", nothing when undated), its list ("Work") and its priority
- * ("High priority", "Low priority"; round 93: Normal, and one from before priority, say nothing); "View info" folds
- * when it was added and last edited.
+ * empty), then one badge (round 97, founder: "always have one badge present at all times only. Todo: due time/date"):
+ * when it's due ("Due today, 8 pm", "Overdue, 13 Nov, 8 pm"; "No due date" when undated). "View info" folds its list
+ * ("List: Work"), its priority ("Priority: Normal", one from before priority too), and when it was added and last
+ * edited.
  */
 const VIEW = {
   title: "what",
   tick: "done",
   rows: [{ field: "notes", label: "Notes" }],
-  badges: [
-    { when: { date: "date", time: "time" }, label: "Due" },
+  badges: [{ when: { date: "date", time: "time" }, label: "Due", none: "No due date" }],
+  more: [
     { meta: "table" as const, label: "List" },
-    { field: "priority", suffix: " priority", or: "normal", strong: "high" },
+    { field: "priority", label: "Priority", or: "normal" },
+    { meta: "added" as const, label: "Added" },
+    { meta: "edited" as const, label: "Last edited" },
   ],
-  more: [{ meta: "added" as const, label: "Added" }, { meta: "edited" as const, label: "Last edited" }],
 };
 /** Data's columns on both lists (`poc.html` tdDataView): What, Priority ("Low", "High"; Normal empty), Due date, Done. */
 const COLUMNS = [{ field: "what" }, { field: "priority", or: "normal" }, WHEN, { field: "done" }];

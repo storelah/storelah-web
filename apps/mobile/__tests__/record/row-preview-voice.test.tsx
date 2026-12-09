@@ -63,11 +63,9 @@ const model: RowViewModel = {
   amount: "RM 15.00",
   done: null,
   rows: [],
-  badges: [
-    { label: "Category", text: "Food", late: false },
-    { label: "Day", text: "Today", late: false },
-  ],
-  more: [],
+  // Round 97: one badge, the category; the day is under View info.
+  badges: [{ label: "Category", text: "Food", late: false }],
+  more: [{ label: "Day", text: "Today", late: false }],
 };
 
 const recorder = () => ({ start: jest.fn(async () => {}), finish: jest.fn(async () => {}) }) satisfies DockRecorder;
@@ -139,6 +137,12 @@ describe("the preview's mic", () => {
     // Expand, 12 left of Close in the same grey square (round 93).
     expect(screen.getByRole("button", { name: "Open in Expenses" })).toHaveProp("testID", "row-preview-expand");
     expect(screen.getByTestId("row-preview-expand")).toHaveStyle({ width: 32, height: 32, borderRadius: 10 });
+    // Round 97 ("shouldnt view info be placed on the bottom right?"): View info ends the foot's row, the mic leading,
+    // both on the row's middle.
+    const foot = screen.getByTestId("row-preview-foot");
+    expect(foot).toHaveStyle({ flexDirection: "row", alignItems: "center" });
+    expect(within(foot).getByTestId("row-preview-voice")).toBeTruthy();
+    expect(within(foot).getByTestId("row-preview-more")).toHaveStyle({ marginLeft: "auto", alignSelf: "center" });
   });
 
   it("is hidden for a read-only session", () => {
@@ -256,13 +260,12 @@ describe("the wash of a change", () => {
     const before: RowViewModel = {
       ...model,
       amount: "RM 12.00",
-      badges: [
-        { label: "Category", text: "Food", late: false },
-        { label: "Day", text: "Yesterday", late: false },
-      ],
+      badges: [{ label: "Category", text: "Food", late: false }],
+      more: [{ label: "Day", text: "Yesterday", late: false }],
     };
+    // Round 97: what View info holds counts too (RowDrawer opens it to show the change).
     const slots = changedSlots(model, before);
-    expect([...slots].sort()).toEqual(["amount", "badge:Day"]);
+    expect([...slots].sort()).toEqual(["amount", "more:Day"]);
     render(
       <RowPreview
         model={model}
@@ -278,7 +281,6 @@ describe("the wash of a change", () => {
       },
     );
     expect(screen.getByTestId("preview-wash-amount")).toBeOnTheScreen();
-    expect(screen.getByTestId("preview-wash-badge:Day")).toBeOnTheScreen();
     expect(screen.queryByTestId("preview-wash-badge:Category")).toBeNull();
   });
 });
@@ -306,7 +308,7 @@ describe("the preview in each scheme (Settings › Appearance)", () => {
           more
           onMore={() => {}}
           onClose={() => {}}
-          expand={{ label: "Edit", onPress: () => {} }}
+          expand={{ label: "Open in To-do", onPress: () => {} }}
         />
       </ThemeInkProvider>,
       { wrapper: Wrapper },
@@ -331,7 +333,7 @@ describe("the preview's card (board v110, round 81)", () => {
   it("has the app's badge and Close on top, then the values; a row that can't be changed here has no foot", () => {
     render(
       <RowPreview
-        model={model}
+        model={{ ...model, more: [] }}
         app="Expenses"
         templateSlug="expenses"
         more={false}
@@ -353,6 +355,7 @@ describe("the preview's card (board v110, round 81)", () => {
     expect(screen.getByRole("button", { name: "Close" })).toBeOnTheScreen();
     expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Edit by voice" })).toBeNull();
+    expect(screen.queryByTestId("row-preview-foot")).toBeNull();
   });
 });
 

@@ -186,7 +186,7 @@ test("a When column joins a date field with a field for its time", () => {
 
 test("a row's preview reads fields of its own table: a title, an amount or a tick, and its lines", () => {
   // poc.html v70 viewSheet: every template previews a row before its form.
-  assert.deepEqual(TO_DO_SPEC.collections.map((c) => [c.key, c.data?.view?.tick, c.data?.view?.rows.length, c.data?.view?.badges?.length]), [["work", "done", 1, 3], ["personal", "done", 1, 3]]);
+  assert.deepEqual(TO_DO_SPEC.collections.map((c) => [c.key, c.data?.view?.tick, c.data?.view?.rows.length, c.data?.view?.badges?.length]), [["work", "done", 1, 1], ["personal", "done", 1, 1]]);
   assert.deepEqual(EXPENSES_V2.collections.filter((c) => c.data?.view).map((c) => [c.key, c.data!.view!.amount]), [["expenses", "amount"], ["income", "amount"]]);
   const spec = copy(TO_DO_SPEC);
   spec.collections[1].data!.view = { title: "how", tick: "what", rows: [{ when: { date: "time" }, label: "When" }, { logged: "done", label: "When" }], badges: [{ field: "size" }], more: [{ field: "type" }] };
@@ -254,17 +254,17 @@ test("revision 7 (round 45): previews are values, not label and value, with badg
     title: "item",
     amount: "amount",
     rows: [{ field: "notes", label: "Note" }],
-    badges: [{ field: "category" }, { logged: "date", label: "When" }],
-    more: [{ meta: "edited", label: "Last edited" }],
+    badges: [{ field: "category" }],
+    more: [{ logged: "date", label: "Day" }, { meta: "edited", label: "Last edited" }],
   });
   assert.deepEqual(spend.add!.fields.map((f) => f.field), ["item", "amount", "notes", "category"]);
   const income = tableOf(EXPENSES_V2, "income");
-  assert.deepEqual([income.view!.rows, income.view!.badges, income.view!.more.map((m) => ("meta" in m ? m.meta : ""))], [[], [{ logged: "date", label: "Date" }], ["added_by", "edited"]]);
+  assert.deepEqual([income.view!.rows, income.view!.badges, income.view!.more.map((m) => ("meta" in m ? m.meta : ""))], [[], [{ meta: "table", label: "Money in" }], ["", "added_by", "edited"]]);
   for (const list of ["work", "personal"]) {
     const todo = tableOf(TO_DO_SPEC, list);
     assert.deepEqual(todo.view!.rows, [{ field: "notes", label: "Notes" }]);
-    assert.deepEqual(todo.view!.badges!.slice(0, 2), [{ when: { date: "date", time: "time" }, label: "Due" }, { meta: "table", label: "List" }]);
-    assert.deepEqual(todo.view!.more, [{ meta: "added", label: "Added" }, { meta: "edited", label: "Last edited" }]);
+    assert.deepEqual(todo.view!.badges, [{ when: { date: "date", time: "time" }, label: "Due", none: "No due date" }]);
+    assert.deepEqual(todo.view!.more, [{ meta: "table", label: "List" }, { field: "priority", label: "Priority", or: "normal" }, { meta: "added", label: "Added" }, { meta: "edited", label: "Last edited" }]);
     assert.deepEqual(todo.add!.fields.slice(0, 2).map((f) => f.field), ["what", "notes"]);
     assert.deepEqual(todo.columns.find((c) => "when" in c), { when: { date: "date", time: "time" }, label: "Due date" });
   }
@@ -277,6 +277,20 @@ test("revision 7 (round 45): previews are values, not label and value, with badg
   // A stored config carries it, so templates-upgrade's refresh brings an older app's preview and form up to it.
   const config = appConfigOf(TO_DO_SPEC) as { data: Record<string, { view: unknown }> };
   assert.deepEqual(config.data.work.view, tableOf(TO_DO_SPEC, "work").view);
+});
+
+test("round 97: every row's preview has one badge, the rest under View info", () => {
+  // Founder: "always have one badge present at all times only. Todo: due time/date / Expenses: the category of spending".
+  for (const spec of [EXPENSES_V2, TO_DO_SPEC])
+    for (const c of spec.collections) if (c.data?.view) assert.equal(c.data.view.badges?.length, 1, c.key);
+  const views = Object.fromEntries([...EXPENSES_V2.collections, ...TO_DO_SPEC.collections].filter((c) => c.data?.view).map((c) => [c.key, c.data!.view!]));
+  assert.deepEqual(views.work.badges, [{ when: { date: "date", time: "time" }, label: "Due", none: "No due date" }]);
+  assert.deepEqual(views.expenses.badges, [{ field: "category" }]);
+  assert.deepEqual(views.income.badges, [{ meta: "table", label: "Money in" }]);
+  // A spend's and money in's day, a to-do's list and priority, read (and in the editor changed) under View info.
+  assert.deepEqual(views.expenses.more[0], { logged: "date", label: "Day" });
+  assert.deepEqual(views.income.more[0], { logged: "date", label: "Day" });
+  assert.deepEqual(views.personal.more.slice(0, 2), [{ meta: "table", label: "List" }, { field: "priority", label: "Priority", or: "normal" }]);
 });
 
 test("revision 9 (round 51): every to-do has a priority, Low, Normal or High, in place of Work's type", () => {
@@ -298,15 +312,15 @@ test("revision 9 (round 51): every to-do has a priority, Low, Normal or High, in
     // The form: a Priority row after Notes, Normal for a new one.
     assert.deepEqual(data.add!.fields.map((f) => f.field), ["what", "notes", "priority", "date", "time"]);
     assert.equal(data.add!.fields[2].default, "normal");
-    // The preview: "High priority" in To-do's ink, else "Normal priority" or "Low priority".
-    assert.deepEqual(data.view!.badges![2], { field: "priority", suffix: " priority", or: "normal", strong: "high" });
+    // The preview (round 97): under View info, "Priority: High", "Priority: Normal" (one from before it too) or "Low".
+    assert.deepEqual(data.view!.more[1], { field: "priority", label: "Priority", or: "normal" });
   }
   // Work's type is gone from the spec; an app from before keeps it (templates-upgrade never removes a field).
   assert.ok(!TO_DO_SPEC.collections.some((c) => c.fields.some((f) => f.key === "type")));
   // A choice a column or a preview names must be one of its field's.
   const wrong = copy(TO_DO_SPEC);
   wrong.collections[0].data!.columns[1] = { field: "priority", or: "urgent" };
-  wrong.collections[0].data!.view!.badges![2] = { field: "priority", strong: "top" };
+  wrong.collections[0].data!.view!.more[1] = { field: "priority", strong: "top" };
   const lines = errorsOf(wrong);
   assert.ok(lines.includes("collection work: data column or urgent is not a choice of priority"), lines.join("\n"));
   assert.ok(lines.includes("collection work: data view strong top is not a choice of priority"), lines.join("\n"));
