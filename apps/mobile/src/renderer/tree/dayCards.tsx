@@ -3,7 +3,7 @@
 // way into a row per thing bought, each opening its own entry; or "Nothing spent". With `total` (v69), every thing
 // bought is listed with no fold, over one line of what they came to: "Total spent" with its sign and amount. With
 // `commitTotal` (v70 commitCard), the day's commitments are one card the same way, after money in's: a row each ("To
-// Mum … RM 300"), opening in place to its On, From and Until, over "Total commitments". Revision 1's Spent went to the
+// Mum … RM 300"), opening in place to its Due, From and Until, over "Total commitments". Revision 1's Spent went to the
 // day on Daily spending instead (`spentTap`).
 //
 // With `in: "sheet"` (revision 8, `poc.html` v88 SHEETS["exp-day"], calDayBody, moneyCard, commitCard, spentCard), the
