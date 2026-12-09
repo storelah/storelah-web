@@ -112,6 +112,14 @@ export const TrashGlyph = ({ size = 20, color, stroke = 1.7 }: GlyphProps) => (
   </Glyph>
 );
 
+/** "+ Add a commitment" (board round 96 `I.plusCircle`): a plus in a ring, 22 at 1.8. */
+export const PlusCircleGlyph = ({ size = 22, color, stroke = 1.8 }: GlyphProps) => (
+  <Glyph size={size} width={stroke} color={color}>
+    <Circle cx={12} cy={12} r={9.25} />
+    <Path d="M12 8v8M8 12h8" />
+  </Glyph>
+);
+
 export const EyeGlyph = ({ size = 20, color, off }: GlyphProps & { off?: boolean }) => (
   <Glyph size={size} width={1.7} color={color}>
     <Path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />

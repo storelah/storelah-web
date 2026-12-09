@@ -340,7 +340,8 @@ export function Field({
 const SLIDE_MS = 260;
 
 /**
- * A filled text field: it darkens while typed in, and only an error rings it. `autoFocus` waits for the sheet to arrive,
+ * A filled text field: it darkens while typed in, and only an error rings it; its caret and selection are the brand's
+ * (board v127 round 97: no ring on a field, the caret shows it). `autoFocus` waits for the sheet to arrive,
  * as a keyboard asked for while a Modal is still appearing leaves the sheet under it.
  */
 export function FilledInput({ bad = false, style, autoFocus = false, ...rest }: TextInputProps & { bad?: boolean }) {
@@ -369,6 +370,8 @@ export function FilledInput({ bad = false, style, autoFocus = false, ...rest }: 
       }}
       placeholderTextColor={t.placeholder}
       keyboardAppearance={t.keyboard}
+      selectionColor={t.brandInk}
+      cursorColor={t.brandInk}
       style={[styles.input, themed.input, focused ? themed.typing : null, bad ? themed.bad : null, style]}
     />
   );
@@ -569,6 +572,8 @@ export function AmountField({
         placeholder={placeholder}
         placeholderTextColor={t.placeholder}
         keyboardAppearance={t.keyboard}
+        selectionColor={t.brandInk}
+        cursorColor={t.brandInk}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         style={[styles.amountInput, themed.ink]}
@@ -610,7 +615,7 @@ function PickField({
   );
 }
 
-/** "On": a day of the month, or the last day, on a wheel in place (a day of the month is a number, not a date). */
+/** "Due" (a commitment) or "On" (money every month): a day of the month, or the last day, on a wheel in place (a day of the month is a number, not a date). */
 export function DayField({
   label,
   day,

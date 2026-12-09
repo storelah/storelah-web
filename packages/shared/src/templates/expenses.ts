@@ -659,7 +659,7 @@ export const EXPENSES_V2: TemplateSpec = {
       write: "locked",
       data: {
         sort: [{ by: "entry", dir: "desc" }],
-        columns: [{ field: "what" }, { field: "amount", label: "Amount (RM)" }, { computed: "on", label: "On" }, { field: "from" }, { computed: "until", label: "Until" }],
+        columns: [{ field: "what" }, { field: "amount", label: "Amount (RM)" }, { computed: "on", label: "Due" }, { field: "from" }, { computed: "until", label: "Until" }],
         lockedAction: "change",
       },
     },
@@ -704,10 +704,11 @@ export const EXPENSES_V2: TemplateSpec = {
         kind: "list",
         answer: "commitments",
         title: "Your monthly commitments",
-        sub: "Rent, loans, family, instalments.",
+        sub: "Recurring costs you pay every month, like rent, loans, family and instalments.",
         columns: ["what", "amount", "day", "until"],
         hint: "Give it a name, like Insurance.",
-        tally: { from: "$answers.salary", firstLabel: "Salary", label: "Left", shortLabel: "Short by" },
+        // Board v127 `.ctally`: Salary − Commitments = Balance, read across over Next.
+        tally: { from: "$answers.salary", firstLabel: "Salary", label: "Balance", shortLabel: "Short by" },
         change: { tallyFrom: "$money.next.in", firstLabel: "Money in", allowShort: true },
       },
       // Board SCREENS.save: ready amounts of about a tenth, a quarter, two fifths and three fifths of what's left.
@@ -727,7 +728,8 @@ export const EXPENSES_V2: TemplateSpec = {
           { label: "Savings", value: "$money.keepAmount", tone: "save" },
           { label: "Spending", value: "$money.free", tone: "spend" },
         ],
-        month: { say: "This {money.month} has **{money.days|days}**.", sub: "{money.from|ordinalShort} – {money.to|ordinalShort}", calc: "{money.free|rm} to spend ÷ {money.days|days}" },
+        // Round 95 (board v127 SCREENS.summary): the month's days and dates, no "÷ days" sum under them.
+        month: { say: "This {money.month} has **{money.days|days}**.", sub: "{money.from|ordinalShort} – {money.to|ordinalShort}" },
       },
     ],
   },
@@ -759,6 +761,15 @@ export const EXPENSES_V2: TemplateSpec = {
  * the 25th, no commitments, nothing saved; the person changes them in its Settings.
  */
 export const EXPENSES_LATER = { salary: 3000, payday: 25, commitments: [], save: 0 } as const;
+
+/**
+ * The commitments Expenses' setup starts from (board v127 draftFor, round 95, the founder: "pre-default to Car loan and
+ * Rent only"): two rows to change, delete or add to. The sample month (Aina's) keeps its own six.
+ */
+export const EXPENSES_START_COMMITMENTS = [
+  { what: "Rent", amount: 750, day: 1 },
+  { what: "Car loan", amount: 550, day: 5 },
+] as const;
 
 /** Expenses' template slug: the older "personal-finance", which the gallery, `lookOf` and apps' template link use. */
 export const EXPENSES_SLUG = "personal-finance";

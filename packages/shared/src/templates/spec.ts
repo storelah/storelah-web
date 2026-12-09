@@ -245,8 +245,11 @@ const StepSchema = Type.Union([
     title: opt(Text(60)),
     /** The toned rows' card: its title ("Each month") and the bracket over the whole bar ("Salary {answers.salary|rm}"). */
     bar: opt(closed({ title: Text(40), over: Text(60) })),
-    /** The pay month in words: what it has ("This **{money.month}** has **{money.days|days}**."), its dates, the sum. */
-    month: opt(closed({ say: Text(120), sub: Text(60), calc: Text(120) })),
+    /**
+     * The pay month in words: what it has ("This **{money.month}** has **{money.days|days}**."), its dates, and the sum
+     * under them where a template still gives one (board v127, round 95: Expenses' "÷ days" line went).
+     */
+    month: opt(closed({ say: Text(120), sub: Text(60), calc: opt(Text(120)) })),
     change: opt(StepChange),
   }),
 ]);

@@ -1858,3 +1858,14 @@ export function categoryScale(look: AppLook, scheme: Scheme): readonly string[] 
 export function useCategoryScale(): readonly string[] {
   return categoryScale(useLook(), useScheme());
 }
+
+// v127 port: b
+
+/**
+ * The setup's pipeline (board v127 `.pipe`, round 96, the founder: "lighter alive grass green"): its own green, Apple's
+ * system green as the saved green's fill (#34C759 light, #30D158 dark), white digits on it in light and dark ones in dark.
+ */
+export const PIPELINE: Schemed<{ ok: string; okInk: string }> = {
+  light: { ok: SAVED_GREEN.light.fill, okInk: "#ffffff" },
+  dark: { ok: SAVED_GREEN.dark.fill, okInk: "#0a0a0a" },
+};

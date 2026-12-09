@@ -51,7 +51,7 @@ const AFTER_LAYOUT_MS = 60;
 export function itemDetails(item: DayItem, date: string): [string, string][] {
   if (item.type === "out") {
     const rows: [string, string][] = [
-      ["On", `Every ${dayWord(item.day as MonthDay)}`],
+      ["Due", `Every ${dayWord(item.day as MonthDay)}`],
       ["From", item.from ? fullDate(item.from) : ""],
       ["Until", item.until ? fullDate(item.until) : "Ongoing"],
     ];
