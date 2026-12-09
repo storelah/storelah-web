@@ -420,11 +420,14 @@ export function InPlaceEdit({
           </View>
         ) : null}
         {amount ? (
-          <View style={styles.amountWrap}>
+          // Board v127 `ipEntry`: one amount, as the preview writes it ("RM 6.70"): the prefix with its space kept as a
+          // no-break space (the board's `&nbsp;`, which iOS never drops at a line's end), then the field, fitted to
+          // its digits, right up against it (`.ev-amt` gap 0).
+          <View style={styles.amountWrap} testID="row-amount-wrap">
             <Text
               style={[styles.title, themed.ink]}
               tabular
-            >{`${negative && amount.field === signed ? "−" : ""}${currency.prefix}`}</Text>
+            >{`${negative && amount.field === signed ? "−" : ""}${currency.prefix.replace(/ $/, "\u00a0")}`}</Text>
             <TextInput
               value={values[amount.field] ?? ""}
               onChangeText={(next) => change(amount.field, next.replace(amount.int ? /[^0-9]/g : /[^0-9.]/g, ""))}
@@ -592,8 +595,15 @@ const styles = StyleSheet.create({
   hugNote: { marginTop: -4 },
   // Never past the line, pulled 6 out each side: as wide as its words.
   fits: { maxWidth: "100%", minWidth: 48 },
-  amountWrap: { flexShrink: 0, flexDirection: "row", alignItems: "center", gap: 6 },
-  amount: { minWidth: 56, textAlign: "right", flexShrink: 0 },
+  amountWrap: { flexShrink: 0, flexDirection: "row", alignItems: "center" },
+  // `.sv-ip .ev-amt .sv-amt`: as wide as its digits (or its placeholder) and 14 more, 12 of it the in-place padding and
+  // 2 spare before the digits, which sit on the right; tabular, as the preview's.
+  amount: {
+    flexShrink: 0,
+    textAlign: "right",
+    paddingLeft: IN_PLACE.wash.padX + 2,
+    fontVariant: ["tabular-nums"],
+  },
   tick: {
     width: 24,
     height: 24,

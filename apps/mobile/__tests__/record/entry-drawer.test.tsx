@@ -153,6 +153,15 @@ test("a spend's Note reads as plain words under its name, with no label, and is 
   expect(screen.queryByText(/^(What|Amount|Note|Category)$/, { includeHiddenElements: true })).toBeNull();
   expect(screen.getByTestId("row-item").props.value).toBe("Chicken rice");
   expect(screen.getByTestId("row-amount").props.value).toBe("32.00");
+  // Board v127 `ipEntry`: one amount, as the preview writes it: "RM" and its space (no-break, as the board's `&nbsp;`)
+  // right up against the field, which fits its digits (12 of in-place padding and 2 spare before them, no floor).
+  const amountField = screen.getByTestId("row-amount");
+  expect(screen.getByText("RM\u00a0", { normalizer: (t) => t })).toBeTruthy();
+  expect(StyleSheet.flatten(screen.getByTestId("row-amount-wrap").props.style).gap).toBeUndefined();
+  const amountLook = StyleSheet.flatten(amountField.props.style);
+  expect(amountLook).toMatchObject({ paddingLeft: 8, paddingHorizontal: 6, marginHorizontal: -6 });
+  expect(amountLook).toMatchObject({ textAlign: "right", fontVariant: ["tabular-nums"] });
+  expect(amountLook.minWidth).toBeUndefined();
   expect(screen.getByTestId("row-notes").props.value).toBe("With Wei");
   expect(screen.getByTestId("row-notes").props.placeholder).toBe("Add a note");
   screen.unmount();

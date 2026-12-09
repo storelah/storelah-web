@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { Alert, Linking, TurboModuleRegistry } from "react-native";
+import { Alert, Linking, StyleSheet, TurboModuleRegistry } from "react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import type { ConnectionsResponse } from "@storelah/shared/api/contracts";
 import { claudeConnectUrl, CONNECT_COPY } from "@storelah/shared/mcp/connected-ais";
@@ -9,9 +10,14 @@ import { mcpResourceUrl } from "@storelah/shared/mcp/scopes";
 import { COPIED_MS, ConnectedAis, MCP_URL } from "@/features/profile/ConnectedAis";
 import { PRODUCTION_API_URL, resolveApiUrl } from "@/lib/api/config";
 import { copyText } from "@/lib/clipboard";
-import { DarkInkProvider } from "@/ui/tokens";
+import { COLORS, ON_BRAND, ThemeInkProvider } from "@/ui/tokens";
 
 jest.mock("@/lib/auth/client", () => ({ authClient: { getCookie: jest.fn(async () => "storelah.session=abc") } }));
+const mockBack = jest.fn();
+jest.mock("expo-router", () => ({
+  useRouter: () => ({ back: mockBack, canGoBack: () => true, replace: jest.fn(), push: jest.fn() }),
+}));
+const METRICS = { frame: { x: 0, y: 0, width: 393, height: 852 }, insets: { top: 59, left: 0, right: 0, bottom: 34 } };
 
 const CLAUDE_CODE = "https://claude.ai/oauth/claude-code-client-metadata";
 
@@ -77,12 +83,15 @@ function connected(): ConnectionsResponse {
 
 function show(readOnly = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  // Under the root's inks, as Settings draws it (app/settings/_layout.tsx).
   render(
-    <QueryClientProvider client={client}>
-      <DarkInkProvider>
-        <ConnectedAis readOnly={readOnly} />
-      </DarkInkProvider>
-    </QueryClientProvider>,
+    <SafeAreaProvider initialMetrics={METRICS}>
+      <QueryClientProvider client={client}>
+        <ThemeInkProvider>
+          <ConnectedAis readOnly={readOnly} />
+        </ThemeInkProvider>
+      </QueryClientProvider>
+    </SafeAreaProvider>,
   );
 }
 
@@ -90,6 +99,44 @@ beforeEach(() => {
   state = connected();
   requests.length = 0;
   fetchMock.mockClear();
+});
+
+// Board v127 `SCREENS.cais` (`.acp`): the page's own head as Settings', grey grouped cards, Connect Claude in the brand.
+describe("Connected AIs' look", () => {
+  it("has Settings' head: the round Back and the large title, under the status bar", async () => {
+    show();
+    expect(screen.getByRole("header", { name: "Connected AIs" })).toHaveStyle({
+      fontFamily: "Geist-Bold",
+      fontSize: 28,
+      lineHeight: 34,
+    });
+    const page = screen.getByTestId("connected-ais-screen");
+    expect(page.props.contentInsetAdjustmentBehavior).toBe("never");
+    expect(StyleSheet.flatten(page.props.style)).toMatchObject({ marginTop: METRICS.insets.top });
+    fireEvent.press(screen.getByTestId("connected-ais-head-back"));
+    expect(mockBack).toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByTestId("connect-claude")).toBeOnTheScreen());
+  });
+
+  it("draws grey cards with no edge or shadow, Connect Claude in the brand blue, Connected Now in 600 20/26", async () => {
+    state = { connections: [], activity: [] };
+    show();
+    await waitFor(() => expect(screen.getByTestId("connections-empty")).toBeOnTheScreen());
+    const card = StyleSheet.flatten(screen.getByTestId("connections-empty").props.style);
+    expect(card).toMatchObject({ backgroundColor: COLORS.surface, borderWidth: 0 });
+    expect(card.boxShadow).toBeUndefined();
+    expect(StyleSheet.flatten(screen.getByTestId("connect-claude").props.style)).toMatchObject({
+      backgroundColor: COLORS.brand,
+      minHeight: 48,
+    });
+    expect(screen.getByText("Connect Claude")).toHaveStyle({ color: ON_BRAND });
+    expect(screen.getByText("Connected Now")).toHaveStyle({
+      fontFamily: "Geist-SemiBold",
+      fontSize: 20,
+      lineHeight: 26,
+    });
+    expect(screen.getByText(CONNECT_COPY.claudePhone)).toHaveStyle({ fontSize: 13, lineHeight: 18 });
+  });
 });
 
 describe("Connected AIs", () => {
