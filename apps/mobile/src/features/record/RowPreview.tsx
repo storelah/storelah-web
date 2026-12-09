@@ -29,6 +29,7 @@ import { mixHex } from "@storelah/shared/theme/chart";
 
 import { ChangeByVoice } from "@/features/capture/ChangeByVoice";
 import { WashFill, Washed, type PreviewWash } from "@/features/capture/change-wash";
+import { TourSpot } from "@/features/onboarding/spots";
 import { CloseGlyph, ChevronDownGlyph, ExpandGlyph, TickGlyph } from "@/renderer/tree/icons";
 import { AppBadge } from "@/ui/AppBadge";
 import { useFloatCard } from "@/ui/FloatCard";
@@ -106,15 +107,18 @@ export function PreviewTop({
           </PressableScale>
         ) : null}
         {onClose ? (
-          <PressableScale
-            onPress={onClose}
-            accessibilityRole="button"
-            accessibilityLabel="Close"
-            style={[styles.close, themed.surface]}
-            testID={`${testID}-close`}
-          >
-            <CloseGlyph size={PREVIEW_CARD.close.glyph} color={themed.ink2.color} />
-          </PressableScale>
+          // The first open's guide points at it: "Close it" (features/onboarding/spots.tsx).
+          <TourSpot name="preview-close">
+            <PressableScale
+              onPress={onClose}
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+              style={[styles.close, themed.surface]}
+              testID={`${testID}-close`}
+            >
+              <CloseGlyph size={PREVIEW_CARD.close.glyph} color={themed.ink2.color} />
+            </PressableScale>
+          </TourSpot>
         ) : null}
       </View>
     </View>
@@ -349,7 +353,12 @@ export function RowPreview({
       {card ? <GestureDetector gesture={card.scroll}>{body}</GestureDetector> : body}
       {foot ? (
         <PreviewFoot testID={`${testID}-foot`}>
-          {voice ? <ChangeByVoice recordId={voice} testID={`${testID}-voice`} /> : null}
+          {voice ? (
+            // The first open's guide points at it: "Tap Edit and say", "Then tap Send".
+            <TourSpot name="preview-voice">
+              <ChangeByVoice recordId={voice} testID={`${testID}-voice`} />
+            </TourSpot>
+          ) : null}
           {model.more.length ? <MoreButton open={more} onPress={onMore} testID={testID} /> : null}
         </PreviewFoot>
       ) : null}

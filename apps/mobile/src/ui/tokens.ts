@@ -1464,6 +1464,19 @@ export const YELLOW_9 = "#ffe629";
 export const ON_BRAND = "#ffffff";
 
 /**
+ * The first open's guide (board v127 rounds 94-95, `.onb`): its own heavier scrim (`--onb-scrim`, .66 light, .74 dark),
+ * the Messenger-blue bubble's lift (`.gc`) and Skip's (`.gskip`, in the page's colours).
+ */
+export const GUIDE_LOOK: Schemed<{ scrim: string }> = {
+  light: { scrim: "rgba(10, 10, 12, 0.66)" },
+  dark: { scrim: "rgba(0, 0, 0, 0.74)" },
+};
+export const GUIDE_SHADOW = {
+  bubble: "0 1px 2px rgba(17, 17, 26, 0.10), 0 4px 12px rgba(0, 132, 255, 0.25)",
+  skip: "0 1px 2px rgba(17, 17, 26, 0.08), 0 2px 8px rgba(17, 17, 26, 0.10)",
+} as const;
+
+/**
  * A text field's caret and selection (board round 97: `caret-color: var(--brand-ink)`, and "no ring on a field; the
  * caret shows it"): the brand's text blue in the page's scheme, spread onto every text input. No field draws a focus ring.
  */

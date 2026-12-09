@@ -9,7 +9,6 @@ import { useDataBarHeight } from "@/features/app/data-bar";
 import { DockOrb, DockOverlay, DockProvider } from "@/features/capture/Dock";
 import { DockVeil } from "@/features/capture/Veil";
 import { useFlowToast } from "@/features/numbers/FlowToast";
-import { TourHost } from "@/features/onboarding/Tour";
 import {
   atHome,
   dataInFront,
@@ -61,8 +60,6 @@ export default function TabsLayout() {
               <Tabs.Screen name="notifications" options={{ title: "Notifications" }} />
             </Tabs>
             <DockOverlay />
-            {/* The first open's tour (round 93), once per account: over the tabs and the dock. */}
-            <TourHost />
           </View>
         </HomeLooksContext.Provider>
       </HomeShownContext.Provider>

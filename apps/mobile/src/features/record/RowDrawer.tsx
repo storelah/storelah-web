@@ -40,6 +40,8 @@ import { ChangeByVoiceLayer, useRecordingChange } from "@/features/capture/Chang
 import { usePreviewAside } from "@/features/capture/UpgradeSheet";
 import { CHANGED, previewWash, useChangeMark } from "@/features/capture/change-wash";
 import { FlowToast, useFlowToast } from "@/features/numbers/FlowToast";
+import { TourSpot } from "@/features/onboarding/spots";
+import { TourOver, useGuideOnPreview } from "@/features/onboarding/Guide";
 import {
   AmountField,
   DateField,
@@ -388,6 +390,8 @@ function RowSheet({
   const [shownFor, setShownFor] = useState<number | null>(null);
   // Its change being recorded: the veil stands in for the dim, and the voice is drawn over the card (ChangeByVoice.tsx).
   const changing = useRecordingChange(id);
+  // The first open's guide on its preview steps: its own scrim stands in for the dim (board `onb-card`).
+  const guided = useGuideOnPreview(id);
   // Stepped aside for the upgrade sheet (its "Edit by voice" at the week's limit): no two Modals at once.
   const aside = usePreviewAside(id);
   const locked = lockedTableOf(col, config?.engine);
@@ -521,9 +525,11 @@ function RowSheet({
       onClose={onClose}
       card
       held={editing}
-      veiled={changing}
+      veiled={changing || guided}
       over={
         <>
+          {/* The first open's guide over the preview (features/onboarding/Tour.tsx), under the voice's own layer. */}
+          <TourOver recordId={row.id} />
           <ChangeByVoiceLayer recordId={row.id} />
           {/* What a save says, once: over the dock above the card's dim, the page's own toast stepping aside. */}
           <FlowToast over ring={{}} />
@@ -554,18 +560,20 @@ function RowSheet({
         </Animated.View>
       ) : (
         <Animated.View key="view" entering={turned ? IN_PLACE : undefined} style={styles.inPlace}>
-          <RowPreview
-            model={model}
-            app={app}
-            templateSlug={templateSlug}
-            more={more}
-            onMore={() => setMore(!more)}
-            onClose={onClose}
-            expand={canEdit ? { label: `Open in ${app}`, onPress: () => setPage(true) } : undefined}
-            onTick={canEdit && view.tick ? () => tick(row) : undefined}
-            voice={canEdit && col.key !== config?.engine?.tables.moneyIn ? row.id : undefined}
-            wash={wash}
-          />
+          <TourSpot name="preview-card" style={styles.inPlace}>
+            <RowPreview
+              model={model}
+              app={app}
+              templateSlug={templateSlug}
+              more={more}
+              onMore={() => setMore(!more)}
+              onClose={onClose}
+              expand={canEdit ? { label: `Open in ${app}`, onPress: () => setPage(true) } : undefined}
+              onTick={canEdit && view.tick ? () => tick(row) : undefined}
+              voice={canEdit && col.key !== config?.engine?.tables.moneyIn ? row.id : undefined}
+              wash={wash}
+            />
+          </TourSpot>
         </Animated.View>
       )}
     </DrawerShell>
