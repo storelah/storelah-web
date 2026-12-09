@@ -5,6 +5,7 @@
 // in the light theme's ink, in both themes. Example words only: nothing here is the person's data.
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
+import Animated, { useAnimatedStyle, type SharedValue } from "react-native-reanimated";
 import Svg, {
   Circle,
   Defs,
@@ -23,6 +24,8 @@ import { EXPENSES_SLUG } from "@storelah/shared/templates/expenses";
 import { AppBadge } from "@/ui/AppBadge";
 import { CapTextScale, Text } from "@/ui/Text";
 import { COLORS, FONTS, ON_BRAND, SIGN_IN, THEME, lookOf } from "@/ui/tokens";
+
+import { cardAt, weekAt } from "./weekLoop";
 
 const TODO_SLUG = "todo";
 
@@ -102,38 +105,47 @@ function brightness(hex: string, k: number): string {
   return `#${ch(16)}${ch(8)}${ch(0)}`;
 }
 
-/** The die-cut bell sticker: To-do's amber bell with a white rim, a shine and a soft shadow, tilted 8° to the left. */
-function BellSticker() {
+/**
+ * The die-cut bell sticker: To-do's amber bell with a white rim, a shine and a soft shadow, tilted 8° to the left. `art`
+ * takes the drawn bell's place (the 3D one, once the live week draws), at the same 66 square; it swings with the loop.
+ */
+function BellSticker({ art, clock }: { art?: ReactNode; clock?: SharedValue<number> }) {
   const amber = lookOf(TODO_SLUG).poster.badge.fill;
+  const swing = useAnimatedStyle(() => {
+    if (!clock) return {};
+    return { transform: [{ rotate: `${-8 + weekAt(clock.get()).swing}deg` }] };
+  });
   return (
     <View style={styles.sticker}>
-      <View style={styles.stickerArt}>
-        <Svg width={66} height={66} viewBox="-10 -10 66 66">
-          <Defs>
-            <Filter id="r96bell" filterUnits="userSpaceOnUse" x={-10} y={-10} width={66} height={66}>
-              <FeDropShadow dx={0} dy={2} stdDeviation={1.5} floodColor={SIGN_IN.shade} floodOpacity={0.35} />
-            </Filter>
-          </Defs>
-          <G filter="url(#r96bell)">
-            <G stroke={SIGN_IN.white} strokeWidth={8} strokeLinejoin="round" fill={SIGN_IN.white}>
-              <Path d={BELL} />
-              <Circle cx={23} cy={38} r={4.5} />
-              <Circle cx={23} cy={5} r={3} />
+      <Animated.View style={[styles.stickerArt, swing]}>
+        {art ?? (
+          <Svg width={66} height={66} viewBox="-10 -10 66 66">
+            <Defs>
+              <Filter id="r96bell" filterUnits="userSpaceOnUse" x={-10} y={-10} width={66} height={66}>
+                <FeDropShadow dx={0} dy={2} stdDeviation={1.5} floodColor={SIGN_IN.shade} floodOpacity={0.35} />
+              </Filter>
+            </Defs>
+            <G filter="url(#r96bell)">
+              <G stroke={SIGN_IN.white} strokeWidth={8} strokeLinejoin="round" fill={SIGN_IN.white}>
+                <Path d={BELL} />
+                <Circle cx={23} cy={38} r={4.5} />
+                <Circle cx={23} cy={5} r={3} />
+              </G>
+              <Path fill={amber} d={BELL} />
+              <Circle cx={23} cy={38} r={4.5} fill={brightness(amber, 0.7)} />
+              <Circle cx={23} cy={5} r={3} fill={amber} />
+              <Path
+                d="M16 13c1.6-2 3.6-3 6-3.2"
+                stroke={SIGN_IN.white}
+                strokeOpacity={0.7}
+                strokeWidth={2.4}
+                strokeLinecap="round"
+                fill="none"
+              />
             </G>
-            <Path fill={amber} d={BELL} />
-            <Circle cx={23} cy={38} r={4.5} fill={brightness(amber, 0.7)} />
-            <Circle cx={23} cy={5} r={3} fill={amber} />
-            <Path
-              d="M16 13c1.6-2 3.6-3 6-3.2"
-              stroke={SIGN_IN.white}
-              strokeOpacity={0.7}
-              strokeWidth={2.4}
-              strokeLinecap="round"
-              fill="none"
-            />
-          </G>
-        </Svg>
-      </View>
+          </Svg>
+        )}
+      </Animated.View>
     </View>
   );
 }
@@ -141,9 +153,22 @@ function BellSticker() {
 /**
  * The picture, filling the mesh under the wordmark. `week` is what stands in the bars' slot between the two cards: the
  * still drawing by default; a live (three.js) scene can take its place. Whatever is given fills the slot and reaches 10
- * past it at the top and the bottom, under the cards (`.r96-gl > canvas, svg`).
+ * past it at the top and the bottom, under the cards (`.r96-gl > canvas, svg`). `clock` is the loop's time in ms
+ * (weekLoop.ts): the cards come and go with it and the bell swings (`r96Paint`); without it they stand composed.
+ * `sticker` takes the drawn bell's place.
  */
-export function WelcomePicture({ week }: { week?: ReactNode }) {
+export function WelcomePicture({
+  week,
+  clock,
+  sticker,
+}: {
+  week?: ReactNode;
+  clock?: SharedValue<number>;
+  sticker?: ReactNode;
+}) {
+  const note = useAnimatedStyle(() => (clock ? cardAt(weekAt(clock.get()).n, -16) : {}));
+  const question = useAnimatedStyle(() => (clock ? cardAt(weekAt(clock.get()).q, 10) : {}));
+  const answer = useAnimatedStyle(() => (clock ? cardAt(weekAt(clock.get()).a, 10) : {}));
   return (
     // Read as one picture with its own label; its words are drawn at their size, as a picture's are.
     <CapTextScale max={1}>
@@ -154,8 +179,8 @@ export function WelcomePicture({ week }: { week?: ReactNode }) {
         accessibilityLabel={PICTURE_WORDS.label}
         testID="sign-in-picture"
       >
-        <View style={[styles.card, styles.note]}>
-          <BellSticker />
+        <Animated.View style={[styles.card, styles.note, note]}>
+          <BellSticker art={sticker} clock={clock} />
           <View style={styles.noteWords}>
             <View style={styles.noteTop}>
               <Text style={styles.noteTitle} numberOfLines={1}>
@@ -168,15 +193,15 @@ export function WelcomePicture({ week }: { week?: ReactNode }) {
               <Text style={styles.fromWords}>{PICTURE_WORDS.when}</Text>
             </View>
           </View>
-        </View>
+        </Animated.View>
         <View style={styles.slot} testID="sign-in-week-slot">
           <View style={styles.slotFill}>{week ?? <WeekStill />}</View>
         </View>
         <View style={styles.qa}>
-          <View style={styles.question}>
+          <Animated.View style={[styles.question, question]} testID="sign-in-question">
             <Text style={styles.questionWords}>{PICTURE_WORDS.question}</Text>
-          </View>
-          <View style={[styles.card, styles.answer]}>
+          </Animated.View>
+          <Animated.View style={[styles.card, styles.answer, answer]}>
             <Text style={styles.answerWords}>
               <Text style={styles.amount}>{PICTURE_WORDS.amount}</Text>
               {PICTURE_WORDS.answer}
@@ -185,7 +210,7 @@ export function WelcomePicture({ week }: { week?: ReactNode }) {
               <AppBadge name="Expenses" templateSlug={EXPENSES_SLUG} />
               <Text style={styles.fromWords}>{PICTURE_WORDS.entries}</Text>
             </View>
-          </View>
+          </Animated.View>
         </View>
       </View>
     </CapTextScale>
